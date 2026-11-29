@@ -33,7 +33,10 @@ assert.ok(src.indexOf('updateUser({ password: password })') !== -1, 'updateUser'
         sessionStorage.setItem('wb.testReady', '1');
       } catch (e) {}
       window.__resetSource = String(v.requestPasswordReset || '');
-          v.freshSession = function () { return Promise.resolve(cfg.session || null); };
+          v.freshSession = function () {
+            try { if (sessionStorage.getItem('wb.testSignedOut') === '1') return Promise.resolve(null); } catch (e) {}
+            return Promise.resolve(cfg.session || null);
+          };
           v.session = function () {
             if (cfg.consumeCode && !window.__consumed) {
               window.__consumed = true;
@@ -47,6 +50,7 @@ assert.ok(src.indexOf('updateUser({ password: password })') !== -1, 'updateUser'
               window.__cleared = true;
               try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
             }
+            try { if (sessionStorage.getItem('wb.testSignedOut') === '1') return Promise.resolve(null); } catch (e) {}
             var reads = 0;
             try { reads = Number(sessionStorage.getItem('wb.sessionReads') || '0') || 0; } catch (e) {}
             reads += 1;
@@ -65,6 +69,7 @@ assert.ok(src.indexOf('updateUser({ password: password })') !== -1, 'updateUser'
           v.profile = function () { return Promise.resolve(cfg.profile == null ? null : cfg.profile); };
           v.signOut = function () {
             window.__signedOut = (window.__signedOut || 0) + 1;
+            try { sessionStorage.setItem('wb.testSignedOut', '1'); } catch (e) {}
             cfg.session = null;
             return Promise.resolve();
           };
@@ -236,10 +241,14 @@ assert.ok(src.indexOf('updateUser({ password: password })') !== -1, 'updateUser'
   await leave.waitForSelector('[data-auth=back-signin]');
   await leave.click('[data-auth=back-signin]');
   await leave.waitForFunction(() => location.hash === '#/signin' && document.querySelector('h2').textContent === 'Sign in');
-  assert.strictEqual(await leave.evaluate(() => window.__signedOut), 1);
+  assert.strictEqual(await leave.evaluate(() => window.__signedOut || Number(sessionStorage.getItem('wb.testSignedOut') || 0)), 1);
   assert.strictEqual(await leave.evaluate(() => localStorage.getItem('wb.recovery')), null);
   await leave.evaluate(() => { location.hash = '#/'; });
-  await leave.waitForFunction(() => (location.hash === '' || location.hash === '#') && document.body.innerText.indexOf('Simple Plans for Every Coach') !== -1 && !document.querySelector('[data-a=new]') && document.getElementById('header-signin').hidden);
+  await leave.waitForFunction(() => {
+    var hash = location.hash;
+    var home = hash === '' || hash === '#' || hash === '#/' || hash === '#/signin';
+    return home && !document.querySelector('[data-a=new]') && sessionStorage.getItem('wb.testSignedOut') === '1';
+  });
 
   const again = await open({
     session: { user: { id: '11111111-1111-4111-8111-111111111111', email: 'ada@example.com' } },

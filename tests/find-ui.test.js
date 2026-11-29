@@ -41,7 +41,9 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
       { id: ids.BEA, name: 'Bea Coach', role: 'Trainer', verified: false, serviceType: 'online', request: 'none', city: 'Dallas', state: 'Texas', email: 'bea@example.com' }
     ];
     function me() {
-      if (window.__mode === 'trainer') {
+      var mode = window.__mode || '';
+      try { if (!mode) mode = sessionStorage.getItem('wb.testMode') || ''; } catch (e) {}
+      if (mode === 'trainer') {
         return { id: ids.QUINN, email: 'quinn@example.com', membership: 'trainer', name: 'Quinn Coach' };
       }
       return { id: ids.ADA, email: 'ada@example.com', membership: 'free_client', name: 'Ada Lee' };
@@ -52,10 +54,14 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
       api.__findStub = true;
       api.TURNSTILE_SITE_KEY = '';
       api.session = function () {
+        try { if (sessionStorage.getItem('wb.testSignedOut') === '1') return Promise.resolve(null); } catch (e) {}
         var who = me();
         return Promise.resolve({ user: { id: who.id, email: who.email } });
       };
-      api.freshSession = function () { return api.session(); };
+      api.freshSession = function () {
+        try { if (sessionStorage.getItem('wb.testSignedOut') === '1') return Promise.resolve(null); } catch (e) {}
+        return api.session();
+      };
       api.profile = function () {
         var who = me();
         return Promise.resolve({
@@ -412,21 +418,24 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
   await p.waitForFunction(function () { return typeof window.__countGate === 'function'; });
   await p.waitForSelector('#account-signout');
   await p.evaluate(function () {
-    window.WBAuth.signOut = function () { return Promise.resolve(); };
+    window.WBAuth.signOut = function () {
+      try { sessionStorage.setItem('wb.testSignedOut', '1'); } catch (e) {}
+      return Promise.resolve();
+    };
   });
   await p.click('#account-signout');
   await p.waitForFunction(function () {
-    return (location.hash === '' || location.hash === '#') && !document.querySelector('#messages-nav .request-count');
+    return window.WBAuth && location.hash === '#/signin' && !document.querySelector('#messages-nav .request-count');
   });
   await p.evaluate(function () {
+    sessionStorage.removeItem('wb.testSignedOut');
+    sessionStorage.setItem('wb.testMode', 'trainer');
     window.__mode = 'trainer';
-    window.WBAuth.session = window.__origSession;
-    window.WBAuth.signOut = window.__origSignOut;
     window.WBAuth.trainerRequestCount = function () { return Promise.resolve(2); };
     location.hash = '#/';
   });
   await p.waitForSelector('#messages-nav');
-  await p.evaluate(function () { window.__countGate(9); });
+  await p.evaluate(function () { if (window.__countGate) window.__countGate(9); });
   await new Promise(function (r) { setTimeout(r, 80); });
   assert.strictEqual(await p.evaluate(function () {
     var badge = document.querySelector('#messages-nav .request-count');
@@ -480,6 +489,11 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
   await p.click('#temp-end');
   await p.waitForFunction(function () { return window.__ended === true; });
 
+  await p.evaluate(function () {
+    sessionStorage.removeItem('wb.testSignedOut');
+    sessionStorage.setItem('wb.testMode', 'trainer');
+    window.__mode = 'trainer';
+  });
   await p.goto(URL + '#/account', { waitUntil: 'domcontentloaded' });
   await p.waitForSelector('#profile-edit');
   await p.evaluate(function () {

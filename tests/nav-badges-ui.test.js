@@ -40,6 +40,7 @@ function badge(page, id) {
       window.__marks = [];
       window.__signedIn = true;
       api.session = function () {
+        try { if (sessionStorage.getItem('wb.testSignedOut') === '1') return Promise.resolve(null); } catch (e) {}
         if (!window.__signedIn) return Promise.resolve(null);
         var session = { user: { id: userId, email: 'ada@example.com' } };
         if (window.__gateDelay) {
@@ -60,7 +61,11 @@ function badge(page, id) {
       api.roster = function () { return Promise.resolve({ role: null, clients: [], invites: [] }); };
       api.myConnection = function () { return Promise.resolve(null); };
       api.trainerRequestCount = function () { return Promise.resolve(7); };
-      api.signOut = function () { window.__signedIn = false; return Promise.resolve(); };
+      api.signOut = function () {
+        window.__signedIn = false;
+        try { sessionStorage.setItem('wb.testSignedOut', '1'); } catch (e) {}
+        return Promise.resolve();
+      };
       api.navBadges = function () {
         window.__badgeFetches = (window.__badgeFetches || 0) + 1;
         if (window.__badgeFail) return Promise.resolve(null);
@@ -269,7 +274,7 @@ function badge(page, id) {
   await page.click('#account-signout');
   await page.waitForFunction(function () {
     var links = document.getElementById('nav-links');
-    return (location.hash === '' || location.hash === '#') && links && links.hidden
+    return location.hash === '#/signin' && links && links.hidden
       && !document.querySelector('#messages-nav .request-count');
   });
   await new Promise(function (r) { setTimeout(r, 400); });

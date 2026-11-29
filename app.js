@@ -1792,10 +1792,7 @@
     recoveryPhase = 'checking';
     recoverySettled = false;
     renderReset();
-    finishSignOut().then(function () {
-      signedInNow = false;
-      goSign();
-    }, function () {
+    finishSignOut().then(function () {}, function () {
       holdRecovery(SIGN_OUT_SAVE);
     });
   }
@@ -2476,38 +2473,45 @@
     if (!window.WBSharing || !shareState) return false;
     return !!(shareState.busy || shareState.phase === 'loading' || shareLookup || shareSessionFlight);
   }
-  function waitShareReady(left) {
-    if (!window.WBSharing) return Promise.resolve();
-    if (!shareBusy()) return Promise.resolve();
-    if (shareState && shareState.phase === 'loading' && !shareLookup && !shareState.busy && !shareSessionFlight) ensureShare();
-    var pending = shareLookup || Promise.resolve();
-    return pending.then(function () {
-      if (!shareBusy()) return;
-      if (!left) throw new Error(SIGN_OUT_SAVE);
-      return new Promise(function (resolve) { setTimeout(resolve, 30); }).then(function () {
-        return waitShareReady(left - 1);
-      });
+  function waitShareReady() {
+    if (!window.WBSharing || !shareBusy()) return Promise.resolve();
+    return new Promise(function (resolve, reject) {
+      var done = false;
+      var timer = setTimeout(function () {
+        if (done) return;
+        done = true;
+        shareLookup = null;
+        shareSessionFlight = false;
+        reject(new Error(SIGN_OUT_SAVE));
+      }, 8000);
+      function succeed() {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve();
+      }
+      function tick() {
+        if (done) return;
+        if (!shareBusy()) return succeed();
+        if (shareState && shareState.phase === 'loading' && !shareLookup && !shareState.busy && !shareSessionFlight) ensureShare();
+        setTimeout(tick, 50);
+      }
+      tick();
     });
   }
   function flushShare() {
     if (!window.WBSharing || !WBAuth.pushOwn) return Promise.resolve();
-    return waitShareReady(40).then(function () {
-      if (shareBusy()) throw new Error(SIGN_OUT_SAVE);
+    return waitShareReady().then(function () {
+      if (!WBSharing.shouldPush(shareState)) return;
       var log = WBSharing.readLog(localStorage);
       if (log == null) throw new Error(SIGN_OUT_SAVE);
       var body = WBSharing.payload(data, log);
       if (!body) throw new Error(SIGN_OUT_SAVE);
       var pending = (body.sessions && body.sessions.length) || (body.workouts && body.workouts.length);
       if (!pending) return;
-      if (!shareState || shareState.phase === 'loading' || shareState.phase === 'error' || shareState.busy) {
-        throw new Error(SIGN_OUT_SAVE);
-      }
-      if (!WBSharing.shouldPush(shareState)) {
-        if (shareState.phase === 'ready' && shareState.confirmed === false) return;
-        if (shareState.phase === 'unavailable') return;
-        throw new Error(SIGN_OUT_SAVE);
-      }
-      return Promise.resolve().then(function () { return WBAuth.pushOwn(body.workouts, body.sessions); });
+      return Promise.resolve().then(function () {
+        return WBAuth.pushOwn(body.workouts, body.sessions);
+      }).then(function () {}, function () { throw new Error(SIGN_OUT_SAVE); });
     });
   }
   function flushCopies() {
@@ -2608,35 +2612,57 @@
     if (old) old.remove();
     if (app) app.insertAdjacentHTML('afterbegin', '<div class="errs" id="signout-save-err">' + esc(SIGN_OUT_SAVE) + '</div>');
   }
+  function reloadSignedOut() {
+    var path = location.pathname || '/';
+    if (path === '//' || path === '') path = '/';
+    var search = location.search || '';
+    if (search.indexOf('wbout=') === -1) search += (search ? '&' : '?') + 'wbout=1';
+    try { location.replace(path + search + '#/signin'); }
+    catch (e) {
+      signingOut = false;
+      signOutBusy = false;
+    }
+  }
   function finishSignOut() {
     signingOut = true;
+    var signedOut = false;
     var flight = libraryFlight;
+    function stopSync() {
+      libraryAgain = false;
+      libraryFlight = null;
+      stopPushRetry();
+      stopShareRetry();
+    }
+    function giveUp(err) {
+      signingOut = false;
+      signOutBusy = false;
+      throw err;
+    }
     return Promise.resolve(flight).then(function () {
       return uploadDeviceData();
     }).then(function () {
       return WBAuth.signOut();
     }).then(function () {
-      libraryAgain = false;
-      libraryFlight = null;
-      stopPushRetry();
-      stopShareRetry();
+      signedOut = true;
+      stopSync();
       return wipeDeviceData();
+    }).then(function () {
+      reloadSignedOut();
     }, function (err) {
-      signingOut = false;
-      throw err;
+      if (!signedOut) return giveUp(err);
+      stopSync();
+      return wipeDeviceData().then(function () {
+        reloadSignedOut();
+      }, function () {
+        reloadSignedOut();
+      });
     });
   }
   function signOutFromAccount() {
     if (signOutBusy) return;
     signOutBusy = true;
     var from = hashPage();
-    finishSignOut().then(function () {
-      signOutBusy = false;
-      signedInNow = false;
-      if (hashPage() !== from) return;
-      goSignedOutHome();
-    }, function () {
-      signOutBusy = false;
+    finishSignOut().then(function () {}, function () {
       if (hashPage() !== from) return;
       showSignOutError();
     });
