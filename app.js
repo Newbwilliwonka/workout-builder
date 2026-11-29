@@ -3809,25 +3809,35 @@
     return '<button type="button" class="client-fold-h" data-fold="' + id + '" aria-expanded="' + (open ? 'true' : 'false') + '">' +
       '<span class="name">' + esc(title) + '</span><span class="chev" aria-hidden="true"></span></button>';
   }
-  function clientInfoStat(label, value) {
-    return '<div class="client-stat"><span class="client-stat-k">' + esc(label) + '</span> <span class="client-stat-v">' + esc(value) + '</span></div>';
+  function clientInfoStat(label, value, wrap) {
+    return '<div class="client-stat' + (wrap ? ' can-wrap' : '') + '"><span class="client-stat-k">' + esc(label) + '</span> <span class="client-stat-v">' + esc(value) + '</span></div>';
   }
   function fieldText(v) {
     return v == null ? '' : String(v);
   }
-  function segHtml(name, options, current) {
-    var h = '<div class="seg" role="group" data-seg="' + name + '">';
+  function segHtml(name, options, current, fit) {
+    var h = '<div class="seg' + (fit ? ' seg-fit' : '') + '" role="group" data-seg="' + name + '">';
     for (var i = 0; i < options.length; i++) {
       var on = current === options[i][0];
       h += '<button type="button" data-seg-pick="' + name + '" data-value="' + esc(options[i][0]) + '"' + (on ? ' class="on"' : '') + '>' + esc(options[i][1]) + '</button>';
     }
     return h + '</div>';
   }
-  function radioRow(name, label, options, current, showLabel) {
-    var h = '<div class="client-sex" role="group" aria-label="' + esc(label) + '">';
+  function radioRow(name, label, options, current, showLabel, lines) {
+    var stacked = !!(lines && lines.length);
+    var h = '<div class="client-sex' + (stacked ? ' bio-label-above' : '') + '" role="group" aria-label="' + esc(label) + '">';
     if (showLabel !== false) h += '<span class="client-k">' + esc(label) + '</span>';
-    for (var i = 0; i < options.length; i++) {
-      h += '<label><input type="radio" name="' + name + '" value="' + esc(options[i][0]) + '"' + (current === options[i][0] ? ' checked' : '') + '> ' + esc(options[i][1]) + '</label>';
+    function one(opt) {
+      return '<label><input type="radio" name="' + name + '" value="' + esc(opt[0]) + '"' + (current === opt[0] ? ' checked' : '') + '> ' + esc(opt[1]) + '</label>';
+    }
+    if (!stacked) {
+      for (var i = 0; i < options.length; i++) h += one(options[i]);
+    } else {
+      for (var r = 0; r < lines.length; r++) {
+        h += '<div class="bio-radio-line">';
+        for (var c = 0; c < lines[r].length; c++) h += one(options[lines[r][c]]);
+        h += '</div>';
+      }
     }
     return h + '</div>';
   }
@@ -3889,7 +3899,7 @@
       var vo2 = String(row.vo2);
       if (row.vo2_unit === 'ml') vo2 += ' ml/kg/min';
       else if (row.vo2_unit === 'l') vo2 += ' L/min';
-      cardio += clientInfoStat('VO2 Max', joinBits([vo2, row.vo2_note || '']));
+      cardio += clientInfoStat('VO2 Max', joinBits([vo2, row.vo2_note || '']), true);
     }
     var bodyExtra = '';
     if (row.body_fat != null && row.body_fat !== '') {
@@ -3918,9 +3928,10 @@
     h += '<div id="bio-gate"><p id="bio-gate-text">Editing biometrics is for Enthusiasts and above.</p>';
     h += '<div class="actions"><button class="pri" type="button" id="bio-upgrade">Upgrade</button>';
     h += '<button type="button" id="bio-not-now">Not now</button></div></div>';
-    if (cardio) h += '<div class="name bio-section">Cardio metrics</div><div class="client-stats">' + cardio + '</div>';
-    h += '<div class="name bio-section">Body Composition</div><div class="client-stats" id="bio-metrics">' + bioMetricsCells() + bodyExtra + '</div>';
-    if (heart) h += '<div class="name bio-section">Cardiovascular</div><div class="client-stats">' + heart + '</div>';
+    if (cardio) h += '<div class="name bio-section">Cardio metrics</div><div class="client-stats bio-stack">' + cardio + '</div>';
+    h += '<div class="name bio-section">Body Composition</div><div class="client-stats" id="bio-metrics">' + bioMetricsCells() + '</div>';
+    if (bodyExtra) h += '<div class="client-stats bio-stack">' + bodyExtra + '</div>';
+    if (heart) h += '<div class="name bio-section">Cardiovascular</div><div class="client-stats bio-stack">' + heart + '</div>';
     return h;
   }
   function bioFormHtml(row) {
@@ -3930,37 +3941,37 @@
     h += '<div class="name bio-section">Cardio metrics</div>';
     h += '<label for="bio-rhr">Resting Heart Rate</label>';
     h += '<div class="client-measures"><input id="bio-rhr" inputmode="numeric" maxlength="3" aria-label="Resting Heart Rate" value="' + esc(fieldText(row.resting_hr)) + '"><span>BPM</span></div>';
-    h += radioRow('bio-position', 'Position', [['standing', 'Standing'], ['seated', 'Seated'], ['laying', 'Laying']], row.resting_position || '');
+    h += radioRow('bio-position', 'Position', [['standing', 'Standing'], ['seated', 'Seated'], ['laying', 'Laying']], row.resting_position || '', true, [[0, 1, 2]]);
     h += '<label for="bio-hrr">Heart Rate Recovery</label>';
     h += '<div class="client-measures"><input id="bio-hrr" inputmode="numeric" maxlength="2" aria-label="Heart Rate Recovery" value="' + esc(fieldText(row.recovery_hr)) + '"><span>BPM</span></div>';
     h += '<span class="client-k">Method</span>' + segHtml('recovery', [['ymca', 'YMCA'], ['other', 'Other']], row.recovery_method || '');
     h += '<input id="bio-recovery-other" aria-label="Other method" placeholder="Other" value="' + esc(fieldText(row.recovery_other)) + '"' + (otherOn ? '' : ' hidden') + '>';
     h += '<label for="bio-hrv">Heart Rate Variability</label>';
     h += '<div class="client-measures"><input id="bio-hrv" inputmode="numeric" maxlength="2" aria-label="Heart Rate Variability" value="' + esc(fieldText(row.hrv)) + '">';
-    h += segHtml('hrv', [['ms', 'ms'], ['pct', '%']], row.hrv_unit || '') + '</div>';
+    h += segHtml('hrv', [['ms', 'ms'], ['pct', '%']], row.hrv_unit || '', true) + '</div>';
     h += '<label for="bio-lfhf">LF/HF ratio</label><input id="bio-lfhf" inputmode="decimal" aria-label="LF/HF ratio" value="' + esc(fieldText(row.hrv_lfhf)) + '">';
     h += '<label for="bio-vo2">VO2 Max</label>';
     h += '<div class="client-measures"><input id="bio-vo2" inputmode="numeric" maxlength="3" aria-label="VO2 Max" value="' + esc(fieldText(row.vo2)) + '">';
-    h += segHtml('vo2', [['ml', 'ml/kg/min'], ['l', 'L/min']], row.vo2_unit || '') + '</div>';
+    h += segHtml('vo2', [['ml', 'ml/kg/min'], ['l', 'L/min']], row.vo2_unit || '', true) + '</div>';
     h += '<textarea id="bio-vo2-note" rows="1" placeholder="Explain the equipment and method used">' + esc(fieldText(row.vo2_note)) + '</textarea>';
     h += '<div class="name bio-section">Body Composition</div>';
     h += '<div class="client-stats" id="bio-metrics">' + bioMetricsCells() + '</div>';
     h += '<label for="bio-fat">Body fat percentage</label>';
     h += '<div class="client-measures"><input id="bio-fat" inputmode="numeric" maxlength="2" aria-label="Body fat percentage" value="' + esc(fieldText(row.body_fat)) + '"><span>%</span></div>';
-    h += radioRow('bio-fat-method', 'Method', [['skinfold', 'Skinfold'], ['bia', 'Bioelectrical impedance'], ['hydrostatic', 'Hydrostatic']], row.body_fat_method || '');
+    h += radioRow('bio-fat-method', 'Method', [['skinfold', 'Skinfold'], ['bia', 'Bioelectrical impedance'], ['hydrostatic', 'Hydrostatic']], row.body_fat_method || '', true, [[0, 1], [2]]);
     h += '<label for="bio-lean">Lean body mass</label>';
     h += '<div class="client-measures"><input id="bio-lean" inputmode="numeric" maxlength="3" aria-label="Lean body mass" value="' + esc(fieldText(row.lean_mass)) + '">';
-    h += segHtml('lean', [['lb', 'lb'], ['kg', 'kg']], row.lean_unit || '') + '</div>';
+    h += segHtml('lean', [['lb', 'lb'], ['kg', 'kg']], row.lean_unit || '', true) + '</div>';
     h += '<label for="bio-goal">Goal to optimal</label>';
     h += '<div class="client-measures"><input id="bio-goal" inputmode="numeric" maxlength="3" aria-label="Goal to optimal" value="' + esc(fieldText(row.goal_mass)) + '">';
-    h += segHtml('goal', [['lb', 'lb'], ['kg', 'kg']], row.goal_unit || '') + '</div>';
+    h += segHtml('goal', [['lb', 'lb'], ['kg', 'kg']], row.goal_unit || '', true) + '</div>';
     h += radioRow('bio-goal-dir', 'Reduction or increase', [['reduction', 'Reduction'], ['increase', 'Increase']], row.goal_direction || '', false);
     h += radioRow('bio-goal-kind', 'Fat or lean mass', [['fat', 'Fat'], ['lean', 'Lean mass']], row.goal_kind || '', false);
-    h += '<div class="bio-girth"><div class="bio-girth-fields">';
-    h += '<label for="bio-waist">Waist</label><input id="bio-waist" inputmode="decimal" aria-label="Waist" value="' + esc(fieldText(row.waist)) + '">';
-    h += '<label for="bio-hip">Hip</label><input id="bio-hip" inputmode="decimal" aria-label="Hip" value="' + esc(fieldText(row.hip)) + '">';
-    h += '</div>' + segHtml('girth', [['in', 'in'], ['cm', 'cm']], row.girth_unit || '') + '</div>';
-    h += '<div class="bio-ratio"><span class="client-k">Ratio</span> <span id="bio-ratio">' + esc(waistHipRatio(row.waist, row.hip)) + '</span></div>';
+    h += '<span class="client-k">Waist to hip ratio</span><div class="bio-girth"><div class="bio-girth-fields">';
+    h += '<div class="bio-inline"><label for="bio-waist">Waist</label><input id="bio-waist" inputmode="decimal" aria-label="Waist" value="' + esc(fieldText(row.waist)) + '"></div>';
+    h += '<div class="bio-inline"><label for="bio-hip">Hip</label><input id="bio-hip" inputmode="decimal" aria-label="Hip" value="' + esc(fieldText(row.hip)) + '"></div>';
+    h += '</div>' + segHtml('girth', [['in', 'in'], ['cm', 'cm']], row.girth_unit || '', true) + '</div>';
+    h += '<div class="bio-ratio"><span class="client-k">Ratio</span><span id="bio-ratio">' + esc(waistHipRatio(row.waist, row.hip)) + '</span></div>';
     h += '<div class="name bio-section">Cardiovascular</div>';
     h += '<span class="client-k">Blood pressure</span><div class="bio-bp">';
     h += '<div class="bio-bp-col"><input id="bio-sys" inputmode="numeric" maxlength="3" aria-label="Systolic" value="' + esc(fieldText(row.systolic)) + '"><span class="bio-bp-k">Systolic</span></div>';
