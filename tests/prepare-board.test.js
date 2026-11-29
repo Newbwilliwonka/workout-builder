@@ -119,18 +119,23 @@ function stations() {
       return found;
     }
     var one = tileNamed('Squat');
+    var hold = tileNamed('Hold');
     var scale = stage.getBoundingClientRect().width / stage.offsetWidth;
     var stageBox = stage.getBoundingClientRect();
     var oneBox = one.getBoundingClientRect();
+    var holdBox = hold.getBoundingClientRect();
     var localLeft = (oneBox.left - stageBox.left) / scale;
     var localBottom = (oneBox.bottom - stageBox.top) / scale;
+    var holdLeft = (holdBox.left - stageBox.left) / scale;
+    var holdMid = (holdBox.top + holdBox.height / 2 - stageBox.top) / scale;
     var line = stage.querySelector('.flow-back-line');
     var pts = (line.getAttribute('points') || '').split(' ').filter(Boolean).map(function (pair) {
       var bits = pair.split(',');
       return [Number(bits[0]), Number(bits[1])];
     });
-    var straight = pts.every(function (p) { return Math.abs(p[0] - pts[0][0]) < 0.8; });
-    var arrowOut = pts.every(function (p) { return p[0] < localLeft - 4; });
+    var startsOnCard = Math.abs(pts[0][0] - holdLeft) < 2 && Math.abs(pts[0][1] - holdMid) < 2;
+    var straight = pts.slice(1).every(function (p) { return Math.abs(p[0] - pts[1][0]) < 0.8; });
+    var arrowOut = pts.slice(1).every(function (p) { return p[0] < localLeft - 4; });
     var tip = pts[pts.length - 1];
     var people = document.querySelectorAll('#circuit-prepare .circuit-people .c-person');
     var bands = {};
@@ -150,10 +155,11 @@ function stations() {
       benchTop: bench.top,
       startBottom: start.bottom,
       inner: window.innerHeight,
+      arrowStart: startsOnCard,
       arrowStraight: straight,
       arrowOutside: arrowOut,
       arrowTip: Math.abs(tip[1] - localBottom) < 12,
-      arrowCurl: pts.some(function (p) { return p[0] >= localLeft; }),
+      arrowCurl: tip[0] >= localLeft,
       numbers: document.querySelectorAll('#circuit-prepare .circuit-num').length,
       trayNames: document.querySelectorAll('#circuit-prepare .circuit-people .c-name').length,
       trayRows: counts.length,
@@ -176,6 +182,7 @@ function stations() {
   assert.ok(layout.trayBottom <= layout.inner + 1, 'tray below the fold ' + layout.trayBottom);
   assert.ok(layout.benchTop < layout.inner, 'bench below the fold');
   assert.ok(layout.startBottom <= layout.inner + 1, 'start below the fold ' + layout.startBottom);
+  assert.strictEqual(layout.arrowStart, true, 'return arrow does not start on the last card');
   assert.strictEqual(layout.arrowStraight, true, 'return arrow is not a straight vertical line');
   assert.strictEqual(layout.arrowOutside, true, 'return arrow is not on the outside left edge');
   assert.strictEqual(layout.arrowTip, true, 'return arrow does not end at the first station bottom');

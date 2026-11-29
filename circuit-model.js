@@ -257,7 +257,7 @@
         });
         var below = rowBottom + 8;
         var line = last.col === first.col
-          ? [[laneX, last.top], [laneX, tipY]]
+          ? [[last.left, last.cy], [laneX, last.cy], [laneX, tipY]]
           : [[last.cx, last.bottom], [last.cx, below], [laneX, below], [laneX, tipY]];
         back = { dir: 'up', x: laneX, y: tipY, line: line };
       }

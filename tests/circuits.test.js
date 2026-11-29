@@ -390,18 +390,30 @@ function flowBoxes(n) {
 
   var twelve = flowBoxes(12);
   var back = C.boardFlow(twelve).back;
-  assert.ok(back.line && back.line.length >= 2);
-  back.line.forEach(function (p) {
-    assert.ok(Math.abs(p[0] - back.line[0][0]) < 0.1, 'return line is not straight up');
+  var end = twelve[11];
+  assert.ok(back.line && back.line.length >= 3);
+  assert.ok(Math.abs(back.line[0][0] - end.left) < 0.1 && Math.abs(back.line[0][1] - end.cy) < 0.1, 'return does not start on the last card');
+  assert.ok(back.line[1][0] < end.left - 4 && Math.abs(back.line[1][1] - end.cy) < 0.1);
+  back.line.slice(1).forEach(function (p) {
+    assert.ok(Math.abs(p[0] - back.line[1][0]) < 0.1, 'return line is not straight up');
     assert.ok(p[0] < twelve[0].left - 4, 'return line is not outside the left edge');
   });
   assert.ok(Math.abs(back.line[back.line.length - 1][1] - twelve[0].bottom) < 0.1);
-  assert.ok(back.line.every(function (p) { return p[0] < twelve[0].left; }), 'return line curls into the first station');
+  assert.ok(back.line[back.line.length - 1][0] < twelve[0].left, 'return line curls into the first station');
+
+  var seven = flowBoxes(7);
+  var sevenBack = C.boardFlow(seven).back;
+  var sevenLast = seven[6];
+  assert.ok(Math.abs(sevenBack.line[0][0] - sevenLast.left) < 0.1 && Math.abs(sevenBack.line[0][1] - sevenLast.cy) < 0.1, '7-station return does not start on the last card');
+  assert.ok(sevenBack.line[1][0] < sevenLast.left && Math.abs(sevenBack.line[1][1] - sevenLast.cy) < 0.1);
+  assert.ok(Math.abs(sevenBack.line[2][0] - sevenBack.line[1][0]) < 0.1);
+  assert.ok(Math.abs(sevenBack.line[2][1] - seven[0].bottom) < 0.1);
 
   var nine = flowBoxes(9);
   nine[6].bottom = nine[8].bottom + 40;
   var routed = C.boardFlow(nine).back;
   var last = nine[8];
+  assert.ok(Math.abs(routed.line[0][0] - last.cx) < 0.1 && Math.abs(routed.line[0][1] - last.bottom) < 0.1, 'return does not start on the last card bottom');
   assert.ok(routed.line[1][1] >= last.bottom);
   assert.ok(routed.line[2][1] >= nine[6].bottom, 'return line crosses a taller card in the last row');
   routed.line.slice(2).forEach(function (p) {
