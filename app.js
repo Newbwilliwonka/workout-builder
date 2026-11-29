@@ -922,7 +922,10 @@
     var owner = libraryOwner();
     librarySwitched = !!(owner && owner !== userId);
     if (librarySwitched) {
-      parkLibrary(owner);
+      data.workouts = [];
+      data.sessions = [];
+      data.programs = [];
+      data.programDrops = {};
       pendingDrops = {};
       clientQueue = [];
       libraryAck = {};
@@ -931,13 +934,6 @@
       guestGen = {};
       copyStamp = {};
       removedCopies = [];
-      var cached = libraryBox(LIBRARY_CACHE_KEY)[userId];
-      var choice = WBLibrary.libraryForAccount(owner, userId, data.workouts, cached);
-      data.workouts = choice.workouts;
-      data.sessions = cached && Array.isArray(cached.sessions) ? cached.sessions : [];
-      data.programs = cached && Array.isArray(cached.programs) ? cached.programs : [];
-      setLibraryOwner(userId);
-      libraryUserId = userId;
       applyingLibrary = true;
       try { persistLocal(); }
       catch (e) {}
@@ -1777,23 +1773,16 @@
       go('#/signin');
     }
     if (!mustSignOut || !WBAuth.signOut) return goSign();
-    signedInCircuitId().then(function (signingOut) {
-    if (!confirmCircuitSignOut(signingOut)) return;
     // Sign out before dropping the lock. A failed read can leave the recovery
     // session in place, and clearing the lock first would open the app.
     recoveryPhase = 'checking';
     recoverySettled = false;
     renderReset();
-    Promise.resolve().then(function () { return WBAuth.signOut(); }).then(function () {
-      if (signingOut && window.WBCircuitHistory) WBCircuitHistory.clearFor(signingOut);
-      forgetRequestBadges();
-      clearNavBadges();
-      cachedProfile = null;
-      clearClientInfo();
+    finishSignOut().then(function () {
+      signedInNow = false;
       goSign();
     }, function () {
-      holdRecovery('Could not sign out. Stay here until the new password is set.');
-    });
+      holdRecovery(SIGN_OUT_SAVE);
     });
   }
   function holdRecovery(message) {
@@ -2433,42 +2422,156 @@
       return session && session.user && session.user.id || '';
     }, function () { return ''; });
   }
-  function confirmCircuitSignOut(userId) {
-    var n = userId && window.WBCircuitHistory && WBCircuitHistory.pendingCount ? WBCircuitHistory.pendingCount(userId) : 0;
-    if (!n) return true;
-    var msg = n === 1
-      ? 'A group circuit is still on this phone and has not been sent. Sign out anyway?'
-      : n + ' group circuits are still on this phone and have not been sent. Sign out anyway?';
-    return confirm(msg);
+  var SIGN_OUT_SAVE = "Couldn't save your data. Connect to the internet and try again.";
+  var signOutBusy = false;
+  function uploadBlocked(outcome) {
+    return !!(outcome && (outcome.offline || outcome.auth || outcome.notice || outcome.permanent || outcome.missing));
+  }
+  function flushWorkouts() {
+    if (!window.WBLibrary || !WBAuth.accountImport || !WBAuth.accountPush) return Promise.resolve();
+    var outcome = blankOutcome();
+    return importPending().then(function (imported) {
+      mergeOutcome(outcome, imported);
+      if (uploadBlocked(outcome)) throw new Error(SIGN_OUT_SAVE);
+      return pushAccountChanges();
+    }).then(function (pushed) {
+      mergeOutcome(outcome, pushed);
+      if (uploadBlocked(outcome)) throw new Error(SIGN_OUT_SAVE);
+      return flushClientQueue();
+    }).then(function (flushed) {
+      mergeOutcome(outcome, flushed);
+      if (uploadBlocked(outcome)) throw new Error(SIGN_OUT_SAVE);
+    });
+  }
+  function flushPrograms() {
+    var rows = (data.programs || []).filter(function (row) { return row && row.pending; });
+    var drops = data.programDrops || {};
+    var dropIds = Object.keys(drops);
+    if (!rows.length && !dropIds.length) return Promise.resolve();
+    if ((rows.length && !WBAuth.saveProgramEntry) || (dropIds.length && !WBAuth.deleteProgramEntry)) {
+      return Promise.reject(new Error(SIGN_OUT_SAVE));
+    }
+    var pending = rows.reduce(function (chain, row) {
+      return chain.then(function () { return WBAuth.saveProgramEntry(row); });
+    }, Promise.resolve());
+    return dropIds.reduce(function (chain, id) {
+      return chain.then(function () { return WBAuth.deleteProgramEntry((drops[id] && drops[id].ownerId) || '', id); });
+    }, pending);
+  }
+  function flushShare() {
+    if (!window.WBSharing || !WBAuth.pushOwn || !WBSharing.shouldPush(shareState)) return Promise.resolve();
+    var log = WBSharing.readLog(localStorage);
+    if (!Array.isArray(log)) return Promise.reject(new Error(SIGN_OUT_SAVE));
+    var body = WBSharing.payload(data, log);
+    if (!body) return Promise.reject(new Error(SIGN_OUT_SAVE));
+    if (!body.workouts.length && !body.sessions.length) return Promise.resolve();
+    return Promise.resolve().then(function () { return WBAuth.pushOwn(body.workouts, body.sessions); });
+  }
+  function flushCopies() {
+    if (!window.WBSends || !WBAuth.saveWorkoutCopy) return Promise.resolve();
+    var jobs = [];
+    data.workouts.forEach(function (w) {
+      if (!w || !w.sourceTrainerId || !WBSends.serverId(w.id)) return;
+      var stamp = copyBody(w.name, w.items);
+      if (stamp == null || copyStamp[w.id] === stamp) return;
+      jobs.push(Promise.resolve().then(function () { return WBAuth.saveWorkoutCopy(w.id, w.name, w.items); }));
+    });
+    return Promise.all(jobs);
+  }
+  function flushCircuits(userId) {
+    if (!userId || !window.WBCircuitHistory || !WBCircuitHistory.pendingCount(userId)) return Promise.resolve();
+    var run = WBCircuitHistory.flush ? WBCircuitHistory.flush(userId) : Promise.resolve();
+    return Promise.resolve().then(function () { return run; }).then(function () {
+      if (WBCircuitHistory.pendingCount(userId)) throw new Error(SIGN_OUT_SAVE);
+    }, function () { throw new Error(SIGN_OUT_SAVE); });
+  }
+  function uploadDeviceData() {
+    if (!WBAuth.session) return Promise.resolve();
+    return Promise.resolve().then(function () { return WBAuth.session(); }).then(function (session) {
+      if (!session || !session.user) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error(SIGN_OUT_SAVE);
+      var userId = accountUserId(session);
+      if (!userId) return;
+      var owner = libraryOwner();
+      var workouts = (!owner || owner === userId) ? flushWorkouts() : Promise.resolve();
+      if (!libraryUserId) libraryUserId = userId;
+      var wait = libraryFlight || Promise.resolve();
+      return wait.then(function () { return workouts; }).then(function () {
+        return flushPrograms();
+      }).then(function () {
+        return flushShare();
+      }).then(function () {
+        return flushCopies();
+      }).then(function () {
+        return flushCircuits(userId);
+      });
+    });
+  }
+  function wipeDeviceData() {
+    data = M.emptyData();
+    forgetRequestBadges();
+    clearNavBadges();
+    cachedProfile = null;
+    clearClientInfo();
+    copyStamp = {};
+    copySaveGen = {};
+    removedCopies = [];
+    shareUser = '';
+    resetShareLookup();
+    pushPending = false;
+    stopPushRetry();
+    resetLibraryMemory();
+    librarySwitched = false;
+    profileGateOn = false;
+    closeProfileSheet(true);
+    if (window.WBSharing) shareState = WBSharing.initialState();
+    if (window.WBPlayer && WBPlayer.unmount) WBPlayer.unmount();
+    if (window.WBCircuits && WBCircuits.stop) WBCircuits.stop();
+    if (window.WBCircuitSession && WBCircuitSession.stop) WBCircuitSession.stop();
+    if (window.WBPreview && WBPreview.unmount) WBPreview.unmount();
+    syncHeaderSignOut();
+    try {
+      var keys = [];
+      for (var i = 0; i < localStorage.length; i++) {
+        var key = localStorage.key(i) || '';
+        if (key.indexOf('wb.') === 0) keys.push(key);
+      }
+      keys.forEach(function (key) { localStorage.removeItem(key); });
+    } catch (e) {}
+    var jobs = [];
+    if (window.WBMedia && WBMedia.clear) jobs.push(Promise.resolve().then(function () { return WBMedia.clear(); }));
+    if (window.caches && caches.keys) {
+      jobs.push(Promise.resolve().then(function () { return caches.keys(); }).then(function (names) {
+        return Promise.all((names || []).filter(function (name) { return String(name).indexOf('wb') === 0; }).map(function (name) { return caches.delete(name); }));
+      }));
+    }
+    return Promise.all(jobs);
+  }
+  function showSignOutError() {
+    var old = document.getElementById('signout-save-err');
+    if (old) old.remove();
+    if (app) app.insertAdjacentHTML('afterbegin', '<div class="errs" id="signout-save-err">' + esc(SIGN_OUT_SAVE) + '</div>');
+  }
+  function finishSignOut() {
+    return uploadDeviceData().then(function () {
+      return WBAuth.signOut();
+    }).then(function () {
+      return wipeDeviceData();
+    });
   }
   function signOutFromAccount() {
-    signedInCircuitId().then(function (signingOut) {
-    if (!confirmCircuitSignOut(signingOut)) return;
+    if (signOutBusy) return;
+    signOutBusy = true;
     var from = hashPage();
-    WBAuth.signOut().then(function () {
-      if (signingOut && window.WBCircuitHistory) WBCircuitHistory.clearFor(signingOut);
-      forgetRequestBadges();
-      clearNavBadges();
-      cachedProfile = null;
-      clearClientInfo();
-      copyStamp = {};
-      removedCopies = [];
-      shareUser = '';
-      resetShareLookup();
-      pushPending = false;
-      stopPushRetry();
-      resetLibraryMemory();
-      profileGateOn = false;
-      closeProfileSheet(true);
-      if (window.WBSharing) shareState = WBSharing.initialState();
-      syncHeaderSignOut();
+    finishSignOut().then(function () {
+      signOutBusy = false;
       signedInNow = false;
       if (hashPage() !== from) return;
       goSignedOutHome();
-    }).catch(function (err) {
+    }, function () {
+      signOutBusy = false;
       if (hashPage() !== from) return;
-      app.insertAdjacentHTML('afterbegin', '<div class="errs">' + esc((err && err.message) || 'Could not sign out') + '</div>');
-    });
+      showSignOutError();
     });
   }
   var accountSignOut = document.getElementById('account-signout');
@@ -3221,20 +3324,7 @@
     };
     app.onclick = function (e) {
       var nav = e.target.closest('[data-go]');
-      if (e.target.closest('#level-signout')) {
-        var signingOut = session && session.user && session.user.id || '';
-        if (!confirmCircuitSignOut(signingOut)) return;
-        return WBAuth.signOut().then(function () {
-          if (signingOut && window.WBCircuitHistory) WBCircuitHistory.clearFor(signingOut);
-          forgetRequestBadges();
-          clearNavBadges();
-          cachedProfile = null;
-          clearClientInfo();
-          signedInNow = false;
-          resetLibraryMemory();
-          goSignedOutHome();
-        });
-      }
+      if (e.target.closest('#level-signout')) return signOutFromAccount();
       if (e.target.closest('#plan-switch-no')) {
         if (!switchFlight) closeSwitch();
         return;

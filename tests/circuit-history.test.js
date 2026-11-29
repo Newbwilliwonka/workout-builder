@@ -113,15 +113,16 @@ function appSlice(startMark, endMark) {
 }
 const signOutSrc = appSlice('function signOutFromAccount()', 'var accountSignOut');
 const abandonSrc = appSlice('function abandonReset()', 'function holdRecovery');
-const levelSrc = appSlice("closest('#level-signout')", 'forgetRequestBadges');
-const idSrc = appSlice('function signedInCircuitId()', 'function confirmCircuitSignOut');
+const levelSrc = appSlice("closest('#level-signout')", "closest('#plan-switch-no')");
+const idSrc = appSlice('function signedInCircuitId()', 'function uploadBlocked');
 [signOutSrc, abandonSrc, levelSrc, idSrc].forEach(function (src) {
   assert.ok(src.indexOf('libraryOwner(') < 0);
   assert.ok(src.indexOf('circuitUserId') < 0);
 });
 assert.ok(idSrc.indexOf('WBAuth.session') >= 0);
-assert.ok(signOutSrc.indexOf('signedInCircuitId()') >= 0);
-assert.ok(abandonSrc.indexOf('signedInCircuitId()') >= 0);
+assert.ok(signOutSrc.indexOf('finishSignOut()') >= 0);
+assert.ok(abandonSrc.indexOf('finishSignOut()') >= 0);
+assert.ok(levelSrc.indexOf('signOutFromAccount()') >= 0);
 assert.ok(appSrc.indexOf('function circuitUserId') < 0);
 global.localStorage.setItem('wb.circuitRuns.v1', JSON.stringify([
   { userId: A, payload: { runId: 'legacy', name: 'Old class', startedAt: recent, endedAt: recent } },

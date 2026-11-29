@@ -109,7 +109,20 @@
     });
   }
 
-  var api = { DB_NAME: DB_NAME, put: put, get: get, remove: remove, copy: copy, peek: peek, url: url, bind: bind };
+  function clear() {
+    Object.keys(cache).forEach(function (key) { forgetUrl(key); });
+    return new Promise(function (resolve) {
+      if (!root.indexedDB) return resolve();
+      var req;
+      try { req = root.indexedDB.deleteDatabase(DB_NAME); }
+      catch (e) { return resolve(); }
+      req.onsuccess = function () { resolve(); };
+      req.onerror = function () { resolve(); };
+      req.onblocked = function () { resolve(); };
+    });
+  }
+
+  var api = { DB_NAME: DB_NAME, put: put, get: get, remove: remove, copy: copy, peek: peek, url: url, bind: bind, clear: clear };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.WBMedia = api;
 })(typeof window !== 'undefined' ? window : this);
