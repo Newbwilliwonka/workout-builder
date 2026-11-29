@@ -68,18 +68,30 @@ function birthdayIso() {
         window.__infoSaves = (window.__infoSaves || 0) + 1;
         var id = window.__userId || userId;
         window.__infoByUser = window.__infoByUser || {};
+        var prev = window.__infoByUser[id] || {};
         var row = {
-          birthday: fields.birthday,
-          sex: fields.sex,
-          height_cm: fields.heightCm,
-          weight_kg: fields.weightKg,
-          goals: fields.goals,
-          goals_other: fields.goalsOther
+          birthday: prev.birthday || null,
+          sex: prev.sex || null,
+          height_cm: prev.height_cm == null ? null : prev.height_cm,
+          weight_kg: prev.weight_kg == null ? null : prev.weight_kg,
+          goals: prev.goals || [],
+          goals_other: prev.goals_other || null
         };
+        if (fields.part !== 'goals') {
+          row.birthday = fields.birthday || null;
+          row.sex = fields.sex || null;
+          row.height_cm = fields.heightCm == null ? null : fields.heightCm;
+          row.weight_kg = fields.weightKg == null ? null : fields.weightKg;
+        }
+        if (fields.part !== 'metrics') {
+          row.goals = Array.isArray(fields.goals) ? fields.goals : [];
+          row.goals_other = fields.goalsOther || null;
+        }
         window.__infoByUser[id] = row;
         return row;
       }
       api.saveClientInfo = function (fields) {
+        window.__lastInfoFields = fields;
         if (window.__saveDelay) {
           return new Promise(function (resolve) {
             setTimeout(function () { resolve(storeInfo(fields)); }, 300);
@@ -94,6 +106,10 @@ function birthdayIso() {
         return Promise.resolve(null);
       };
       api.biometrics = function () { return Promise.resolve(null); };
+      api.saveBiometrics = function () {
+        window.__bioSaves = (window.__bioSaves || 0) + 1;
+        return Promise.resolve({ saved_at: '2026-11-29T12:00:00' });
+      };
       return api;
     }
     Object.defineProperty(window, 'WBAuth', {
@@ -409,6 +425,81 @@ function birthdayIso() {
     }, function (err) { return err.message; });
   });
   assert.strictEqual(mapped, 'Height must be between 1 ft and 9 ft 2 in.');
+
+  await page.evaluate(function (id) {
+    window.__infoFail = false;
+    window.__infoHold = false;
+    window.__infoDelay = false;
+    window.__infoLag = false;
+    window.__saveDelay = false;
+    window.__userId = id;
+    window.__infoByUser = {};
+    window.__infoByUser[id] = {
+      birthday: null,
+      sex: null,
+      height_cm: null,
+      weight_kg: null,
+      goals: ['Athletic performance'],
+      goals_other: 'Keep me'
+    };
+    window.__infoHold = true;
+    location.hash = '#/';
+  }, USER);
+  await page.waitForFunction(function () { return location.hash === '#/' || location.hash === ''; });
+  await page.evaluate(function () { location.hash = '#/account?held=1'; });
+  await page.waitForSelector('#client-metrics');
+  await openFold('metrics');
+  await page.$eval('#client-birthday', function (el, value) { el.value = value; }, born);
+  await page.$eval('#client-lb', function (el) { el.value = '144'; });
+  var savesBefore = await page.evaluate(function () { return window.__infoSaves || 0; });
+  await page.click('#client-metrics-save');
+  await page.waitForFunction(function (n) { return (window.__infoSaves || 0) === n + 1; }, {}, savesBefore);
+  const keptGoals = await page.evaluate(function (id) {
+    return { row: window.__infoByUser[id], sent: window.__lastInfoFields };
+  }, USER);
+  assert.strictEqual(keptGoals.sent.part, 'metrics');
+  assert.strictEqual(keptGoals.sent.goals, undefined);
+  assert.deepStrictEqual(keptGoals.row.goals, ['Athletic performance']);
+  assert.strictEqual(keptGoals.row.goals_other, 'Keep me');
+  assert.strictEqual(keptGoals.row.birthday, born);
+  await page.evaluate(function () { window.__infoHold = false; });
+
+  await page.evaluate(function () { location.hash = '#/account?draft=1'; });
+  await page.waitForSelector('#client-metrics');
+  await openFold('goals');
+  await page.$eval('#client-other', function (el) {
+    el.value = 'Not saved yet';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await openFold('metrics');
+  await page.$eval('#client-lb', function (el) { el.value = '146'; });
+  await page.click('#client-metrics-save');
+  await page.waitForFunction(function (id) {
+    var row = window.__infoByUser[id];
+    return row && row.weight_kg && window.__lastInfoFields && window.__lastInfoFields.part === 'metrics';
+  }, {}, USER);
+  assert.strictEqual(await page.$eval('#client-other', function (el) { return el.value; }), 'Not saved yet');
+  assert.strictEqual(await page.evaluate(function (id) { return window.__infoByUser[id].goals_other; }, USER), 'Keep me');
+
+  await page.goto(URL + '?plan=enthusiast#/account');
+  await page.waitForSelector('#client-metrics');
+  await openFold('metrics');
+  await page.$eval('#client-lb', function (el) { el.value = '177'; });
+  await page.evaluate(function () { window.__saveDelay = true; window.__bioSaves = 0; });
+  var infoBefore = await page.evaluate(function () { return window.__infoSaves || 0; });
+  await page.click('#client-metrics-save');
+  await openFold('bio');
+  await page.click('#client-bio-save');
+  await page.waitForFunction(function () { return (window.__bioSaves || 0) === 1; });
+  await page.evaluate(function () { window.__saveDelay = false; });
+  await page.waitForFunction(function (n) { return (window.__infoSaves || 0) > n; }, {}, infoBefore);
+  await page.evaluate(function () { window.__infoHold = true; location.hash = '#/'; });
+  await page.waitForFunction(function () { return location.hash === '#/' || location.hash === ''; });
+  await page.evaluate(function () { location.hash = '#/account?after-bio=1'; });
+  await page.waitForSelector('#client-metrics');
+  await openFold('metrics');
+  assert.strictEqual(await page.$eval('#client-lb', function (el) { return el.value; }), '177');
+  await page.evaluate(function () { window.__infoHold = false; });
 
   for (var i = 0; i < ['enthusiast', 'trainer', 'master_trainer'].length; i++) {
     var plan = ['enthusiast', 'trainer', 'master_trainer'][i];

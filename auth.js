@@ -646,20 +646,23 @@
     },
     saveClientInfo: function (fields) {
       fields = fields || {};
+      var part = fields.part;
       return db().then(function (c) {
         return c.auth.getSession().then(function (res) {
           if (res.error) throw res.error;
           var user = userOf(res.data.session);
           if (!user) throw new Error('Sign in first.');
-          var row = {
-            user_id: user.id,
-            birthday: fields.birthday || null,
-            sex: fields.sex || null,
-            height_cm: fields.heightCm == null || fields.heightCm === '' ? null : fields.heightCm,
-            weight_kg: fields.weightKg == null || fields.weightKg === '' ? null : fields.weightKg,
-            goals: Array.isArray(fields.goals) ? fields.goals : [],
-            goals_other: fields.goalsOther || null
-          };
+          var row = { user_id: user.id };
+          if (part !== 'goals') {
+            row.birthday = fields.birthday || null;
+            row.sex = fields.sex || null;
+            row.height_cm = fields.heightCm == null || fields.heightCm === '' ? null : fields.heightCm;
+            row.weight_kg = fields.weightKg == null || fields.weightKg === '' ? null : fields.weightKg;
+          }
+          if (part !== 'metrics') {
+            row.goals = Array.isArray(fields.goals) ? fields.goals : [];
+            row.goals_other = fields.goalsOther || null;
+          }
           return c.from('client_info').upsert(row, { onConflict: 'user_id' }).select('birthday,sex,height_cm,weight_kg,goals,goals_other');
         });
       }).then(function (res) {

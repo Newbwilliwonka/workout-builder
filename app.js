@@ -3582,20 +3582,32 @@
   var accountProfile = null;
   var clientInfoEditing = false;
   var clientInfoDirty = false;
+  var cardDirty = { metrics: false, goals: false, bio: false };
   var clientInfoLoadGen = 0;
   var clientInfoSaveGen = 0;
+  var clientBioSaveGen = 0;
   var openFolds = { metrics: false, goals: false, bio: false };
+  function syncCardDirty() {
+    clientInfoDirty = !!(cardDirty.metrics || cardDirty.goals || cardDirty.bio);
+  }
+  function clearCardDirty() {
+    cardDirty.metrics = false;
+    cardDirty.goals = false;
+    cardDirty.bio = false;
+    clientInfoDirty = false;
+  }
   function clearClientInfo() {
     clientInfoUser = '';
     clientInfoRow = null;
     clientBioRow = null;
     clientInfoEditing = false;
-    clientInfoDirty = false;
+    clearCardDirty();
     openFolds.metrics = false;
     openFolds.goals = false;
     openFolds.bio = false;
     clientInfoLoadGen++;
     clientInfoSaveGen++;
+    clientBioSaveGen++;
   }
   function cmFromFtIn(ft, inches) {
     var total = (Number(ft) || 0) * 12 + (Number(inches) || 0);
@@ -3635,6 +3647,19 @@
     if (Number(bits.ft)) h += bits.ft + ' ft';
     if (Number(bits.inches)) h += (h ? ' ' : '') + bits.inches + ' in';
     return h;
+  }
+  function cardOf(node) {
+    if (!node || !node.closest) return '';
+    if (node.closest('#client-metrics')) return 'metrics';
+    if (node.closest('#client-goals')) return 'goals';
+    if (node.closest('#client-biometrics')) return 'bio';
+    return '';
+  }
+  function touchCard(node) {
+    var which = cardOf(node);
+    if (!which) return;
+    cardDirty[which] = true;
+    clientInfoDirty = true;
   }
   function clientInfoBusy() {
     var box = document.getElementById('client-info');
@@ -3730,7 +3755,7 @@
     if (!box || box.getAttribute('data-watch')) return;
     box.setAttribute('data-watch', '1');
     box.addEventListener('input', function (e) {
-      clientInfoDirty = true;
+      touchCard(e.target);
       var t = e.target;
       if (!t) return;
       if (t.id === 'bio-rhr' || t.id === 'bio-vo2' || t.id === 'bio-lean' || t.id === 'bio-goal' || t.id === 'bio-sys' || t.id === 'bio-dia') digitsOnly(t, 3);
@@ -3740,8 +3765,8 @@
       if (t.id === 'bio-waist' || t.id === 'bio-hip') paintRatio();
       if (t.id === 'client-birthday' || t.id === 'client-ft' || t.id === 'client-in' || t.id === 'client-lb') syncBioGrid();
     });
-    box.addEventListener('change', function () {
-      clientInfoDirty = true;
+    box.addEventListener('change', function (e) {
+      touchCard(e.target);
       syncBioGrid();
     });
     var radioCheckedBefore = null;
@@ -3754,7 +3779,7 @@
     function clearRadio(radio) {
       if (!radio || radioCheckedBefore !== radio) return;
       radioCheckedBefore = null;
-      clientInfoDirty = true;
+      touchCard(radio);
       setTimeout(function () {
         radio.checked = false;
         syncBioGrid();
@@ -3774,7 +3799,7 @@
         var buttons = group.querySelectorAll('button');
         for (var i = 0; i < buttons.length; i++) buttons[i].classList.remove('on');
         if (!was) pick.classList.add('on');
-        clientInfoDirty = true;
+        touchCard(pick);
         syncRecoveryOther();
         return;
       }
@@ -4171,15 +4196,101 @@
       snapshotWeightUnit: snap.unit
     };
   }
+  function metricsDraft() {
+    if (!document.getElementById('client-birthday')) return null;
+    var sexEl = document.querySelector('#client-metrics input[name="client-sex"]:checked');
+    return {
+      birthday: document.getElementById('client-birthday').value || '',
+      sex: sexEl ? sexEl.value : '',
+      ft: (document.getElementById('client-ft') || {}).value || '',
+      inches: (document.getElementById('client-in') || {}).value || '',
+      lb: (document.getElementById('client-lb') || {}).value || ''
+    };
+  }
+  function applyMetricsDraft(draft) {
+    if (!draft || !document.getElementById('client-birthday')) return;
+    document.getElementById('client-birthday').value = draft.birthday;
+    document.getElementById('client-ft').value = draft.ft;
+    document.getElementById('client-in').value = draft.inches;
+    document.getElementById('client-lb').value = draft.lb;
+    var radios = document.querySelectorAll('#client-metrics input[name="client-sex"]');
+    for (var i = 0; i < radios.length; i++) radios[i].checked = radios[i].value === draft.sex;
+  }
+  function goalsDraft() {
+    var box = document.getElementById('client-goals');
+    if (!box) return null;
+    var goals = [];
+    var chosen = box.querySelectorAll('input[name="client-goal"]:checked');
+    for (var i = 0; i < chosen.length; i++) goals.push(chosen[i].value);
+    return { goals: goals, other: (document.getElementById('client-other') || {}).value || '' };
+  }
+  function applyGoalsDraft(draft) {
+    if (!draft) return;
+    var boxes = document.querySelectorAll('#client-goals input[name="client-goal"]');
+    for (var i = 0; i < boxes.length; i++) boxes[i].checked = draft.goals.indexOf(boxes[i].value) !== -1;
+    var other = document.getElementById('client-other');
+    if (other) other.value = draft.other;
+  }
+  function bioDraft() {
+    if (!document.getElementById('bio-rhr')) return null;
+    var values = {};
+    var ids = ['bio-rhr', 'bio-hrr', 'bio-recovery-other', 'bio-hrv', 'bio-lfhf', 'bio-vo2', 'bio-vo2-note', 'bio-fat', 'bio-lean', 'bio-goal', 'bio-waist', 'bio-hip', 'bio-sys', 'bio-dia'];
+    for (var i = 0; i < ids.length; i++) {
+      var el = document.getElementById(ids[i]);
+      if (el) values[ids[i]] = el.value || '';
+    }
+    var radios = {};
+    var names = ['bio-position', 'bio-fat-method', 'bio-goal-dir', 'bio-goal-kind'];
+    for (var r = 0; r < names.length; r++) {
+      var on = document.querySelector('#client-biometrics input[name="' + names[r] + '"]:checked');
+      radios[names[r]] = on ? on.value : '';
+    }
+    var segs = {};
+    var segNames = ['recovery', 'hrv', 'vo2', 'lean', 'goal', 'girth'];
+    for (var s = 0; s < segNames.length; s++) {
+      var btn = document.querySelector('#client-biometrics [data-seg="' + segNames[s] + '"] button.on');
+      segs[segNames[s]] = btn ? btn.getAttribute('data-value') : '';
+    }
+    return { values: values, radios: radios, segs: segs };
+  }
+  function applyBioDraft(draft) {
+    if (!draft || !document.getElementById('bio-rhr')) return;
+    var ids = Object.keys(draft.values);
+    for (var i = 0; i < ids.length; i++) {
+      var el = document.getElementById(ids[i]);
+      if (el) el.value = draft.values[ids[i]];
+    }
+    var names = Object.keys(draft.radios);
+    for (var r = 0; r < names.length; r++) {
+      var radios = document.querySelectorAll('#client-biometrics input[name="' + names[r] + '"]');
+      for (var j = 0; j < radios.length; j++) radios[j].checked = radios[j].value === draft.radios[names[r]];
+    }
+    var segNames = Object.keys(draft.segs);
+    for (var s = 0; s < segNames.length; s++) {
+      var buttons = document.querySelectorAll('#client-biometrics [data-seg="' + segNames[s] + '"] button');
+      for (var b = 0; b < buttons.length; b++) {
+        if (draft.segs[segNames[s]] && buttons[b].getAttribute('data-value') === draft.segs[segNames[s]]) buttons[b].classList.add('on');
+        else buttons[b].classList.remove('on');
+      }
+    }
+    syncRecoveryOther();
+  }
   function paintClientInfo(force) {
     var host = document.getElementById('client-info');
     if (!host) return;
     if (!force && clientInfoBusy()) return;
+    var keepMetrics = metricsDraft();
+    var keepGoals = goalsDraft();
+    var keepBio = bioDraft();
     host.outerHTML = clientCardsHtml();
-    clientInfoDirty = false;
+    if (cardDirty.metrics) applyMetricsDraft(keepMetrics);
+    if (cardDirty.goals) applyGoalsDraft(keepGoals);
+    if (cardDirty.bio) applyBioDraft(keepBio);
+    syncCardDirty();
     watchClientInfo();
     growNote(document.getElementById('bio-vo2-note'));
     paintRatio();
+    syncBioGrid();
   }
   function showClientInfoError(message, id) {
     id = id || 'client-info-err';
@@ -4203,73 +4314,134 @@
   function dropClientInfoLoads() {
     clientInfoLoadGen++;
   }
-  function finishClientInfoWrite(saveGen, uid, row) {
+  function savedInfoRow(saved, fields, which) {
+    var prev = clientInfoRow || {};
+    function col(key, fallback) {
+      if (saved && saved[key] !== undefined) return saved[key];
+      return fallback;
+    }
+    if (which === 'metrics') {
+      return {
+        userId: clientInfoUser,
+        birthday: col('birthday', fields.birthday || null),
+        sex: col('sex', fields.sex || null),
+        height_cm: col('height_cm', fields.heightCm == null ? null : fields.heightCm),
+        weight_kg: col('weight_kg', fields.weightKg == null ? null : fields.weightKg),
+        goals: col('goals', prev.goals || []) || [],
+        goals_other: col('goals_other', prev.goals_other || null)
+      };
+    }
+    return {
+      userId: clientInfoUser,
+      birthday: col('birthday', prev.birthday || null),
+      sex: col('sex', prev.sex || null),
+      height_cm: col('height_cm', prev.height_cm == null ? null : prev.height_cm),
+      weight_kg: col('weight_kg', prev.weight_kg == null ? null : prev.weight_kg),
+      goals: col('goals', fields.goals || []) || [],
+      goals_other: col('goals_other', fields.goalsOther || null)
+    };
+  }
+  function finishClientInfoWrite(saveGen, uid, row, which) {
     if (saveGen !== clientInfoSaveGen || uid !== clientInfoUser) return;
     dropClientInfoLoads();
     clientInfoRow = row;
     clientInfoEditing = false;
-    clientInfoDirty = false;
+    if (which) cardDirty[which] = false;
+    syncCardDirty();
     if (hashPage() !== 'account') return;
     paintClientInfo(true);
   }
-  function saveClientCard(which) {
-    var parsed = which === 'goals' ? goalsPayload() : metricsPayload();
-    var errId = which === 'goals' ? 'client-goals-err' : 'client-info-err';
-    if (parsed.error) return showClientInfoError(parsed.error, errId);
-    var fields = mergeCard(which, parsed.fields);
-    if (clientInfoBlank(fields)) {
-      if (!clientInfoRow) return;
-      if (!window.WBAuth || !WBAuth.deleteClientInfo) return showClientInfoError('Could not save client info.', errId);
-      var dropGen = ++clientInfoSaveGen;
-      dropClientInfoLoads();
-      var dropUid = clientInfoUser;
-      openFolds[which] = true;
-      WBAuth.deleteClientInfo().then(function () {
-        finishClientInfoWrite(dropGen, dropUid, null);
-      }, function (err) {
-        if (dropGen !== clientInfoSaveGen || dropUid !== clientInfoUser || hashPage() !== 'account') return;
-        showClientInfoError((err && err.message) || 'Could not save client info.', errId);
-      });
-      return;
+  function cardPayload(which, fields) {
+    var payload = { part: which };
+    if (which === 'metrics') {
+      payload.birthday = fields.birthday;
+      payload.sex = fields.sex;
+      payload.heightCm = fields.heightCm;
+      payload.weightKg = fields.weightKg;
+    } else {
+      payload.goals = fields.goals || [];
+      payload.goalsOther = fields.goalsOther || null;
     }
+    return payload;
+  }
+  function cardFieldsBlank(which, fields) {
+    if (which === 'goals') return !(fields.goals && fields.goals.length) && !fields.goalsOther;
+    return !fields.birthday && !fields.sex && fields.heightCm == null && fields.weightKg == null;
+  }
+  function otherSideBlank(which, row) {
+    if (!row) return true;
+    if (which === 'goals') return !row.birthday && !row.sex && row.height_cm == null && row.weight_kg == null;
+    return !(row.goals && row.goals.length) && !row.goals_other;
+  }
+  function writeCard(which, fields, errId) {
     if (!window.WBAuth || !WBAuth.saveClientInfo) return showClientInfoError('Could not save client info.', errId);
     var saveGen = ++clientInfoSaveGen;
     dropClientInfoLoads();
     var uid = clientInfoUser;
     openFolds[which] = true;
-    WBAuth.saveClientInfo(fields).then(function (row) {
-      var saved = row || {};
-      finishClientInfoWrite(saveGen, uid, {
-        userId: uid,
-        birthday: saved.birthday != null ? saved.birthday : fields.birthday,
-        sex: saved.sex != null ? saved.sex : fields.sex,
-        height_cm: saved.height_cm != null ? saved.height_cm : fields.heightCm,
-        weight_kg: saved.weight_kg != null ? saved.weight_kg : fields.weightKg,
-        goals: saved.goals || fields.goals,
-        goals_other: saved.goals_other != null ? saved.goals_other : fields.goalsOther
-      });
+    WBAuth.saveClientInfo(cardPayload(which, fields)).then(function (row) {
+      finishClientInfoWrite(saveGen, uid, savedInfoRow(row || {}, fields, which), which);
     }, function (err) {
       if (saveGen !== clientInfoSaveGen || uid !== clientInfoUser || hashPage() !== 'account') return;
       showClientInfoError((err && err.message) || 'Could not save client info.', errId);
     });
   }
+  function saveBlankCard(which, errId) {
+    var uid = clientInfoUser;
+    function removeRow(saveGen) {
+      WBAuth.deleteClientInfo().then(function () {
+        finishClientInfoWrite(saveGen, uid, null, which);
+      }, function (err) {
+        if (saveGen !== clientInfoSaveGen || uid !== clientInfoUser || hashPage() !== 'account') return;
+        showClientInfoError((err && err.message) || 'Could not save client info.', errId);
+      });
+    }
+    function decide(fresh) {
+      if (uid !== clientInfoUser || hashPage() !== 'account') return;
+      if (otherSideBlank(which, fresh)) {
+        if (!fresh) return;
+        if (!window.WBAuth || !WBAuth.deleteClientInfo) return showClientInfoError('Could not save client info.', errId);
+        var saveGen = ++clientInfoSaveGen;
+        dropClientInfoLoads();
+        openFolds[which] = true;
+        removeRow(saveGen);
+        return;
+      }
+      var empty = which === 'goals'
+        ? { goals: [], goalsOther: null }
+        : { birthday: null, sex: null, heightCm: null, weightKg: null };
+      writeCard(which, empty, errId);
+    }
+    if (clientInfoRow && !otherSideBlank(which, clientInfoRow)) return decide(clientInfoRow);
+    if (!window.WBAuth || !WBAuth.clientInfo) return showClientInfoError('Could not save client info.', errId);
+    WBAuth.clientInfo().then(decide, function () {
+      if (uid !== clientInfoUser || hashPage() !== 'account') return;
+      showClientInfoError('Could not save client info.', errId);
+    });
+  }
+  function saveClientCard(which) {
+    var parsed = which === 'goals' ? goalsPayload() : metricsPayload();
+    var errId = which === 'goals' ? 'client-goals-err' : 'client-info-err';
+    if (parsed.error) return showClientInfoError(parsed.error, errId);
+    if (cardFieldsBlank(which, parsed.fields)) return saveBlankCard(which, errId);
+    writeCard(which, parsed.fields, errId);
+  }
   function saveBiometricsFromForm() {
     if (!canEditBiometrics(accountProfile)) return;
     if (!window.WBAuth || !WBAuth.saveBiometrics) return showClientInfoError('Could not save biometrics.', 'client-bio-err');
     var fields = biometricsPayload();
-    var saveGen = ++clientInfoSaveGen;
-    dropClientInfoLoads();
+    var saveGen = ++clientBioSaveGen;
     var uid = clientInfoUser;
     openFolds.bio = true;
     WBAuth.saveBiometrics(fields).then(function (row) {
-      if (saveGen !== clientInfoSaveGen || uid !== clientInfoUser) return;
-      dropClientInfoLoads();
+      if (saveGen !== clientBioSaveGen || uid !== clientInfoUser) return;
       clientBioRow = row || null;
-      clientInfoDirty = false;
+      cardDirty.bio = false;
+      syncCardDirty();
       if (hashPage() !== 'account') return;
       paintClientInfo(true);
     }, function (err) {
-      if (saveGen !== clientInfoSaveGen || uid !== clientInfoUser || hashPage() !== 'account') return;
+      if (saveGen !== clientBioSaveGen || uid !== clientInfoUser || hashPage() !== 'account') return;
       showClientInfoError((err && err.message) || 'Could not save biometrics.', 'client-bio-err');
     });
   }
@@ -4279,32 +4451,39 @@
     var uid = clientInfoUser;
     var gen = ++clientInfoLoadGen;
     var saveAt = clientInfoSaveGen;
+    var bioAt = clientBioSaveGen;
     var infoP = Promise.resolve().then(function () { return WBAuth.clientInfo(); });
     var bioP = WBAuth.biometrics ? Promise.resolve().then(function () { return WBAuth.biometrics(); }) : Promise.resolve(null);
     Promise.all([
       infoP.then(function (row) { return { ok: true, row: row }; }, function () { return { ok: false }; }),
       bioP.then(function (row) { return row || null; }, function () { return clientBioRow; })
     ]).then(function (pair) {
-      if (gen !== clientInfoLoadGen || saveAt !== clientInfoSaveGen || token !== routeToken || uid !== clientInfoUser) return;
-      if (hashPage() === 'account' && clientInfoBusy()) return;
+      if (gen !== clientInfoLoadGen || token !== routeToken || uid !== clientInfoUser) return;
+      var infoFresh = saveAt === clientInfoSaveGen;
+      var bioFresh = bioAt === clientBioSaveGen;
+      if (!infoFresh && !bioFresh) return;
       var info = pair[0];
-      if (!info.ok) {
+      if (hashPage() === 'account' && clientInfoBusy()) {
+        if (infoFresh && info.ok && info.row) clientInfoRow = Object.assign({ userId: uid }, info.row);
+        if (bioFresh && pair[1]) clientBioRow = pair[1];
+        return;
+      }
+      if (infoFresh && !info.ok) {
         if (clientInfoRow && (!clientInfoRow.userId || clientInfoRow.userId === uid)) {
-          clientInfoDirty = false;
           if (hashPage() === 'account') paintClientInfo(true);
           return;
         }
         if (hashPage() !== 'account') return;
         clientInfoRow = null;
-        clientBioRow = pair[1];
+        if (bioFresh) clientBioRow = pair[1];
         paintClientInfo(true);
         showClientInfoError('Could not load client info.');
         return;
       }
-      clientInfoRow = info.row ? Object.assign({ userId: uid }, info.row) : null;
-      clientBioRow = pair[1];
+      if (infoFresh) clientInfoRow = info.row ? Object.assign({ userId: uid }, info.row) : null;
+      if (bioFresh) clientBioRow = pair[1];
       clientInfoEditing = false;
-      clientInfoDirty = false;
+      if (infoFresh && bioFresh) clearCardDirty();
       if (hashPage() !== 'account') return;
       paintClientInfo(true);
     });
@@ -4369,7 +4548,7 @@
     var uid = (session && session.user && session.user.id) || '';
     accountProfile = profile;
     clientInfoEditing = false;
-    clientInfoDirty = false;
+    clearCardDirty();
     openFolds.metrics = false;
     openFolds.goals = false;
     openFolds.bio = false;
@@ -5330,7 +5509,7 @@
     navGateReady = false;
     if (hashPage() !== 'account') {
       clientInfoEditing = false;
-      clientInfoDirty = false;
+      clearCardDirty();
     }
     accessWaitOn = false;
     capturePlayedSession();
