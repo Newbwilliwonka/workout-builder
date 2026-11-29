@@ -810,12 +810,13 @@
     });
   }
   function classKey(person) { return model().personKey(person); }
-  function chipHtml(person) {
+  function chipHtml(person, withName) {
     var C = model();
     var manual = person.source === 'manual';
     var color = manual ? '' : C.avatarColor(person.name);
     return '<button type="button" class="c-person' + (manual ? ' is-manual' : '') + '" data-person="' + esc(classKey(person)) + '" data-label="' + esc(C.initials(person.name)) + '" aria-label="' + esc(person.name) + '">' +
-      '<span class="c-ava' + (manual ? ' is-manual' : '') + '"' + (color ? ' style="background:' + color + '"' : '') + ' aria-hidden="true">' + esc(C.initials(person.name)) + '</span></button>';
+      '<span class="c-ava' + (manual ? ' is-manual' : '') + '"' + (color ? ' style="background:' + color + '"' : '') + ' aria-hidden="true">' + esc(C.initials(person.name)) + '</span>' +
+      (withName ? '<span class="c-name">' + esc(C.firstName(person.name)) + '</span>' : '') + '</button>';
   }
   function peopleAt(stationId, bench) {
     var html = '';
@@ -824,7 +825,7 @@
       var onBench = !!(spot && spot.bench);
       var onStation = !!(spot && spot.stationId && !spot.bench);
       if (bench && onBench) html += chipHtml(person);
-      if (!bench && onStation && spot.stationId === stationId) html += chipHtml(person);
+      if (!bench && onStation && spot.stationId === stationId) html += chipHtml(person, true);
     });
     return html;
   }
@@ -861,10 +862,16 @@
           var n = C.stationNumber(draft.order, station.id);
           var exercise = station.exercise;
           var name = exercise && exercise.name ? exercise.name : 'Station';
-          h += '<div class="wb-tile" data-station="' + esc(station.id) + '">' +
-            '<span class="circuit-num">' + (n || '·') + '</span>' +
-            '<div class="circuit-ex"><span class="circuit-name">' + esc(name) + '</span></div>' +
-            '<div class="c-faces">' + peopleAt(station.id, false) + '</div></div>';
+          var faces = peopleAt(station.id, false);
+          h += '<div class="wb-tile" data-station="' + esc(station.id) + '">';
+          if (faces) {
+            h += '<div class="circuit-ex"><span class="circuit-name">' + esc(name) + '</span></div>' +
+              '<div class="circuit-seat"><span class="circuit-num">' + (n || '·') + '</span>' + faces + '</div>';
+          } else {
+            h += '<span class="circuit-num">' + (n || '·') + '</span>' +
+              '<div class="circuit-ex"><span class="circuit-name">' + esc(name) + '</span></div>';
+          }
+          h += '</div>';
         }
         h += '</div>';
       }

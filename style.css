@@ -862,6 +862,11 @@ body.circuit-on .circuit-prepare .circuit-num{width:18px;height:18px;margin-bott
 body.circuit-on .circuit-prepare .c-faces{min-height:0;margin-top:2px}
 body.circuit-on .circuit-prepare .wb-tile .c-ava{width:28px;height:28px;min-width:28px;min-height:28px;font-size:11px}
 body.circuit-on .circuit-prepare .wb-tile button.c-person{min-height:0}
+body.circuit-on .circuit-prepare .circuit-seat{display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;justify-content:center;gap:4px 6px;width:100%;max-width:100%;min-width:0;margin-top:4px}
+body.circuit-on .circuit-prepare .circuit-seat .circuit-num{margin:0;flex:none}
+body.circuit-on .circuit-prepare .circuit-seat .c-person{flex:0 1 auto;flex-direction:row;align-items:center;gap:3px;min-height:0;min-width:0;max-width:100%;overflow:hidden}
+body.circuit-on .circuit-prepare .circuit-seat .c-ava{width:22px;height:22px;min-width:22px;min-height:22px;font-size:10px;flex:none}
+body.circuit-on .circuit-prepare .circuit-seat .c-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pv-invites{display:flex;flex-wrap:wrap;gap:8px}
 .pv-invite.on{box-shadow:0 0 0 2px var(--pri)}
 body.circuit-on .circuit-prepare-bench{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-height:0;border:2px dashed #cbd5e1;border-radius:14px;background:#fff;padding:6px 10px}
