@@ -21,6 +21,10 @@ assert.ok(corner.x > 0 && corner.y > 0);
 
 const right = B.edgeVelocity(fake, 190, 100);
 assert.strictEqual(right.x, -B.EDGE_SPEED);
+const below = B.edgeVelocity(fake, 100, 260);
+assert.deepStrictEqual(below, { x: 0, y: 0 });
+const beside = B.edgeVelocity(fake, -20, 100);
+assert.deepStrictEqual(beside, { x: 0, y: 0 });
 assert.ok(B.EDGE_SPEED <= 160, 'auto-pan is not rapid');
 assert.ok(B.EDGE_SPEED >= 80, 'auto-pan is not stalled');
 

@@ -79,6 +79,9 @@
   function edgeVelocity(viewport, clientX, clientY) {
     if (!viewport) return { x: 0, y: 0 };
     var box = viewport.getBoundingClientRect();
+    if (clientX < box.left || clientX > box.right || clientY < box.top || clientY > box.bottom) {
+      return { x: 0, y: 0 };
+    }
     var dx = 0;
     var dy = 0;
     if (clientX < box.left + EDGE_MARGIN) dx = 1;

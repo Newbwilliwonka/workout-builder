@@ -229,7 +229,7 @@
     var rect = el.getBoundingClientRect();
     var box = board.getBoundingClientRect();
     var scale = 1;
-    if (board.getAttribute && board.getAttribute('data-board-stage') && board.offsetWidth) {
+    if (board.hasAttribute && board.hasAttribute('data-board-stage') && board.offsetWidth) {
       scale = box.width / board.offsetWidth || 1;
     }
     return {

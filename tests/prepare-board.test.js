@@ -150,6 +150,33 @@ function stations() {
   assert.ok(layout.benchTop < layout.inner, 'bench below the fold');
   assert.ok(layout.startBottom <= layout.inner + 1, 'start below the fold ' + layout.startBottom);
   assert.ok(layout.arrowLeft < layout.stationLeft - 4, 'return arrow is not outside station 1');
+  assert.ok(layout.arrowLeft >= 2, 'return arrow is clipped off the board ' + layout.arrowLeft);
+
+  const aligned = await page.evaluate(function () {
+    var board = document.getElementById('circuit-board');
+    var stage = board.querySelector('[data-board-stage]');
+    var box = board.getBoundingClientRect();
+    window.WBBoard.zoomAt(board, 1.8, box.left + box.width / 2, box.top + 48);
+    var scale = stage.getBoundingClientRect().width / stage.offsetWidth;
+    var one = null;
+    document.querySelectorAll('#circuit-board .wb-tile').forEach(function (el) {
+      if (el.querySelector('.circuit-num') && el.querySelector('.circuit-num').textContent === '1') one = el;
+    });
+    var stageBox = stage.getBoundingClientRect();
+    var localRight = (one.getBoundingClientRect().right - stageBox.left) / scale;
+    var first = stage.querySelector('polyline').getAttribute('points').split(' ')[0].split(',');
+    var chip = document.querySelector('#circuit-prepare-clients [data-person]');
+    window.WBBoard.fit(board);
+    return {
+      scale: scale,
+      arrowX: Number(first[0]),
+      localRight: localRight,
+      touch: getComputedStyle(chip).touchAction
+    };
+  });
+  assert.ok(aligned.scale > 1.4, 'zoom scale ' + aligned.scale);
+  assert.ok(Math.abs(aligned.arrowX - aligned.localRight) < 16, 'zoomed arrow ' + aligned.arrowX + ' vs tile ' + aligned.localRight);
+  assert.strictEqual(aligned.touch, 'none');
 
   const capture = await page.evaluate(function () {
     var log = [];
