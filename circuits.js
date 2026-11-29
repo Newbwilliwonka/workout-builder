@@ -336,11 +336,17 @@
     ctx.app.onpointerdown = null;
     ctx.app.onclick = onClick;
   }
+  var paintingTitle = false;
   function showCircuitTitleButton() {
-    if (!ctx || !ctx.titleEl || !draft) return;
-    ctx.titleEl.innerHTML = '<button type="button" id="circuit-name" class="bar-name"' + (busy ? ' disabled' : '') + '>' + esc(draft.name || '') + ' <span class="name-pen" aria-hidden="true">✎</span></button>';
-    var btn = document.getElementById('circuit-name');
-    if (btn && !busy) btn.onclick = editCircuitTitle;
+    if (paintingTitle || !ctx || !ctx.titleEl || !draft) return;
+    paintingTitle = true;
+    try {
+      ctx.titleEl.innerHTML = '<button type="button" id="circuit-name" class="bar-name"' + (busy ? ' disabled' : '') + '>' + esc(draft.name || '') + ' <span class="name-pen" aria-hidden="true">✎</span></button>';
+      var btn = document.getElementById('circuit-name');
+      if (btn && !busy) btn.onclick = editCircuitTitle;
+    } finally {
+      paintingTitle = false;
+    }
   }
   function paintCircuitTitle() {
     if (!ctx || !ctx.titleEl || !draft) return;
@@ -357,15 +363,21 @@
     var done = false;
     function finish(save) {
       if (done) return;
+      if (!draft || !ctx || !ctx.titleEl) return;
       done = true;
-      draft.name = save ? String(input.value || '') : previous;
+      if (save) draft.name = String(input.value || '').replace(/^\s+|\s+$/g, '');
+      else draft.name = previous;
       showCircuitTitleButton();
     }
     input.addEventListener('keydown', function (e) {
+      if (done || !draft || !ctx || !ctx.titleEl) return;
       if (e.key === 'Enter') { e.preventDefault(); finish(true); }
       else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
     });
-    input.addEventListener('blur', function () { finish(true); });
+    input.addEventListener('blur', function () {
+      if (done || !draft || !ctx || !ctx.titleEl) return;
+      finish(true);
+    });
     input.focus();
     input.select();
   }
@@ -522,6 +534,11 @@
   }
   function onSave() {
     if (!draft || busy || !ctx) return;
+    var openName = document.getElementById('circuit-name-input');
+    if (openName) {
+      draft.name = String(openName.value || '').replace(/^\s+|\s+$/g, '');
+      showCircuitTitleButton();
+    }
     if (!clockText) clockText = clockTextFrom(draft.clock);
     fillClockPair('wm', 'ws', 'circuit-work-m', 'circuit-work-s');
     fillClockPair('mm', 'ms', 'circuit-move-m', 'circuit-move-s');

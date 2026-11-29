@@ -231,6 +231,48 @@ async function shot(page, name) {
     var err = document.getElementById('circuit-err');
     return err && err.textContent.indexOf('Name this circuit.') !== -1;
   });
+  await page.click('#circuit-name');
+  await page.waitForSelector('#circuit-name-input');
+  await page.evaluate(function () {
+    document.getElementById('circuit-name-input').value = '  Open save class  ';
+    document.querySelector('[data-act=save]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  });
+  await page.waitForSelector('button#circuit-name');
+  var openLabel = await page.$eval('#circuit-name', function (el) { return el.textContent; });
+  assert.ok(openLabel.indexOf('Open save class') === 0, openLabel);
+  var openErr = await page.$eval('#circuit-err', function (el) { return el ? el.textContent : ''; });
+  assert.ok(openErr.indexOf('Name this circuit.') === -1, openErr);
+  await page.click('#circuit-name');
+  await page.waitForSelector('#circuit-name-input');
+  await page.evaluate(function () {
+    document.getElementById('circuit-name-input').value = '   ';
+    document.querySelector('[data-act=save]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  });
+  await page.waitForFunction(function () {
+    var err = document.getElementById('circuit-err');
+    return err && err.textContent.indexOf('Name this circuit.') !== -1;
+  });
+  assert.strictEqual(await page.$eval('#circuit-name', function (el) { return el.tagName; }), 'BUTTON');
+  assert.strictEqual(await page.$eval('#circuit-name', function (el) { return el.textContent.replace(/\s/g, ''); }), '✎');
+  await page.click('#circuit-name');
+  await page.waitForSelector('#circuit-name-input');
+  var blurAfterStop = await page.evaluate(function () {
+    var messages = [];
+    function onError(e) { messages.push(String(e.message || e)); }
+    window.addEventListener('error', onError);
+    var input = document.getElementById('circuit-name-input');
+    input.value = 'Should not throw';
+    window.WBCircuits.stop();
+    try { input.blur(); } catch (err) { messages.push(String(err && err.message || err)); }
+    try { input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); } catch (err2) { messages.push(String(err2 && err2.message || err2)); }
+    window.removeEventListener('error', onError);
+    return messages;
+  });
+  assert.deepStrictEqual(blurAfterStop, []);
+  await page.evaluate(function () { location.hash = '#/circuits'; });
+  await page.waitForSelector('#circuit-new');
+  await page.evaluate(function () { location.hash = '#/circuits/new'; });
+  await page.waitForSelector('#circuit-name.bar-name');
   async function renameCircuit(text, how) {
     await page.click('#circuit-name');
     await page.waitForSelector('#circuit-name-input');
