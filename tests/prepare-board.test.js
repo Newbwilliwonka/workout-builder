@@ -273,6 +273,47 @@ function stations() {
     });
     return tile && tile.querySelector('[data-person="' + key + '"]');
   }, {}, toFirst.key);
+  const seated = await page.evaluate(function () {
+    function tileByNumber(n) {
+      var found = null;
+      document.querySelectorAll('#circuit-board .wb-tile').forEach(function (el) {
+        var num = el.querySelector('.circuit-num');
+        if (num && num.textContent === String(n)) found = el;
+      });
+      return found;
+    }
+    var placed = tileByNumber(1);
+    var empty = tileByNumber(2);
+    var seat = placed.querySelector('.circuit-seat');
+    var num = seat && seat.querySelector('.circuit-num');
+    var chip = seat && seat.querySelector('[data-person]');
+    var exercise = placed.querySelector('.circuit-name');
+    var nr = num.getBoundingClientRect();
+    var cr = chip.getBoundingClientRect();
+    var er = exercise.getBoundingClientRect();
+    var tile = placed.getBoundingClientRect();
+    var pairMid = (Math.min(nr.left, cr.left) + Math.max(nr.right, cr.right)) / 2;
+    var emptyNum = empty.querySelector('.circuit-num').getBoundingClientRect();
+    var emptyName = empty.querySelector('.circuit-name').getBoundingClientRect();
+    return {
+      seat: !!seat,
+      name: chip.querySelector('.c-name') && chip.querySelector('.c-name').textContent,
+      exercise: exercise.textContent,
+      sideBySide: cr.left >= nr.right - 2 && Math.abs((nr.top + nr.bottom) / 2 - (cr.top + cr.bottom) / 2) < 10,
+      nameClear: er.bottom <= seat.getBoundingClientRect().top + 1 && er.height > 8,
+      centered: Math.abs(pairMid - (tile.left + tile.width / 2)) < 10,
+      emptySeat: !!empty.querySelector('.circuit-seat'),
+      emptyNumberAbove: emptyNum.bottom <= emptyName.top + 2
+    };
+  });
+  assert.strictEqual(seated.seat, true);
+  assert.strictEqual(seated.name, 'Mia');
+  assert.strictEqual(seated.exercise, 'Squat');
+  assert.strictEqual(seated.sideBySide, true);
+  assert.strictEqual(seated.nameClear, true);
+  assert.strictEqual(seated.centered, true);
+  assert.strictEqual(seated.emptySeat, false);
+  assert.strictEqual(seated.emptyNumberAbove, true);
 
   const gap = await page.evaluate(function () {
     var chip = document.querySelector('#circuit-prepare-clients [aria-label="Leo Park"]');
