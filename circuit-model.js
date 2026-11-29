@@ -251,9 +251,14 @@
       } else {
         var laneX = first.left - 14;
         var tipY = first.bottom;
+        var rowBottom = last.bottom;
+        boxes.forEach(function (box) {
+          if (box && box.row === last.row && box.bottom > rowBottom) rowBottom = box.bottom;
+        });
+        var below = rowBottom + 8;
         var line = last.col === first.col
           ? [[laneX, last.top], [laneX, tipY]]
-          : [[last.cx, last.bottom], [last.cx, last.bottom + 8], [laneX, last.bottom + 8], [laneX, tipY]];
+          : [[last.cx, last.bottom], [last.cx, below], [laneX, below], [laneX, tipY]];
         back = { dir: 'up', x: laneX, y: tipY, line: line };
       }
     }

@@ -399,9 +399,11 @@ function flowBoxes(n) {
   assert.ok(back.line.every(function (p) { return p[0] < twelve[0].left; }), 'return line curls into the first station');
 
   var nine = flowBoxes(9);
+  nine[6].bottom = nine[8].bottom + 40;
   var routed = C.boardFlow(nine).back;
   var last = nine[8];
   assert.ok(routed.line[1][1] >= last.bottom);
+  assert.ok(routed.line[2][1] >= nine[6].bottom, 'return line crosses a taller card in the last row');
   routed.line.slice(2).forEach(function (p) {
     assert.ok(p[0] < nine[0].left - 4);
   });
