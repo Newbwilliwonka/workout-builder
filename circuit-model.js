@@ -469,19 +469,17 @@
       if (a.row < b.row) return [[x, a.bottom], [x, b.top]];
       return [[x, a.top], [x, b.bottom]];
     }
-    // The return trip on a shared column goes up the outside gutter, so it is
-    // not hidden behind the stations sitting between the last square and the first.
+    // The return trip on a shared column runs along the outside edge of the
+    // board, not up the gutter between columns, and meets station 1 on its
+    // side rather than at a corner.
     if (close && a.col === b.col) {
       var onLeft = !cellAt(cells, a.col - 1, a.row);
-      // The return trip on the first column stays in the gutter beside the
-      // stations, inside the board, so the arrow is not clipped off the edge.
-      var laneX = onLeft
-        ? (colGapX(cells, a.col) || a.right + Math.max(8, (a.right - a.left) * 0.16))
-        : (colGapX(cells, a.col) || a.right + 8);
-      var yA = clampNum(a.cy + shift, a.top + 8, a.bottom - 8);
-      var yB = clampNum(b.cy - shift, b.top + 8, b.bottom - 8);
-      var edgeA = a.right;
-      var edgeB = b.right;
+      var out = Math.max(8, (a.right - a.left) * 0.12);
+      var laneX = onLeft ? a.left - out : a.right + out;
+      var yA = a.cy;
+      var yB = b.cy;
+      var edgeA = onLeft ? a.left : a.right;
+      var edgeB = onLeft ? b.left : b.right;
       return pullTip(dedupePoints([
         [edgeA, yA],
         [laneX, yA],

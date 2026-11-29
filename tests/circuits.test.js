@@ -317,4 +317,34 @@ checkLoop([[0, 0], [1, 0], [2, 0], [2, 1], [1, 1], [0, 1]], snakeCells, 'snake')
 const packedCells = cellGrid(3, 4);
 checkLoop([[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1], [0, 2], [1, 2]], packedCells, 'eight');
 
+// Twelve stations in the phone snake. The return from station 12 to station 1
+// stays on the outside edge, left of the first column, and meets station 1
+// on its side rather than at a corner or up the middle gutter.
+(function () {
+  var placed = [];
+  for (var i = 0; i < 12; i++) {
+    var row = Math.floor(i / 3);
+    var col = i % 3;
+    if (row % 2 === 1) col = 2 - col;
+    placed.push([col, row]);
+  }
+  var cells = cellGrid(3, 4);
+  var first = cells['0,0'];
+  var last = cells[placed[11].join(',')];
+  var points = C.arrowPoints(last, first, cells, true);
+  assert.ok(points.length >= 2, 'twelve return arrow');
+  assert.deepStrictEqual(interiorHits(points, cells), [], 'twelve return crosses a station');
+  var minX = points.reduce(function (m, p) { return Math.min(m, p[0]); }, Infinity);
+  var gutterLeft = first.right;
+  var gutterRight = cells['1,0'].left;
+  points.forEach(function (p) {
+    assert.ok(p[0] < gutterLeft || p[0] > gutterRight, 'return arrow uses the middle gutter');
+  });
+  assert.ok(minX < first.left - 4, 'return arrow is not on the outside edge');
+  var tip = points[points.length - 1];
+  assert.ok(Math.abs(tip[0] - first.left) < 12, 'return arrow misses the left side of station 1');
+  assert.ok(Math.abs(tip[1] - first.cy) < 8, 'return arrow misses the side of station 1');
+  assert.ok(Math.abs(tip[1] - first.top) > 16 && Math.abs(tip[1] - first.bottom) > 16, 'return arrow meets station 1 at a corner');
+})();
+
 console.log('CIRCUITS OK');

@@ -228,13 +228,17 @@
   function boardPoint(el, board) {
     var rect = el.getBoundingClientRect();
     var box = board.getBoundingClientRect();
+    var scale = 1;
+    if (board.getAttribute && board.getAttribute('data-board-stage') && board.offsetWidth) {
+      scale = box.width / board.offsetWidth || 1;
+    }
     return {
-      left: rect.left - box.left,
-      top: rect.top - box.top,
-      right: rect.right - box.left,
-      bottom: rect.bottom - box.top,
-      cx: rect.left - box.left + rect.width / 2,
-      cy: rect.top - box.top + rect.height / 2,
+      left: (rect.left - box.left) / scale,
+      top: (rect.top - box.top) / scale,
+      right: (rect.right - box.left) / scale,
+      bottom: (rect.bottom - box.top) / scale,
+      cx: (rect.left - box.left + rect.width / 2) / scale,
+      cy: (rect.top - box.top + rect.height / 2) / scale,
       col: Number(el.getAttribute('data-col')),
       row: Number(el.getAttribute('data-row'))
     };
@@ -259,17 +263,19 @@
     if (!board || !draft || !C) return;
     var svg = board.querySelector('.circuit-arrows');
     if (!svg) return;
-    var box = board.getBoundingClientRect();
-    if (!box.width || !box.height) return;
-    svg.setAttribute('viewBox', '0 0 ' + box.width + ' ' + box.height);
+    var origin = board.querySelector('[data-board-stage]') || board;
+    var width = origin.offsetWidth;
+    var height = origin.offsetHeight;
+    if (!width || !height) return;
+    svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
     var cells = {};
     var tiles = {};
     Array.prototype.forEach.call(board.querySelectorAll('.wb-cell'), function (cell) {
-      var spot = boardPoint(cell, board);
+      var spot = boardPoint(cell, origin);
       cells[spot.col + ',' + spot.row] = spot;
       var tile = cell.querySelector('.wb-tile');
       if (!tile) return;
-      var box = boardPoint(tile, board);
+      var box = boardPoint(tile, origin);
       box.col = spot.col;
       box.row = spot.row;
       tiles[tile.getAttribute('data-grid-id') || tile.getAttribute('data-station')] = box;
@@ -831,14 +837,21 @@
     });
     return html;
   }
+  function prepareRows(stations) {
+    var used = 0;
+    (stations || []).forEach(function (s) {
+      if (s && typeof s.row === 'number' && s.row + 1 > used) used = s.row + 1;
+    });
+    return Math.max(1, used);
+  }
   function prepareGrid() {
     var C = model();
     var shown = shownStations();
     var cols = editorCols();
-    var rows = shownRows(shown);
+    var rows = prepareRows(shown);
     var byPos = {};
     shown.forEach(function (s) { if (s) byPos[s.col + ',' + s.row] = s; });
-    var h = '<div class="circuit-board" id="circuit-board"><svg class="circuit-arrows" aria-hidden="true"></svg>' +
+    var h = '<div class="circuit-board" id="circuit-board"><div class="circuit-stage" data-board-stage><svg class="circuit-arrows" aria-hidden="true"></svg>' +
       '<div class="wb-grid" role="grid" aria-label="Circuit stations" style="grid-template-columns:repeat(' + cols + ',minmax(0,1fr))">';
     for (var r = 0; r < rows; r++) {
       for (var c = 0; c < cols; c++) {
@@ -856,7 +869,33 @@
         h += '</div>';
       }
     }
-    return h + '</div></div>';
+    return h + '</div></div></div>';
+  }
+  function mountPrepareBoard() {
+    var board = document.getElementById('circuit-board');
+    if (!board || !root.WBBoard) return;
+    root.WBBoard.mount(board, {
+      stage: board.querySelector('[data-board-stage]'),
+      onChange: function () { paintArrows(); }
+    });
+    requestAnimationFrame(function () {
+      if (!document.getElementById('circuit-board')) return;
+      root.WBBoard.fit(board);
+      paintArrows();
+    });
+  }
+  function nearestStation(x, y) {
+    var best = null;
+    var bestD = Infinity;
+    var tiles = document.querySelectorAll('#circuit-board .wb-tile');
+    Array.prototype.forEach.call(tiles, function (tile) {
+      var r = tile.getBoundingClientRect();
+      var cx = Math.max(r.left, Math.min(x, r.right));
+      var cy = Math.max(r.top, Math.min(y, r.bottom));
+      var d = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+      if (d < bestD) { bestD = d; best = tile; }
+    });
+    return best;
   }
   function paintPrepare() {
     if (!ctx || !draft) return paintMissing();
@@ -878,6 +917,7 @@
     ctx.app.onkeydown = null;
     ctx.app.onpointerdown = onPreparePointer;
     watchArrows();
+    mountPrepareBoard();
   }
   function placeClass(key, stationId) {
     classSpot[key] = stationId ? { stationId: stationId } : {};
@@ -895,24 +935,56 @@
     var pointerId = e.pointerId;
     var startX = e.clientX;
     var startY = e.clientY;
+    var lastX = startX;
+    var lastY = startY;
     var moved = false;
     var ghost = null;
-    try { chip.setPointerCapture(pointerId); } catch (err) {}
-    if (e.cancelable) e.preventDefault();
+    var edgeTimer = 0;
+    var edgeAt = 0;
     function release() {
       try { if (chip.hasPointerCapture && chip.hasPointerCapture(pointerId)) chip.releasePointerCapture(pointerId); } catch (err2) {}
     }
+    function stopEdge() {
+      if (edgeTimer) { clearTimeout(edgeTimer); edgeTimer = 0; }
+    }
+    function clearOver() {
+      Array.prototype.forEach.call(document.querySelectorAll('.wb-cell.wb-over'), function (el) { el.classList.remove('wb-over'); });
+    }
+    function edgeStep() {
+      edgeTimer = 0;
+      if (!moved || !root.WBBoard) return;
+      var board = document.getElementById('circuit-board');
+      if (!board) return;
+      var now = root.performance ? root.performance.now() : Date.now();
+      var vel = root.WBBoard.edgeVelocity(board, lastX, lastY);
+      var dt = edgeAt ? Math.min(0.05, (now - edgeAt) / 1000) : 0;
+      edgeAt = now;
+      if (dt && (vel.x || vel.y)) root.WBBoard.panBy(board, vel.x * dt, vel.y * dt);
+      edgeTimer = setTimeout(edgeStep, 16);
+    }
     function move(ev) {
       if (ev.pointerId !== pointerId) return;
-      if (!moved && Math.abs(ev.clientX - startX) + Math.abs(ev.clientY - startY) < 8) return;
+      var dist = Math.abs(ev.clientX - startX) + Math.abs(ev.clientY - startY);
+      if (!moved && dist < 8) {
+        var board = document.getElementById('circuit-board');
+        if (board && board.contains(chip) && root.WBBoard) root.WBBoard.panBy(board, ev.clientX - lastX, ev.clientY - lastY);
+        lastX = ev.clientX;
+        lastY = ev.clientY;
+        return;
+      }
       if (!moved) {
         moved = true;
+        try { chip.setPointerCapture(pointerId); } catch (err) {}
         ghost = document.createElement('div');
         ghost.className = 'wb-ghost';
         ghost.textContent = chip.getAttribute('data-label') || '';
         document.body.appendChild(ghost);
+        edgeAt = 0;
+        edgeTimer = setTimeout(edgeStep, 16);
       }
       if (ev.cancelable) ev.preventDefault();
+      lastX = ev.clientX;
+      lastY = ev.clientY;
       ghost.style.left = (ev.clientX + 10) + 'px';
       ghost.style.top = (ev.clientY + 12) + 'px';
     }
@@ -920,6 +992,8 @@
       document.removeEventListener('pointermove', move);
       document.removeEventListener('pointerup', up);
       document.removeEventListener('pointercancel', up);
+      stopEdge();
+      clearOver();
       release();
       if (ghost) ghost.style.display = 'none';
       var under = moved ? document.elementFromPoint(ev.clientX, ev.clientY) : null;
@@ -927,6 +1001,12 @@
       if (!moved || !under || !under.closest) return;
       if (under.closest('[data-bench]')) return benchClass(key);
       var station = under.closest('[data-station]');
+      if (!station) {
+        var board = document.getElementById('circuit-board');
+        var box = board && board.getBoundingClientRect();
+        var onMap = box && ev.clientX >= box.left && ev.clientX <= box.right && ev.clientY >= box.top && ev.clientY <= box.bottom;
+        if (onMap) station = nearestStation(ev.clientX, ev.clientY);
+      }
       if (station) placeClass(key, station.getAttribute('data-station'));
     }
     document.addEventListener('pointermove', move);
@@ -1051,6 +1131,9 @@
       ctx.app.onclick = null;
       ctx.app.oninput = null;
       ctx.app.onkeydown = null;
+      ctx.app.onpointerdown = null;
+      var map = ctx.app.querySelector('#circuit-board');
+      if (map && root.WBBoard) root.WBBoard.unmount(map);
     }
     ctx = null;
     draft = null;
