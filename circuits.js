@@ -103,8 +103,16 @@
   function editorCols() {
     return 3;
   }
+  function snakeOn() {
+    return !!(draft && draft.id && model().displaySnake && model().displaySnake(draft.stations, draft.order, 3));
+  }
   function shownStations() {
-    if (!draft || !model().fitLayout) return (draft && draft.stations) || [];
+    if (!draft) return [];
+    if (draft.id && model().displaySnake) {
+      var snake = model().displaySnake(draft.stations, draft.order, 3);
+      if (snake) return snake;
+    }
+    if (!model().fitLayout) return draft.stations || [];
     return model().fitLayout(draft.stations, 3);
   }
   function shownRows(stations) {
@@ -191,7 +199,8 @@
     var exercise = station.exercise;
     var name = exercise && exercise.name ? exercise.name : 'Choose exercise';
     var manual = exercise && exercise.source === 'manual' ? '<span class="circuit-tag">manual</span>' : '';
-    return '<span class="' + (n ? 'circuit-num' : 'circuit-num is-open') + '">' + (n ? String(n) : '·') + '</span>' +
+    var num = snakeOn() ? '' : '<span class="' + (n ? 'circuit-num' : 'circuit-num is-open') + '">' + (n ? String(n) : '·') + '</span>';
+    return num +
       '<button type="button" class="circuit-x" data-act="remove" data-id="' + esc(station.id) + '" aria-label="Remove station"' + off() + '>×</button>' +
       '<div class="circuit-ex"><span class="circuit-name">' + esc(name) + '</span>' + manual + '</div>' +
       '<button type="button" class="circuit-change" data-act="change" data-id="' + esc(station.id) + '" aria-label="Change exercise"' + off() + '>' +
@@ -280,6 +289,7 @@
       box.row = spot.row;
       tiles[tile.getAttribute('data-grid-id') || tile.getAttribute('data-station')] = box;
     });
+    if (snakeOn() && C.boardFlow) return paintFlowArrows(svg, tiles);
     var html = '<defs><marker id="circuit-arrowhead" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7 Z" fill="#1e293b"></path></marker></defs>';
     C.loopEdges(draft.order).forEach(function (edge) {
       var a = tiles[edge.from];
@@ -291,6 +301,37 @@
         return p[0].toFixed(1) + ',' + p[1].toFixed(1);
       }).join(' ') + '" fill="none" stroke="#1e293b" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#circuit-arrowhead)"></polyline>';
     });
+    svg.innerHTML = html;
+  }
+  function flowTriangle(cx, cy, dir) {
+    var s = 10;
+    var pts;
+    if (dir === 'right') pts = [[cx - s * 0.45, cy - s * 0.5], [cx + s * 0.55, cy], [cx - s * 0.45, cy + s * 0.5]];
+    else if (dir === 'left') pts = [[cx + s * 0.45, cy - s * 0.5], [cx - s * 0.55, cy], [cx + s * 0.45, cy + s * 0.5]];
+    else if (dir === 'down') pts = [[cx - s * 0.5, cy - s * 0.45], [cx + s * 0.5, cy - s * 0.45], [cx, cy + s * 0.55]];
+    else pts = [[cx - s * 0.5, cy + s * 0.45], [cx + s * 0.5, cy + s * 0.45], [cx, cy - s * 0.55]];
+    return '<polygon class="flow-gap" points="' + pts.map(function (p) {
+      return p[0].toFixed(1) + ',' + p[1].toFixed(1);
+    }).join(' ') + '" fill="#1e293b"></polygon>';
+  }
+  function paintFlowArrows(svg, tiles) {
+    var boxes = [];
+    (draft.order || []).forEach(function (id) {
+      if (tiles[id]) boxes.push(tiles[id]);
+    });
+    var flow = model().boardFlow(boxes);
+    var html = '';
+    (flow.gaps || []).forEach(function (mark) {
+      html += flowTriangle(mark.x, mark.y, mark.dir);
+    });
+    if (flow.back) {
+      if (flow.back.line && flow.back.line.length > 1) {
+        html += '<polyline class="flow-back-line" points="' + flow.back.line.map(function (p) {
+          return p[0].toFixed(1) + ',' + p[1].toFixed(1);
+        }).join(' ') + '" fill="none" stroke="#1e293b" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"></polyline>';
+      }
+      html += flowTriangle(flow.back.x, flow.back.y, flow.back.dir).replace('flow-gap', 'flow-back');
+    }
     svg.innerHTML = html;
   }
   function watchArrows() {
@@ -446,7 +487,7 @@
     paint();
   }
   function onMove(id, col, row) {
-    if (!draft || busy) return;
+    if (!draft || busy || snakeOn()) return;
     var moved = model().moveStation(draft, id, col, row);
     if (!moved.ok) { if (ctx) ctx.toast(moved.error); return; }
     draft = moved.circuit;
@@ -825,7 +866,7 @@
       var onBench = !!(spot && spot.bench);
       var onStation = !!(spot && spot.stationId && !spot.bench);
       if (bench && onBench) html += chipHtml(person);
-      if (!bench && onStation && spot.stationId === stationId) html += chipHtml(person, true);
+      if (!bench && onStation && spot.stationId === stationId) html += chipHtml(person, false);
     });
     return html;
   }
@@ -834,7 +875,7 @@
     classClients.forEach(function (person) {
       var spot = classSpot[classKey(person)];
       if (spot && (spot.bench || spot.stationId)) return;
-      html += chipHtml(person);
+      html += chipHtml(person, true);
     });
     return html;
   }
@@ -863,15 +904,10 @@
           var exercise = station.exercise;
           var name = exercise && exercise.name ? exercise.name : 'Station';
           var faces = peopleAt(station.id, false);
-          h += '<div class="wb-tile" data-station="' + esc(station.id) + '">';
-          if (faces) {
-            h += '<div class="circuit-ex"><span class="circuit-name">' + esc(name) + '</span></div>' +
-              '<div class="circuit-seat"><span class="circuit-num">' + (n || '·') + '</span>' + faces + '</div>';
-          } else {
-            h += '<span class="circuit-num">' + (n || '·') + '</span>' +
-              '<div class="circuit-ex"><span class="circuit-name">' + esc(name) + '</span></div>';
-          }
-          h += '</div>';
+          var num = snakeOn() ? '' : '<span class="circuit-num">' + (n || '·') + '</span>';
+          h += '<div class="wb-tile" data-station="' + esc(station.id) + '">' + num +
+            '<div class="circuit-ex"><span class="circuit-name">' + esc(name) + '</span></div>' +
+            (faces ? '<div class="c-faces">' + faces + '</div>' : '') + '</div>';
         }
         h += '</div>';
       }
@@ -888,7 +924,11 @@
     requestAnimationFrame(function () {
       if (!document.getElementById('circuit-board')) return;
       root.WBBoard.fit(board);
-      paintArrows();
+      requestAnimationFrame(function () {
+        if (!document.getElementById('circuit-board')) return;
+        root.WBBoard.fit(board);
+        paintArrows();
+      });
     });
   }
   function nearestStation(x, y) {

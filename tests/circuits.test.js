@@ -347,4 +347,66 @@ checkLoop([[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1], [0, 2], [1, 2]], pack
   assert.ok(Math.abs(tip[1] - first.top) > 16 && Math.abs(tip[1] - first.bottom) > 16, 'return arrow meets station 1 at a corner');
 })();
 
+(function () {
+  var stations = [
+    { id: 's0', col: 2, row: 4 },
+    { id: 's1', col: 0, row: 2 },
+    { id: 's2', col: 1, row: 9 },
+    { id: 's3', col: 3, row: 1 },
+    { id: 's4', col: 1, row: 0 },
+    { id: 's5', col: 0, row: 7 }
+  ];
+  var before = JSON.stringify(stations);
+  var order = ['s0', 's1', 's2', 's3', 's4', 's5'];
+  assert.strictEqual(C.displaySnake(stations, order.slice(0, 5), 3), null);
+  var shown = C.displaySnake(stations, order, 3);
+  assert.strictEqual(JSON.stringify(stations), before);
+  assert.deepStrictEqual(shown.map(function (s) { return s.col + ',' + s.row; }), ['0,0', '1,0', '2,0', '2,1', '1,1', '0,1']);
+  assert.deepStrictEqual(order, ['s0', 's1', 's2', 's3', 's4', 's5']);
+})();
+
+function flowBoxes(n) {
+  var boxes = [];
+  for (var i = 0; i < n; i++) {
+    var row = Math.floor(i / 3);
+    var col = i % 3;
+    if (row % 2 === 1) col = 2 - col;
+    var left = 28 + col * 108;
+    var top = 12 + row * 118;
+    boxes.push({ col: col, row: row, left: left, right: left + 80, top: top, bottom: top + 90, cx: left + 40, cy: top + 45 });
+  }
+  return boxes;
+}
+(function () {
+  var six = flowBoxes(6);
+  var short = C.boardFlow(six);
+  assert.strictEqual(short.back.line, null);
+  assert.strictEqual(short.back.dir, 'up');
+  assert.ok(short.back.y > six[0].bottom && short.back.y < six[5].top);
+  assert.strictEqual(short.gaps[0].dir, 'right');
+  assert.strictEqual(short.gaps[2].dir, 'down');
+  assert.ok(Math.abs(short.gaps[0].x - (six[0].right + six[1].left) / 2) < 0.1);
+  assert.ok(Math.abs(short.gaps[2].y - (six[2].bottom + six[3].top) / 2) < 0.1);
+
+  var twelve = flowBoxes(12);
+  var back = C.boardFlow(twelve).back;
+  assert.ok(back.line && back.line.length >= 2);
+  back.line.forEach(function (p) {
+    assert.ok(Math.abs(p[0] - back.line[0][0]) < 0.1, 'return line is not straight up');
+    assert.ok(p[0] < twelve[0].left - 4, 'return line is not outside the left edge');
+  });
+  assert.ok(Math.abs(back.line[back.line.length - 1][1] - twelve[0].bottom) < 0.1);
+  assert.ok(back.line.every(function (p) { return p[0] < twelve[0].left; }), 'return line curls into the first station');
+
+  var nine = flowBoxes(9);
+  nine[6].bottom = nine[8].bottom + 40;
+  var routed = C.boardFlow(nine).back;
+  var last = nine[8];
+  assert.ok(routed.line[1][1] >= last.bottom);
+  assert.ok(routed.line[2][1] >= nine[6].bottom, 'return line crosses a taller card in the last row');
+  routed.line.slice(2).forEach(function (p) {
+    assert.ok(p[0] < nine[0].left - 4);
+  });
+})();
+
 console.log('CIRCUITS OK');

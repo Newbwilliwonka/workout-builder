@@ -192,6 +192,78 @@
     });
     return placed;
   }
+  // Display positions only. The saved station col/row and the order array stay
+  // as stored. Null until every station is in the order.
+  function displaySnake(stations, order, cols) {
+    var width = columnCount(cols == null ? 3 : cols);
+    if (!loopComplete(stations, order)) return null;
+    var byId = {};
+    (stations || []).forEach(function (s) { if (s && s.id) byId[s.id] = s; });
+    var placed = [];
+    for (var i = 0; i < order.length; i++) {
+      var station = byId[order[i]];
+      if (!station) return null;
+      var row = Math.floor(i / width);
+      var col = i % width;
+      if (row % 2 === 1) col = width - 1 - col;
+      var copy = clone(station);
+      copy.col = col;
+      copy.row = row;
+      placed.push(copy);
+    }
+    return placed;
+  }
+  function gapMark(a, b) {
+    if (!a || !b) return null;
+    if (a.row === b.row && Math.abs(a.col - b.col) === 1) {
+      return {
+        x: a.col < b.col ? (a.right + b.left) / 2 : (b.right + a.left) / 2,
+        y: (a.cy + b.cy) / 2,
+        dir: a.col < b.col ? 'right' : 'left'
+      };
+    }
+    if (a.col === b.col && Math.abs(a.row - b.row) === 1) {
+      return {
+        x: (a.cx + b.cx) / 2,
+        y: a.row < b.row ? (a.bottom + b.top) / 2 : (b.bottom + a.top) / 2,
+        dir: a.row < b.row ? 'down' : 'up'
+      };
+    }
+    return null;
+  }
+  // Flow triangles sit in the gaps. The return to station 1 is a straight line
+  // up the outside left edge, or a single up triangle when the last station
+  // is already directly under the first.
+  function boardFlow(boxes) {
+    var gaps = [];
+    var i;
+    for (i = 0; i < (boxes || []).length - 1; i++) {
+      var mark = gapMark(boxes[i], boxes[i + 1]);
+      if (mark) gaps.push(mark);
+    }
+    var back = null;
+    if (boxes && boxes.length > 1) {
+      var first = boxes[0];
+      var last = boxes[boxes.length - 1];
+      var direct = last.col === first.col && last.row === first.row + 1;
+      if (direct) {
+        back = { dir: 'up', x: (first.cx + last.cx) / 2, y: (first.bottom + last.top) / 2, line: null };
+      } else {
+        var laneX = first.left - 14;
+        var tipY = first.bottom;
+        var rowBottom = last.bottom;
+        boxes.forEach(function (box) {
+          if (box && box.row === last.row && box.bottom > rowBottom) rowBottom = box.bottom;
+        });
+        var below = rowBottom + 8;
+        var line = last.col === first.col
+          ? [[laneX, last.top], [laneX, tipY]]
+          : [[last.cx, last.bottom], [last.cx, below], [laneX, below], [laneX, tipY]];
+        back = { dir: 'up', x: laneX, y: tipY, line: line };
+      }
+    }
+    return { gaps: gaps, back: back };
+  }
   function addStation(doc, cols) {
     var cell = nextCell(doc && doc.stations, cols == null ? 3 : cols);
     if (!cell) return { ok: false, error: 'The grid is full.' };
@@ -857,6 +929,8 @@
     visibleRows: visibleRows,
     nextCell: nextCell,
     fitLayout: fitLayout,
+    displaySnake: displaySnake,
+    boardFlow: boardFlow,
     addStation: addStation,
     normalizeExercise: normalizeExercise,
     setExercise: setExercise,
