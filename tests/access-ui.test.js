@@ -38,12 +38,13 @@ const ART = '/opt/cursor/artifacts';
       api.__accessStub = true;
       api.TURNSTILE_SITE_KEY = '';
       api.session = function () {
+        try { if (sessionStorage.getItem('wb.testSignedOut') === '1') return Promise.resolve(null); } catch (e) {}
         if (window.__mode === 'out') return Promise.resolve(null);
         if (window.__mode === 'waiting' || window.__mode === 'held' || window.__mode === 'held-ok' || window.__mode === 'held-done') {
-          return Promise.resolve({ user: { id: 'pat', email: 'pat@example.com' } });
+          return Promise.resolve({ user: { id: '11111111-1111-4111-8111-111111111111', email: 'pat@example.com' } });
         }
-        if (window.__mode === 'member') return Promise.resolve({ user: { id: 'member', email: 'member@example.com' } });
-        return Promise.resolve({ user: { id: 'admin', email: 'kinisiathletics@gmail.com' } });
+        if (window.__mode === 'member') return Promise.resolve({ user: { id: '22222222-2222-4222-8222-222222222222', email: 'member@example.com' } });
+        return Promise.resolve({ user: { id: '33333333-3333-4333-8333-333333333333', email: 'kinisiathletics@gmail.com' } });
       };
       api.freshSession = function () { return api.session(); };
       api.signIn = function (email, password) {
@@ -96,7 +97,12 @@ const ART = '/opt/cursor/artifacts';
           display_name: 'Kinisi Admin', profileReady: true, online_only: true, intended_plan: 'trainer'
         });
       };
-      api.signOut = function () { window.__signedOut = true; window.__mode = 'out'; return Promise.resolve(); };
+      api.signOut = function () {
+        window.__signedOut = true;
+        window.__mode = 'out';
+        try { sessionStorage.setItem('wb.testSignedOut', '1'); } catch (e) {}
+        return Promise.resolve();
+      };
       api.roster = function () { return Promise.resolve({ role: 'trainer', cap: 10, clientCount: 0, canCreate: true, clients: [], invites: [] }); };
       api.myConnection = function () { return Promise.resolve(null); };
       api.workoutCopies = function () { return Promise.resolve([]); };
@@ -150,9 +156,10 @@ const ART = '/opt/cursor/artifacts';
   await p.screenshot({ path: ART + '/waiting-for-access.png' });
 
   await p.click('#access-signout');
-  await p.waitForFunction(function () { return (location.hash === '' || location.hash === '#') && window.__signedOut === true && document.getElementById('landing') && getComputedStyle(document.getElementById('landing')).display !== 'none'; });
+  await p.waitForFunction(function () { return location.hash === '#/signin' && sessionStorage.getItem('wb.testSignedOut') === '1' && document.querySelector('h2') && document.querySelector('h2').textContent === 'Sign in'; });
 
   await p.evaluate(function () {
+    sessionStorage.removeItem('wb.testSignedOut');
     window.__mode = 'admin';
     location.hash = '#/account';
   });

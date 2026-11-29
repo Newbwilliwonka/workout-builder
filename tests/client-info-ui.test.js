@@ -43,6 +43,7 @@ function birthdayIso() {
       api.roster = function () { return Promise.resolve({ role: null, clients: [], invites: [] }); };
       api.myConnection = function () { return Promise.resolve(null); };
       api.trainerRequestCount = function () { return Promise.resolve(0); };
+      api.freshSession = function () { return api.session(); };
       api.signOut = function () { return Promise.resolve(); };
       api.__saveClientInfo = api.saveClientInfo;
       api.clientInfo = function () {

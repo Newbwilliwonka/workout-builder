@@ -35,13 +35,16 @@ const PROMPT = 'To protect your email account from spammers, please enter a name
     window.__profile = profile;
     window.__signedOut = false;
     window.__photo = null;
-    var session = { user: { id: 'allow-test', email: 'kinisiathletics@gmail.com' } };
+    var session = { user: { id: '11111111-1111-4111-8111-111111111111', email: 'kinisiathletics@gmail.com' } };
     var current;
     function patch(api) {
       if (api) api.TURNSTILE_SITE_KEY = '';
       if (!api || api.__profileStub) return api;
       api.__profileStub = true;
-      api.session = function () { return Promise.resolve(session); };
+      api.session = function () {
+        try { if (sessionStorage.getItem('wb.testSignedOut') === '1') return Promise.resolve(null); } catch (e) {}
+        return Promise.resolve(session);
+      };
       api.freshSession = function () { return api.session(); };
       api.profile = function () { return Promise.resolve(window.__profile); };
       api.roster = function () { return Promise.resolve({ role: null, clients: [] }); };
@@ -50,7 +53,12 @@ const PROMPT = 'To protect your email account from spammers, please enter a name
       api.shareSetting = function () { return Promise.resolve({ on: false, enthusiast: true }); };
       api.accountPull = function () { return Promise.resolve([]); };
       api.accountImport = function () { return Promise.resolve({ localId: 'skip', revisedAt: 1 }); };
-      api.signOut = function () { window.__signedOut = true; session = null; return Promise.resolve(); };
+      api.signOut = function () {
+        window.__signedOut = true;
+        try { sessionStorage.setItem('wb.testSignedOut', '1'); } catch (e) {}
+        session = null;
+        return Promise.resolve();
+      };
       api.saveProfile = function (fields) {
         window.__profile.display_name = fields.display_name;
         window.__profile.city = fields.city;
@@ -415,7 +423,7 @@ const PROMPT = 'To protect your email account from spammers, please enter a name
   await p.click('#account-signout');
   await p.waitForFunction(function () {
     var landing = document.getElementById('landing');
-    return window.__signedOut && (location.hash === '' || location.hash === '#') && landing && getComputedStyle(landing).display !== 'none' && landing.innerText.indexOf('Simple Plans for Every Coach') !== -1;
+    return (sessionStorage.getItem('wb.testSignedOut') === '1') && location.hash === '#/signin' && document.querySelector('h2') && document.querySelector('h2').textContent === 'Sign in';
   });
   assert.deepStrictEqual(errs, []);
   await b.close();
