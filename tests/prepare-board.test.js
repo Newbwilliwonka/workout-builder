@@ -73,8 +73,8 @@ function stations() {
       set: function (v) { current = patch(v); }
     });
   }, circuit);
-  var nextName = 0;
-  page.on('dialog', function (dialog) { dialog.accept(CLIENTS[nextName++] || 'Guest'); });
+  var names = CLIENTS.slice();
+  page.on('dialog', function (dialog) { dialog.accept(names.shift() || 'Guest'); });
   await page.goto(URL + '#/circuits/' + ID + '/prepare', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(function () {
     return document.querySelectorAll('#circuit-board .wb-tile').length === 12;
@@ -314,6 +314,68 @@ function stations() {
   assert.strictEqual(seated.centered, true);
   assert.strictEqual(seated.emptySeat, false);
   assert.strictEqual(seated.emptyNumberAbove, true);
+
+  names.push('Bartholomew Wellington');
+  await page.click('[data-act=manual-open]');
+  await page.waitForSelector('#circuit-prepare-clients [aria-label="Bartholomew Wellington"]');
+  const longDrag = await page.evaluate(function () {
+    var chip = document.querySelector('#circuit-prepare-clients [aria-label="Bartholomew Wellington"]');
+    var tile = null;
+    document.querySelectorAll('#circuit-board .wb-tile').forEach(function (el) {
+      var num = el.querySelector('.circuit-num');
+      if (num && num.textContent === '3' && !el.querySelector('.circuit-seat')) tile = el;
+    });
+    var a = chip.getBoundingClientRect();
+    var b = tile.getBoundingClientRect();
+    return {
+      x1: a.left + a.width / 2,
+      y1: a.top + a.height / 2,
+      x2: b.left + b.width / 2,
+      y2: b.top + b.height / 2
+    };
+  });
+  await page.mouse.move(longDrag.x1, longDrag.y1);
+  await page.mouse.down();
+  await page.mouse.move(longDrag.x2, longDrag.y2, { steps: 12 });
+  await page.mouse.up();
+  await page.waitForFunction(function () {
+    return !!document.querySelector('#circuit-board [aria-label="Bartholomew Wellington"]');
+  });
+  const longName = await page.evaluate(function () {
+    var tile = document.querySelector('#circuit-board [aria-label="Bartholomew Wellington"]').closest('.wb-tile');
+    var seat = tile.querySelector('.circuit-seat');
+    var num = seat.querySelector('.circuit-num');
+    var circle = seat.querySelector('.c-ava');
+    var name = seat.querySelector('.c-name');
+    var exercise = tile.querySelector('.circuit-name');
+    var nr = num.getBoundingClientRect();
+    var cr = circle.getBoundingClientRect();
+    var mr = name.getBoundingClientRect();
+    var tr = tile.getBoundingClientRect();
+    var er = exercise.getBoundingClientRect();
+    function midY(r) { return (r.top + r.bottom) / 2; }
+    function inside(r) {
+      return r.left >= tr.left - 1 && r.right <= tr.right + 1 && r.top >= tr.top - 1 && r.bottom <= tr.bottom + 1;
+    }
+    return {
+      wrap: getComputedStyle(seat).flexWrap,
+      oneRow: Math.abs(midY(nr) - midY(cr)) < 8 && Math.abs(midY(cr) - midY(mr)) < 8 && nr.right <= cr.left + 2 && cr.right <= mr.left + 2,
+      numWidth: num.getBoundingClientRect().width,
+      circleWidth: circle.getBoundingClientRect().width,
+      ellipsis: name.scrollWidth > name.clientWidth + 1 && name.textContent === 'Bartholomew',
+      inside: inside(nr) && inside(cr) && inside(mr),
+      exercise: exercise.textContent,
+      exerciseClear: er.height > 8 && er.bottom <= seat.getBoundingClientRect().top + 1
+    };
+  });
+  assert.strictEqual(longName.wrap, 'nowrap');
+  assert.strictEqual(longName.oneRow, true, JSON.stringify(longName));
+  assert.ok(longName.numWidth >= 16, 'number shrank ' + longName.numWidth);
+  assert.ok(longName.circleWidth >= 20, 'circle shrank ' + longName.circleWidth);
+  assert.strictEqual(longName.ellipsis, true);
+  assert.strictEqual(longName.inside, true, JSON.stringify(longName));
+  assert.strictEqual(longName.exercise, 'Row');
+  assert.strictEqual(longName.exerciseClear, true);
 
   const gap = await page.evaluate(function () {
     var chip = document.querySelector('#circuit-prepare-clients [aria-label="Leo Park"]');
