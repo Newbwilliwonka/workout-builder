@@ -240,7 +240,6 @@
   function summaryHtml() {
     var people = record && record.people || [];
     var h = '<div class="circuit-summary" id="circuit-summary">';
-    if (!tracking) h += '<p class="tag" id="pv-not-tracked">Preview - not tracked</p>';
     h += '<p class="circuit-sum-title">' + esc(doc.name || 'Circuit') + '</p>';
     if (!people.length) h += '<p class="mute">No clients were in this session.</p>';
     people.forEach(function (person) {
@@ -289,8 +288,8 @@
     h += unplacedHtml();
     h += benchHtml();
     if (mode === 'place') {
-      if (tracking && !runnerId) h += '<p class="mute" id="circuit-signin">Sign in to run a class.</p>';
-      h += '<button type="button" class="pri circuit-start" data-act="start"' + ((tracking && ready() && runnerId) ? '' : ' disabled') + '>Start</button>';
+      if (!runnerId) h += '<p class="mute" id="circuit-signin">Sign in to run a class.</p>';
+      h += '<button type="button" class="pri circuit-start" data-act="start"' + ((ready() && runnerId) ? '' : ' disabled') + '>Start</button>';
     } else {
       h += '<div class="circuit-end-slot"><button type="button" class="circuit-end" data-act="end">End session</button></div>';
     }
@@ -538,7 +537,7 @@
     kick();
   }
   function saveCircuit(done, status) {
-    if (!root.WBCircuitHistory || !done) return;
+    if (!tracking || !root.WBCircuitHistory || !done) return;
     var stations = (doc && doc.stations || []).map(function (station) {
       var exercise = station && station.exercise || {};
       return { id: station.id, name: exercise.name || 'Station', libraryId: exercise.libraryId || exercise.library_id || '' };
@@ -711,13 +710,7 @@
     if (button && !button.disabled) {
       var act = button.getAttribute('data-act');
       if (act === 'view') { view = button.getAttribute('data-view') === 'list' ? 'list' : 'grid'; persist(); paint(); return; }
-      if (act === 'start') {
-        if (!tracking && doc && doc.id && ctx) {
-          ctx.go('#/circuits/' + encodeURIComponent(doc.id) + '/prepare' + (fromCalendar() ? '?from=calendar' : ''));
-          return;
-        }
-        return onStart();
-      }
+      if (act === 'start') return onStart();
       if (act === 'pause') return onPause();
       if (act === 'skip') return onSkip();
       if (act === 'end') return;
@@ -795,7 +788,7 @@
     }
     sessionReady = Promise.resolve().then(function () { return auth.session(); }).then(function (session) {
       runnerId = session && session.user && session.user.id || '';
-      if (runnerId && root.WBCircuitHistory) WBCircuitHistory.flush(runnerId);
+      if (runnerId && tracking && root.WBCircuitHistory) WBCircuitHistory.flush(runnerId);
       if (ctx && mode === 'place') paint();
       return runnerId;
     }, function () {
@@ -825,16 +818,24 @@
       return parsed;
     } catch (e) { return null; }
   }
+  function prepareHash(id) {
+    var q = [];
+    if (fromCalendar()) q.push('from=calendar');
+    if (!tracking) q.push('track=0');
+    return '#/circuits/' + encodeURIComponent(id) + '/prepare' + (q.length ? '?' + q.join('&') : '');
+  }
   function load(id) {
     var token = ++loadToken;
-    var handoff = tracking ? takeClass(id) : null;
-    if (tracking && !handoff) {
-      var snap = readStore();
-      if (snap && String(snap.circuitId) === String(id) && snap.doc && snap.mode === 'live') {
-        restore(snap);
-        return;
+    var handoff = takeClass(id);
+    if (!handoff) {
+      if (tracking) {
+        var snap = readStore();
+        if (snap && String(snap.circuitId) === String(id) && snap.doc && snap.mode === 'live') {
+          restore(snap);
+          return;
+        }
       }
-      if (ctx) ctx.go('#/circuits/' + encodeURIComponent(id) + '/prepare' + (fromCalendar() ? '?from=calendar' : ''));
+      if (ctx) ctx.go(prepareHash(id));
       return;
     }
     if (!ctx) return;
@@ -862,7 +863,7 @@
       record = null;
       if (handoff && Array.isArray(handoff.clients)) {
         if (!handoff.clients.length) {
-          if (ctx) ctx.go('#/circuits/' + encodeURIComponent(id) + '/prepare' + (fromCalendar() ? '?from=calendar' : ''));
+          if (ctx) ctx.go(prepareHash(id));
           return;
         }
         doc.clients = handoff.clients;

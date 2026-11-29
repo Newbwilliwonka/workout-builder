@@ -607,9 +607,14 @@
     if (id && !stationCount(rowById(id))) return;
     ctx.go('#/circuits/' + target + '/prepare' + (fromCalendar() ? '?from=calendar' : ''));
   }
+  function trackOff() {
+    var q = '';
+    try { q = String(location.hash || '').split('?')[1] || ''; } catch (e) {}
+    return /(^|&)track=0(&|$)/.test(q);
+  }
   function onView(id) {
     if (!ctx || !id || !stationCount(rowById(id))) return;
-    ctx.go('#/circuits/' + id + '/view?from=list');
+    ctx.go('#/circuits/' + id + '/prepare?track=0');
   }
   function moveCircuit(id, dir) {
     var i = -1;
@@ -962,7 +967,7 @@
       paintPrepare();
       return;
     }
-    ctx.go('#/circuits/' + draft.id + '/run' + (fromCalendar() ? '?from=calendar' : ''));
+    ctx.go('#/circuits/' + draft.id + (trackOff() ? '/view' : '/run') + (fromCalendar() ? '?from=calendar' : ''));
   }
   function loadPrepare(id) {
     var token = ++loadToken;
