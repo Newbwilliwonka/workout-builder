@@ -171,7 +171,7 @@ async function shot(page, name) {
 
   async function clock90(label, prepare) {
     await page.waitForSelector('#circuit-work-m');
-    await page.waitForFunction(function () { return document.getElementById('title').textContent === 'Set up circuit'; });
+    await page.waitForSelector('#circuit-name.bar-name');
     await page.evaluate(function () { document.getElementById('circuit-work-m').scrollIntoView({ block: 'center' }); });
     const look = await page.$eval('#circuit-work-m', function (el) {
       var style = getComputedStyle(el);
@@ -210,7 +210,10 @@ async function shot(page, name) {
   await page.goto(URL + '#/circuits/new');
   await clock90('new-circuit', async function () {
     await page.click('#circuit-name');
-    await page.type('#circuit-name', 'Saturday class');
+    await page.waitForSelector('#circuit-name-input');
+    await page.keyboard.type('Saturday class');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('button#circuit-name');
     await page.click('[data-act=add]');
     await page.waitForSelector('#circuit-ex-name');
     await page.type('#circuit-ex-name', 'Squat');

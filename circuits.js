@@ -336,27 +336,70 @@
     ctx.app.onpointerdown = null;
     ctx.app.onclick = onClick;
   }
+  var paintingTitle = false;
+  function showCircuitTitleButton() {
+    if (paintingTitle || !ctx || !ctx.titleEl || !draft) return;
+    paintingTitle = true;
+    try {
+      ctx.titleEl.innerHTML = '<button type="button" id="circuit-name" class="bar-name"' + (busy ? ' disabled' : '') + '>' + esc(draft.name || '') + ' <span class="name-pen" aria-hidden="true">✎</span></button>';
+      var btn = document.getElementById('circuit-name');
+      if (btn && !busy) btn.onclick = editCircuitTitle;
+    } finally {
+      paintingTitle = false;
+    }
+  }
+  function paintCircuitTitle() {
+    if (!ctx || !ctx.titleEl || !draft) return;
+    var editing = document.getElementById('circuit-name-input');
+    if (editing && !busy) return;
+    showCircuitTitleButton();
+  }
+  function editCircuitTitle() {
+    if (!ctx || !ctx.titleEl || !draft || busy) return;
+    var previous = draft.name || '';
+    ctx.titleEl.innerHTML = '<input id="circuit-name-input" class="bar-name-input" aria-label="Circuit name" value="' + esc(previous) + '" maxlength="80" autocomplete="off">';
+    var input = document.getElementById('circuit-name-input');
+    if (!input) return;
+    var done = false;
+    function finish(save) {
+      if (done) return;
+      if (!draft || !ctx || !ctx.titleEl) return;
+      done = true;
+      if (save) draft.name = String(input.value || '').replace(/^\s+|\s+$/g, '');
+      else draft.name = previous;
+      showCircuitTitleButton();
+    }
+    input.addEventListener('keydown', function (e) {
+      if (done || !draft || !ctx || !ctx.titleEl) return;
+      if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+      else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+    });
+    input.addEventListener('blur', function () {
+      if (done || !draft || !ctx || !ctx.titleEl) return;
+      finish(true);
+    });
+    input.focus();
+    input.select();
+  }
   function paint() {
     if (!ctx || !draft) return paintMissing();
     var C = model();
-    ctx.titleEl.textContent = 'Set up circuit';
     ctx.backBtn.hidden = false;
     if (!clockText) clockText = clockTextFrom(draft.clock);
+    paintCircuitTitle();
     var h = '<div class="circuit-setup">' + errorsHtml();
-    h += '<label class="circuit-name-label" for="circuit-name">Circuit name</label>' +
-      '<input id="circuit-name" class="circuit-name-input" value="' + esc(draft.name) + '" maxlength="80" autocomplete="off" placeholder="Morning circuit"' + off() + '>';
+    h += '<div class="circuit-clock">' +
+      phaseHtml('work', 'Work', 'circuit-work-m', 'circuit-work-s', clockText.wm, clockText.ws) +
+      phaseHtml('move', 'Move', 'circuit-move-m', 'circuit-move-s', clockText.mm, clockText.ms) +
+      '<div class="circuit-phase rounds"><label class="kicker" for="circuit-rounds">Rounds</label>' +
+      '<input id="circuit-rounds" class="wb-digits" data-clear="1" data-req="1" maxlength="2" type="text" inputmode="numeric" pattern="[0-9]*" value="' + esc(clockText.rounds) + '" autocomplete="off"' + off() + '></div></div>' +
+      '<p class="circuit-track" id="circuit-track">Time per station (editable)</p>';
     h += '<div class="circuit-section"><h2>Stations</h2>' +
       '<button type="button" class="circuit-sm ghost" data-act="add"' + off() + '>+ Add station</button>' +
       '<button type="button" class="circuit-sm" id="circuit-clear" data-act="clear"' + (busy || !draft.order.length ? ' disabled' : '') + '>Clear order</button></div>';
     h += '<div class="circuit-hint" id="circuit-hint">Create and name your stations, then tap each station to set up the order of flow.</div>';
     h += '<div class="circuit-board' + (busy ? ' is-busy' : '') + '" id="circuit-board"><svg class="circuit-arrows" aria-hidden="true"></svg><div id="circuit-grid"></div></div>';
     h += pickerHtml();
-    h += '<div class="circuit-clock">' +
-      phaseHtml('work', 'Work', 'circuit-work-m', 'circuit-work-s', clockText.wm, clockText.ws) +
-      phaseHtml('move', 'Move', 'circuit-move-m', 'circuit-move-s', clockText.mm, clockText.ms) +
-      '<div class="circuit-phase rounds"><label class="kicker" for="circuit-rounds">Rounds</label>' +
-      '<input id="circuit-rounds" class="wb-digits" data-clear="1" data-req="1" maxlength="2" type="text" inputmode="numeric" pattern="[0-9]*" value="' + esc(clockText.rounds) + '" autocomplete="off"' + off() + '></div></div>' +
-      '<p class="circuit-track" id="circuit-track">Tracking: time per station (editable)</p>';
     h += '<div class="circuit-actions">' +
       '<button type="button" class="pri circuit-start" data-act="save"' + (busy ? ' disabled' : '') + '>Save</button>' +
       '<button type="button" class="circuit-quiet" data-act="cancel"' + (busy ? ' disabled' : '') + '>Cancel</button></div></div>';
@@ -491,8 +534,11 @@
   }
   function onSave() {
     if (!draft || busy || !ctx) return;
-    var name = document.getElementById('circuit-name');
-    if (name) draft.name = name.value;
+    var openName = document.getElementById('circuit-name-input');
+    if (openName) {
+      draft.name = String(openName.value || '').replace(/^\s+|\s+$/g, '');
+      showCircuitTitleButton();
+    }
     if (!clockText) clockText = clockTextFrom(draft.clock);
     fillClockPair('wm', 'ws', 'circuit-work-m', 'circuit-work-s');
     fillClockPair('mm', 'ms', 'circuit-move-m', 'circuit-move-s');

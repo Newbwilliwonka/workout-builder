@@ -225,9 +225,78 @@ async function shot(page, name) {
   await shot(page, 'circuits-list-before.png');
 
   await page.click('#circuit-new');
-  await page.waitForSelector('#circuit-name');
-  assert.strictEqual(await page.$eval('#title', function (el) { return el.textContent; }), 'Set up circuit');
-  await page.type('#circuit-name', 'Saturday class');
+  await page.waitForSelector('#circuit-name.bar-name');
+  await page.click('[data-act=save]');
+  await page.waitForFunction(function () {
+    var err = document.getElementById('circuit-err');
+    return err && err.textContent.indexOf('Name this circuit.') !== -1;
+  });
+  await page.click('#circuit-name');
+  await page.waitForSelector('#circuit-name-input');
+  await page.evaluate(function () {
+    document.getElementById('circuit-name-input').value = '  Open save class  ';
+    document.querySelector('[data-act=save]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  });
+  await page.waitForSelector('button#circuit-name');
+  var openLabel = await page.$eval('#circuit-name', function (el) { return el.textContent; });
+  assert.ok(openLabel.indexOf('Open save class') === 0, openLabel);
+  var openErr = await page.$eval('#circuit-err', function (el) { return el ? el.textContent : ''; });
+  assert.ok(openErr.indexOf('Name this circuit.') === -1, openErr);
+  await page.click('#circuit-name');
+  await page.waitForSelector('#circuit-name-input');
+  await page.evaluate(function () {
+    document.getElementById('circuit-name-input').value = '   ';
+    document.querySelector('[data-act=save]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  });
+  await page.waitForFunction(function () {
+    var err = document.getElementById('circuit-err');
+    return err && err.textContent.indexOf('Name this circuit.') !== -1;
+  });
+  assert.strictEqual(await page.$eval('#circuit-name', function (el) { return el.tagName; }), 'BUTTON');
+  assert.strictEqual(await page.$eval('#circuit-name', function (el) { return el.textContent.replace(/\s/g, ''); }), '✎');
+  await page.click('#circuit-name');
+  await page.waitForSelector('#circuit-name-input');
+  var blurAfterStop = await page.evaluate(function () {
+    var messages = [];
+    function onError(e) { messages.push(String(e.message || e)); }
+    window.addEventListener('error', onError);
+    var input = document.getElementById('circuit-name-input');
+    input.value = 'Should not throw';
+    window.WBCircuits.stop();
+    try { input.blur(); } catch (err) { messages.push(String(err && err.message || err)); }
+    try { input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); } catch (err2) { messages.push(String(err2 && err2.message || err2)); }
+    window.removeEventListener('error', onError);
+    return messages;
+  });
+  assert.deepStrictEqual(blurAfterStop, []);
+  await page.evaluate(function () { location.hash = '#/circuits'; });
+  await page.waitForSelector('#circuit-new');
+  await page.evaluate(function () { location.hash = '#/circuits/new'; });
+  await page.waitForSelector('#circuit-name.bar-name');
+  async function renameCircuit(text, how) {
+    await page.click('#circuit-name');
+    await page.waitForSelector('#circuit-name-input');
+    await page.evaluate(function () {
+      var el = document.getElementById('circuit-name-input');
+      el.focus();
+      el.select();
+    });
+    await page.keyboard.type(text);
+    if (how === 'enter') await page.keyboard.press('Enter');
+    else if (how === 'escape') await page.keyboard.press('Escape');
+    else await page.click('#circuit-hint');
+    await page.waitForSelector('button#circuit-name');
+  }
+  await renameCircuit('Saturday class', 'enter');
+  assert.ok((await page.$eval('#circuit-name', function (el) { return el.textContent; })).indexOf('Saturday class') >= 0);
+  assert.strictEqual(await page.$eval('#circuit-name', function (el) { return el.tagName; }), 'BUTTON');
+  await renameCircuit('Nope', 'escape');
+  var afterEscape = await page.$eval('#circuit-name', function (el) { return el.textContent; });
+  assert.ok(afterEscape.indexOf('Saturday class') >= 0, afterEscape);
+  assert.ok(afterEscape.indexOf('Nope') === -1, afterEscape);
+  await renameCircuit('Morning class', 'blur');
+  assert.ok((await page.$eval('#circuit-name', function (el) { return el.textContent; })).indexOf('Morning class') >= 0);
+  await renameCircuit('Saturday class', 'enter');
   await page.click('[data-act=add]');
   await page.waitForSelector('#circuit-lib-q');
   await page.type('#circuit-lib-q', 'sq');
@@ -313,7 +382,7 @@ async function shot(page, name) {
 
   const body = await page.$eval('#app', function (el) { return el.innerText; });
   assert.ok(body.indexOf('Create and name your stations, then tap each station to set up the order of flow.') >= 0);
-  assert.ok(body.indexOf('Tracking: time per station (editable)') >= 0);
+  assert.ok(body.indexOf('Time per station (editable)') >= 0);
   assert.ok(!/Rest|Reps|Weight|@/.test(body));
   assert.strictEqual(await page.$('#circuit-start'), null);
   assert.strictEqual(await page.$('[data-act=client]'), null);
@@ -333,12 +402,11 @@ async function shot(page, name) {
       return el.className;
     });
   });
-  assert.ok(setupOrder.indexOf('circuit-name') < setupOrder.indexOf('stations'), setupOrder.join('>'));
+  assert.ok(setupOrder.indexOf('clock') < setupOrder.indexOf('stations'), setupOrder.join('>'));
+  assert.ok(setupOrder.indexOf('circuit-track') < setupOrder.indexOf('stations'), setupOrder.join('>'));
   assert.ok(setupOrder.indexOf('stations') < setupOrder.indexOf('circuit-hint'), setupOrder.join('>'));
   assert.ok(setupOrder.indexOf('circuit-hint') < setupOrder.indexOf('circuit-board'), setupOrder.join('>'));
-  assert.ok(setupOrder.indexOf('circuit-board') < setupOrder.indexOf('clock'), setupOrder.join('>'));
-  assert.ok(setupOrder.indexOf('clock') < setupOrder.indexOf('circuit-track'), setupOrder.join('>'));
-  assert.ok(setupOrder.indexOf('circuit-track') < setupOrder.indexOf('actions'), setupOrder.join('>'));
+  assert.ok(setupOrder.indexOf('circuit-board') < setupOrder.indexOf('actions'), setupOrder.join('>'));
   await page.click('[data-act=add]');
   await page.click('[data-act=save]');
   await page.waitForFunction(function () {
@@ -905,7 +973,7 @@ async function shot(page, name) {
   });
   await page.click('[data-act=open]');
   await page.waitForSelector('#circuit-name');
-  assert.strictEqual(await page.$eval('#circuit-name', function (el) { return el.value; }), 'Saturday class');
+  assert.ok((await page.$eval('#circuit-name', function (el) { return el.textContent; })).indexOf('Saturday class') >= 0);
   assert.strictEqual(await page.$$eval('.circuit-num:not(.is-open)', function (nodes) { return nodes.length; }), 6);
   assert.strictEqual(await page.$$eval('.wb-tile', function (nodes) { return nodes.length; }), 6);
   await page.click('#back');
