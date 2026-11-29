@@ -225,8 +225,14 @@ async function shot(page, name) {
   await shot(page, 'circuits-list-before.png');
 
   await page.click('#circuit-new');
-  await page.waitForSelector('#circuit-name');
-  assert.strictEqual(await page.$eval('#title', function (el) { return el.textContent; }), 'Set up circuit');
+  await page.waitForSelector('#circuit-name.bar-name');
+  await page.click('[data-act=save]');
+  await page.waitForFunction(function () {
+    var err = document.getElementById('circuit-err');
+    return err && err.textContent.indexOf('Name this circuit.') !== -1;
+  });
+  await page.click('#circuit-name');
+  await page.waitForSelector('input#circuit-name');
   await page.type('#circuit-name', 'Saturday class');
   await page.click('[data-act=add]');
   await page.waitForSelector('#circuit-lib-q');
@@ -313,7 +319,7 @@ async function shot(page, name) {
 
   const body = await page.$eval('#app', function (el) { return el.innerText; });
   assert.ok(body.indexOf('Create and name your stations, then tap each station to set up the order of flow.') >= 0);
-  assert.ok(body.indexOf('Tracking: time per station (editable)') >= 0);
+  assert.ok(body.indexOf('Time per station (editable)') >= 0);
   assert.ok(!/Rest|Reps|Weight|@/.test(body));
   assert.strictEqual(await page.$('#circuit-start'), null);
   assert.strictEqual(await page.$('[data-act=client]'), null);
@@ -333,12 +339,11 @@ async function shot(page, name) {
       return el.className;
     });
   });
-  assert.ok(setupOrder.indexOf('circuit-name') < setupOrder.indexOf('stations'), setupOrder.join('>'));
+  assert.ok(setupOrder.indexOf('clock') < setupOrder.indexOf('stations'), setupOrder.join('>'));
+  assert.ok(setupOrder.indexOf('circuit-track') < setupOrder.indexOf('stations'), setupOrder.join('>'));
   assert.ok(setupOrder.indexOf('stations') < setupOrder.indexOf('circuit-hint'), setupOrder.join('>'));
   assert.ok(setupOrder.indexOf('circuit-hint') < setupOrder.indexOf('circuit-board'), setupOrder.join('>'));
-  assert.ok(setupOrder.indexOf('circuit-board') < setupOrder.indexOf('clock'), setupOrder.join('>'));
-  assert.ok(setupOrder.indexOf('clock') < setupOrder.indexOf('circuit-track'), setupOrder.join('>'));
-  assert.ok(setupOrder.indexOf('circuit-track') < setupOrder.indexOf('actions'), setupOrder.join('>'));
+  assert.ok(setupOrder.indexOf('circuit-board') < setupOrder.indexOf('actions'), setupOrder.join('>'));
   await page.click('[data-act=add]');
   await page.click('[data-act=save]');
   await page.waitForFunction(function () {
@@ -905,7 +910,7 @@ async function shot(page, name) {
   });
   await page.click('[data-act=open]');
   await page.waitForSelector('#circuit-name');
-  assert.strictEqual(await page.$eval('#circuit-name', function (el) { return el.value; }), 'Saturday class');
+  assert.ok((await page.$eval('#circuit-name', function (el) { return el.textContent; })).indexOf('Saturday class') >= 0);
   assert.strictEqual(await page.$$eval('.circuit-num:not(.is-open)', function (nodes) { return nodes.length; }), 6);
   assert.strictEqual(await page.$$eval('.wb-tile', function (nodes) { return nodes.length; }), 6);
   await page.click('#back');
