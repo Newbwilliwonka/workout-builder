@@ -210,8 +210,10 @@ async function shot(page, name) {
   await page.goto(URL + '#/circuits/new');
   await clock90('new-circuit', async function () {
     await page.click('#circuit-name');
-    await page.waitForSelector('input#circuit-name');
-    await page.type('#circuit-name', 'Saturday class');
+    await page.waitForSelector('#circuit-name-input');
+    await page.keyboard.type('Saturday class');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('button#circuit-name');
     await page.click('[data-act=add]');
     await page.waitForSelector('#circuit-ex-name');
     await page.type('#circuit-ex-name', 'Squat');

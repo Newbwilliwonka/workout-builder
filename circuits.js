@@ -336,25 +336,30 @@
     ctx.app.onpointerdown = null;
     ctx.app.onclick = onClick;
   }
-  function paintCircuitTitle() {
+  function showCircuitTitleButton() {
     if (!ctx || !ctx.titleEl || !draft) return;
-    var editing = document.getElementById('circuit-name');
-    if (editing && editing.tagName === 'INPUT' && !busy) return;
     ctx.titleEl.innerHTML = '<button type="button" id="circuit-name" class="bar-name"' + (busy ? ' disabled' : '') + '>' + esc(draft.name || '') + ' <span class="name-pen" aria-hidden="true">✎</span></button>';
     var btn = document.getElementById('circuit-name');
-    if (btn) btn.onclick = editCircuitTitle;
+    if (btn && !busy) btn.onclick = editCircuitTitle;
+  }
+  function paintCircuitTitle() {
+    if (!ctx || !ctx.titleEl || !draft) return;
+    var editing = document.getElementById('circuit-name-input');
+    if (editing && !busy) return;
+    showCircuitTitleButton();
   }
   function editCircuitTitle() {
     if (!ctx || !ctx.titleEl || !draft || busy) return;
-    ctx.titleEl.innerHTML = '<input id="circuit-name" class="bar-name-input" aria-label="Circuit name" value="' + esc(draft.name || '') + '" maxlength="80" autocomplete="off">';
-    var input = document.getElementById('circuit-name');
+    var previous = draft.name || '';
+    ctx.titleEl.innerHTML = '<input id="circuit-name-input" class="bar-name-input" aria-label="Circuit name" value="' + esc(previous) + '" maxlength="80" autocomplete="off">';
+    var input = document.getElementById('circuit-name-input');
     if (!input) return;
     var done = false;
     function finish(save) {
       if (done) return;
       done = true;
-      if (save && draft) draft.name = String(input.value || '');
-      paintCircuitTitle();
+      draft.name = save ? String(input.value || '') : previous;
+      showCircuitTitleButton();
     }
     input.addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); finish(true); }
@@ -517,8 +522,6 @@
   }
   function onSave() {
     if (!draft || busy || !ctx) return;
-    var name = document.getElementById('circuit-name');
-    if (name && name.tagName === 'INPUT') draft.name = name.value;
     if (!clockText) clockText = clockTextFrom(draft.clock);
     fillClockPair('wm', 'ws', 'circuit-work-m', 'circuit-work-s');
     fillClockPair('mm', 'ms', 'circuit-move-m', 'circuit-move-s');

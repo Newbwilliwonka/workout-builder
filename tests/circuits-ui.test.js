@@ -231,9 +231,30 @@ async function shot(page, name) {
     var err = document.getElementById('circuit-err');
     return err && err.textContent.indexOf('Name this circuit.') !== -1;
   });
-  await page.click('#circuit-name');
-  await page.waitForSelector('input#circuit-name');
-  await page.type('#circuit-name', 'Saturday class');
+  async function renameCircuit(text, how) {
+    await page.click('#circuit-name');
+    await page.waitForSelector('#circuit-name-input');
+    await page.evaluate(function () {
+      var el = document.getElementById('circuit-name-input');
+      el.focus();
+      el.select();
+    });
+    await page.keyboard.type(text);
+    if (how === 'enter') await page.keyboard.press('Enter');
+    else if (how === 'escape') await page.keyboard.press('Escape');
+    else await page.click('#circuit-hint');
+    await page.waitForSelector('button#circuit-name');
+  }
+  await renameCircuit('Saturday class', 'enter');
+  assert.ok((await page.$eval('#circuit-name', function (el) { return el.textContent; })).indexOf('Saturday class') >= 0);
+  assert.strictEqual(await page.$eval('#circuit-name', function (el) { return el.tagName; }), 'BUTTON');
+  await renameCircuit('Nope', 'escape');
+  var afterEscape = await page.$eval('#circuit-name', function (el) { return el.textContent; });
+  assert.ok(afterEscape.indexOf('Saturday class') >= 0, afterEscape);
+  assert.ok(afterEscape.indexOf('Nope') === -1, afterEscape);
+  await renameCircuit('Morning class', 'blur');
+  assert.ok((await page.$eval('#circuit-name', function (el) { return el.textContent; })).indexOf('Morning class') >= 0);
+  await renameCircuit('Saturday class', 'enter');
   await page.click('[data-act=add]');
   await page.waitForSelector('#circuit-lib-q');
   await page.type('#circuit-lib-q', 'sq');
