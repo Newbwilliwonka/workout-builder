@@ -253,7 +253,7 @@ function exercise() {
         var body = { version: 4, workouts: [workout], sessions: [], programs: [] };
         localStorage.setItem(storageKey, JSON.stringify(body));
         localStorage.setItem('wb.device-note', 'keep');
-        if (mode === 'share' || mode === 'refresh' || mode === 'free' || mode === 'hung' || mode === 'error') {
+        if (mode === 'share' || mode === 'refresh' || mode === 'free' || mode === 'hung' || mode === 'error' || mode === 'enable') {
           localStorage.setItem('wb.ownSessions.v1', JSON.stringify([{
             id: 'se_alpha', workoutId: 'wo_alpha', workoutName: 'Alpha tracked', ownWork: true,
             startedAt: 1000, endedAt: 2000, results: [{ id: 'r1' }]
@@ -299,7 +299,16 @@ function exercise() {
         api.navBadges = function () { return Promise.resolve({ messages: 0, hub: 0, tracking: 0 }); };
         api.workoutCopies = function () { return Promise.resolve([]); };
         api.roster = function () { return Promise.resolve({ role: null, clients: [] }); };
-        api.myConnection = function () { return Promise.resolve(null); };
+        api.myConnection = function () {
+          if (mode === 'enable') return Promise.resolve({ trainerId: '11111111-1111-4111-8111-111111111111', trainerName: 'Coach' });
+          return Promise.resolve(null);
+        };
+        api.setShare = function () {
+          if (mode !== 'enable') return Promise.resolve({ on: false, enthusiast: true });
+          return new Promise(function (resolve) {
+            window.__releaseSetShare = function () { resolve({ on: true, enthusiast: true }); };
+          });
+        };
         api.programEntries = function () { return Promise.resolve([]); };
         api.programEntriesFor = function () { return Promise.resolve([]); };
         api.calendarSessions = function () { return Promise.resolve([]); };
@@ -488,6 +497,48 @@ function exercise() {
   await clickOut(hung);
   await hung.waitForFunction(function () { return location.hash === '#/signin'; }, { timeout: 12000 });
   assert.ok((await leftover(hung)).indexOf('Alpha workout') === -1);
+
+  var enable = await openCase('enable');
+  await install(enable, 'enable');
+  await enable.goto(URL + '?case=enable#/');
+  await enable.waitForFunction(function () { return document.body.innerText.indexOf('Alpha workout') !== -1; });
+  await enable.evaluate(function () { location.hash = '#/account'; });
+  await enable.waitForFunction(function () {
+    var sw = document.getElementById('share-account');
+    return sw && !sw.disabled && sw.getAttribute('aria-checked') === 'false';
+  });
+  await enable.click('#share-account');
+  await enable.waitForFunction(function () {
+    var sw = document.getElementById('share-account');
+    return sw && sw.disabled;
+  });
+  await enable.click('#account-signout');
+  await enable.waitForFunction(function () {
+    var err = document.getElementById('signout-save-err');
+    var blocked = err && (err.textContent.indexOf("Couldn't save your data") !== -1 || err.textContent.indexOf('Try again in a moment') !== -1);
+    var done = location.hash === '#/signin' && sessionStorage.getItem('wb.testShare') === '1';
+    return blocked || done;
+  }, { timeout: 12000 });
+  if (await enable.evaluate(function () { return location.hash === '#/signin'; })) {
+    assert.strictEqual(await enable.evaluate(function () { return sessionStorage.getItem('wb.testShare'); }), '1');
+    assert.ok((await leftover(enable)).indexOf('Alpha tracked') === -1);
+    assert.ok((await leftover(enable)).indexOf('Alpha workout') === -1);
+  } else {
+    assert.strictEqual(await enable.evaluate(function () { return window.__signedOut || 0; }), 0);
+    assert.ok((await enable.evaluate(function () { return localStorage.getItem('wb.ownSessions.v1') || ''; })).indexOf('Alpha tracked') !== -1);
+    assert.ok((await leftover(enable)).indexOf('Alpha workout') !== -1);
+    await enable.evaluate(function () { window.__releaseSetShare(); });
+    await enable.waitForFunction(function () {
+      var sw = document.getElementById('share-account');
+      return sw && !sw.disabled && sw.getAttribute('aria-checked') === 'true';
+    });
+    await enable.click('#account-signout');
+    await enable.waitForFunction(function () {
+      return location.hash === '#/signin' && sessionStorage.getItem('wb.testShare') === '1';
+    });
+    assert.ok((await leftover(enable)).indexOf('Alpha tracked') === -1);
+    assert.ok((await leftover(enable)).indexOf('Alpha workout') === -1);
+  }
 
   assert.deepStrictEqual(errors, []);
   console.log('SIGN OUT PRIVACY OK');

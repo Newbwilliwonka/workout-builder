@@ -2474,7 +2474,7 @@
     return !!(shareState.busy || shareState.phase === 'loading' || shareLookup || shareSessionFlight);
   }
   function shareSkipped(state) {
-    if (!state) return false;
+    if (!state || state.busy || state.phase === 'loading') return false;
     if (state.confirmed === false) return true;
     if (state.phase === 'unavailable') return true;
     if (state.phase === 'ready' && state.enthusiast === false) return true;
@@ -2482,14 +2482,14 @@
   }
   function waitShareReady() {
     if (!window.WBSharing || !shareBusy()) return Promise.resolve();
-    return new Promise(function (resolve) {
+    return new Promise(function (resolve, reject) {
       var done = false;
       var timer = setTimeout(function () {
         if (done) return;
         done = true;
         shareLookup = null;
         shareSessionFlight = false;
-        resolve();
+        reject(new Error(SIGN_OUT_SAVE));
       }, 8000);
       function succeed() {
         if (done) return;
@@ -2509,6 +2509,7 @@
   function flushShare() {
     if (!window.WBSharing || !WBAuth.pushOwn) return Promise.resolve();
     return waitShareReady().then(function () {
+      if (shareState && (shareState.busy || shareState.phase === 'loading')) throw new Error(SIGN_OUT_SAVE);
       var log = WBSharing.readLog(localStorage);
       if (log == null) throw new Error(SIGN_OUT_SAVE);
       var body = WBSharing.payload(data, log);
