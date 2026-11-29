@@ -185,6 +185,8 @@ assert.strictEqual(P.clock24('0:30', 'AM').ok, false);
 assert.strictEqual(P.clock24('00:30', 'AM').ok, false);
 assert.strictEqual(P.clock24('9:60', 'AM').ok, true);
 assert.strictEqual(P.clock24('9:60', 'AM').value, '10:00');
+assert.strictEqual(P.clock24('9:90', 'AM').ok, true);
+assert.strictEqual(P.clock24('9:90', 'AM').value, '10:30');
 assert.strictEqual(P.clock24('9:5', 'AM').ok, false);
 assert.strictEqual(P.clock24('10:0', 'AM').ok, false);
 assert.strictEqual(P.clock24('9:00', '').ok, false);

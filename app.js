@@ -6155,8 +6155,8 @@
     var open = dis ? '' : ' data-clear="1"' + (req ? ' data-req="1"' : '');
     var attrs = ' type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"' + open;
     return '<div class="time' + off + '">' +
-      '<input' + attrs + ' data-b="' + prefix + '.' + mk + '" value="' + esc(c[mk]) + '" placeholder="min"' + d + '><span>:</span>' +
-      '<input' + attrs + ' data-b="' + prefix + '.' + sk + '" value="' + esc(c[sk]) + '" placeholder="sec"' + d + '><span class="mute" style="font-size:14px;font-weight:400">mm:ss</span></div>';
+      '<input maxlength="2"' + attrs + ' data-b="' + prefix + '.' + mk + '" value="' + esc(c[mk]) + '" placeholder="min"' + d + '><span>:</span>' +
+      '<input maxlength="2"' + attrs + ' data-b="' + prefix + '.' + sk + '" value="' + esc(c[sk]) + '" placeholder="sec"' + d + '><span class="mute" style="font-size:14px;font-weight:400">mm:ss</span></div>';
   }
   function lapQuantity(v) {
     var n = M.num(v);
@@ -6860,6 +6860,9 @@
       }
       if (b.dataset.a === 'save') {
         if (d.saving) return;
+        var timeKeys = d.mode === 'timer' ? [['wm', 'ws'], ['rm', 'rs']] : d.mode === 'intervals' ? [['wm', 'ws']] : d.mode === 'reps' ? [['rm', 'rs']] : [];
+        fillOpenTime(d.cfg[d.mode], timeKeys);
+        syncTimeInputs(d.cfg[d.mode], timeKeys);
         var plan = planMedia(d);
         d.media = plan.media;
         var emptyReq = false;
@@ -6961,8 +6964,33 @@
     if (d.mode === 'stopwatch' && c.lapsEnabled && blank(c.lapCount) && /^Lap quantity/.test(msg)) return true;
     return false;
   }
+  function fillOpenTime(c, keys) {
+    (keys || []).forEach(function (pair) {
+      var m = String(c[pair[0]] == null ? '' : c[pair[0]]).trim();
+      var s = String(c[pair[1]] == null ? '' : c[pair[1]]).trim();
+      if (m && !s) c[pair[1]] = '0';
+      else if (s && !m) c[pair[0]] = '0';
+    });
+  }
+  function syncTimeInputs(c, keys) {
+    (keys || []).forEach(function (pair) {
+      pair.forEach(function (key) {
+        var el = app.querySelector('[data-b="cfg.' + key + '"]');
+        if (el) el.value = c[key] == null ? '' : c[key];
+      });
+    });
+  }
+  function timeTooBig(min, sec) {
+    var m = String(min == null ? '' : min).trim();
+    var s = String(sec == null ? '' : sec).trim();
+    if (!m || !s) return false;
+    if (!/^\d{1,2}$/.test(m) || !/^\d{1,2}$/.test(s)) return true;
+    return Math.floor((Number(m) * 60 + Number(s)) / 60) > 99;
+  }
   function buildFromDraft(d) {
     var errs = [], c = d.cfg[d.mode], raw = [d.sets, d.wval];
+    var timeKeys = d.mode === 'timer' ? [['wm', 'ws'], ['rm', 'rs']] : d.mode === 'intervals' ? [['wm', 'ws']] : d.mode === 'reps' ? [['rm', 'rs']] : [];
+    fillOpenTime(c, timeKeys);
     var intOf = function (v) { var n = M.num(v); return n === null ? NaN : n; };
     var ex = { id: d.id, name: d.name, sets: intOf(d.sets), weight: { unit: d.unit, value: d.unit === 'bodyweight' ? null : M.num(d.wval) },
       mode: d.mode, notes: d.notes, groupId: d.groupId, media: d.media, modeConfig: {} };
@@ -6986,8 +7014,7 @@
     if (d.mode !== 'stopwatch') {
       [['wm', 'ws'], ['rm', 'rs']].forEach(function (pair) {
         if (c[pair[0]] == null && c[pair[1]] == null) return;
-        var total = M.toSec(c[pair[0]], c[pair[1]]);
-        if (total > 60 * 60) errs.push('Time cannot be more than 60:00.');
+        if (timeTooBig(c[pair[0]], c[pair[1]])) errs.push('Time cannot be more than 99:59.');
       });
     }
     errs = errs.concat(M.validateExercise(ex).filter(function (m) { return errs.indexOf(m) < 0; }));

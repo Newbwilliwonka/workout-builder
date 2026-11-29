@@ -10,7 +10,7 @@
   var STATION_MAX = COLS * ROWS;
   var NAME_MAX = 80;
   var CLIENT_MAX = 40;
-  var CLOCK_MAX = 60 * 60;
+  var CLOCK_MAX = 99 * 60 + 59;
   var ROUNDS_MAX = 99;
   var DATA_MAX = 80000;
   var WORK_DEFAULT = 45;
@@ -112,9 +112,11 @@
   function joinClock(min, sec) {
     var m = clean(min);
     var s = clean(sec);
-    if (!/^\d{1,4}$/.test(m) || !/^\d{1,4}$/.test(s)) return null;
-    var total = Number(m) * 60 + Number(s);
-    if (total > CLOCK_MAX) return null;
+    if (!/^\d{1,2}$/.test(m) || !/^\d{1,2}$/.test(s)) return null;
+    var mv = Number(m), sv = Number(s);
+    if (mv > 99 || sv > 99) return null;
+    var total = mv * 60 + sv;
+    if (Math.floor(total / 60) > 99) return null;
     return total;
   }
   function syncRounds(clock, count, follows) {
