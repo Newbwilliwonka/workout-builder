@@ -1725,7 +1725,7 @@
         return;
       }
       if (options && options.go) {
-        options.go('#/circuits/' + encodeURIComponent(circuit.id) + (mode === 'view' ? '/view' : '/prepare') + '?from=calendar');
+        options.go('#/circuits/' + encodeURIComponent(circuit.id) + '/prepare?' + (mode === 'view' ? 'track=0&' : '') + 'from=calendar');
       }
       return;
     }

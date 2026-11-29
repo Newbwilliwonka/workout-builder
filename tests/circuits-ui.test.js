@@ -134,6 +134,11 @@ async function stub(page, membership, userId) {
           window.__circuits = circuits;
           return Promise.resolve(true);
         };
+        api.circuitSaveRun = function (payload) {
+          window.__circuitRuns = window.__circuitRuns || [];
+          window.__circuitRuns.push(JSON.parse(JSON.stringify(payload)));
+          return Promise.resolve({ ok: true });
+        };
         api.searchExercises = function (query) {
           var q = String(query || '').toLowerCase();
           return Promise.resolve([
@@ -575,18 +580,57 @@ async function shot(page, name) {
   await page.click('#back');
   await page.waitForSelector('#circuit-new');
   await page.click('[data-act=view]');
-  await page.waitForFunction(function () { return /\/view\?from=list(?:&|$)/.test(location.hash); });
-  await page.waitForSelector('#circuit-live');
-  await page.click('#back');
+  await page.waitForFunction(function () { return /\/prepare\?track=0$/.test(location.hash); });
+  await page.waitForSelector('#circuit-prepare-clients [aria-label="Ada Client"]');
+  assert.strictEqual(await page.$('#c-time'), null);
+  const beforeTrial = await page.evaluate(function () {
+    return {
+      live: localStorage.getItem('wb.circuit.live'),
+      runs: localStorage.getItem('wb.circuitRuns.v1'),
+      saves: (window.__circuitRuns || []).length
+    };
+  });
+  await page.click('[data-act=start-class]');
+  await page.waitForFunction(function () { return /#\/circuits\/[^/?]+\/view(?:\?|$)/.test(location.hash); });
+  await page.waitForSelector('#circuit-live[data-track="0"] #c-time');
+  await page.waitForFunction(function () {
+    var round = document.getElementById('c-round');
+    var bench = document.querySelector('.circuit-bench');
+    return round && round.textContent === 'Round 1 of 6' && bench && bench.innerText.indexOf('Ada') !== -1
+      && document.querySelector('[data-act=pause]') && document.querySelector('[data-act=skip]');
+  });
+  assert.strictEqual(await page.$('#pv-not-tracked'), null);
+  await page.evaluate(function () {
+    var guard = 0;
+    while (guard++ < 40 && !document.getElementById('circuit-summary')) {
+      var skip = document.querySelector('[data-act=skip]');
+      if (!skip) return;
+      skip.click();
+    }
+  });
+  await page.waitForSelector('#circuit-summary');
+  assert.ok((await page.$eval('#circuit-summary', function (el) { return el.innerText; })).indexOf('Ada Client') !== -1);
+  const afterTrial = await page.evaluate(function () {
+    return {
+      live: localStorage.getItem('wb.circuit.live'),
+      runs: localStorage.getItem('wb.circuitRuns.v1'),
+      saves: (window.__circuitRuns || []).length
+    };
+  });
+  assert.deepStrictEqual(afterTrial, beforeTrial);
+  await page.click('[data-act=done]');
   await page.waitForFunction(function () { return location.hash === '#/circuits'; });
   await page.waitForSelector('#circuit-new');
   assert.strictEqual(await page.$('#circuit-name'), null);
   await page.click('[data-circuit] .name');
   await page.waitForSelector('#circuit-name');
   await page.evaluate(function () { location.hash = '#/circuits/11111111-1111-4111-8111-111111111111/view'; });
-  await page.waitForSelector('#circuit-live');
+  await page.waitForFunction(function () { return /\/prepare\?track=0$/.test(location.hash); });
+  await page.waitForSelector('#circuit-prepare');
   await page.click('#back');
-  await page.waitForFunction(function () { return location.hash === '#/circuits/11111111-1111-4111-8111-111111111111'; });
+  await page.waitForFunction(function () { return location.hash === '#/circuits'; });
+  await page.waitForSelector('#circuit-new');
+  await page.click('[data-circuit] .name');
   await page.waitForSelector('#circuit-name');
   await page.click('#back');
   await page.waitForSelector('#circuit-new');
@@ -792,9 +836,10 @@ async function shot(page, name) {
     document.querySelector('#pv-day-sheet input[data-time="end"]').value = '11:15';
   });
   await page.click('[data-view-wo]');
-  await page.waitForFunction(function () { return /#\/circuits\/[^/?]+\/view(?:\?|$)/.test(location.hash); });
-  await page.waitForSelector('#circuit-live[data-track="0"] .wb-tile');
-  assert.strictEqual(await page.$eval('[data-act=start]', function (el) { return el.disabled; }), true);
+  await page.waitForFunction(function () {
+    return /#\/circuits\/[^/?]+\/prepare\?/.test(location.hash) && location.hash.indexOf('track=0') !== -1 && location.hash.indexOf('from=calendar') !== -1;
+  });
+  await page.waitForSelector('#circuit-prepare-clients [aria-label="Ada Client"]');
   assert.ok((await page.evaluate(function () { return localStorage.getItem('wb.circuit.live') || ''; })).indexOf('Live class') !== -1);
   await page.click('#back');
   await page.waitForSelector('#pv-client');
