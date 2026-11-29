@@ -2006,8 +2006,27 @@
     var h = '<div class="card" id="redeem">';
     if (linked) {
       var trainerName = personLabel({ name: conn.trainerName, display_name: conn.trainerName, plan: 'Trainer' }) || 'Trainer';
-      h += '<div class="name">Your trainer</div><p class="mute">' + (window.WBProfile ? WBProfile.nameHtml(trainerName, !!conn.verified) : esc(trainerName)) + '</p>';
-      h += '<button class="danger" data-invite="end-self" style="width:100%">End connection</button>';
+      var nameHtml = window.WBProfile ? WBProfile.nameHtml(trainerName, !!conn.verified) : esc(trainerName);
+      var level = '';
+      if (window.WBMembership && conn.membership) {
+        var tier = WBMembership.tier(conn.membership);
+        level = tier && tier.name ? tier.name : '';
+      }
+      var serviceRaw = conn.service_type || conn.serviceType || '';
+      if (serviceRaw === 'online_only') serviceRaw = 'online';
+      var service = window.WBProfile && WBProfile.serviceLabel ? WBProfile.serviceLabel(serviceRaw) : '';
+      var subBits = [];
+      if (level) subBits.push(level);
+      if (service) subBits.push(service);
+      h += '<div class="name">Your trainer</div>';
+      h += '<div class="account-id" id="trainer-id">';
+      h += '<button type="button" class="avatar av-lg" id="trainer-avatar" tabindex="-1" aria-hidden="true">' + esc(initialsOf(trainerName)) + '</button>';
+      h += '<div class="grow"><div class="name" id="trainer-name">' + nameHtml + '</div>';
+      if (subBits.length) h += '<p class="mute" id="trainer-meta">' + esc(subBits.join(' · ')) + '</p>';
+      h += '</div></div>';
+      h += '<div class="row" id="trainer-link-row">';
+      h += '<button type="button" class="switch on" id="trainer-connected" role="switch" aria-checked="true" aria-label="Connected to my trainer"><i></i></button>';
+      h += '<div class="grow"><div class="name" style="font-size:16px">Connected to my trainer</div></div></div>';
     } else {
       h += '<label for="invite-code">Invite code</label><input id="invite-code" autocomplete="off" value="' + esc(WBInvites.formatCode(pendingCode())) + '">';
       if (window.WBInvites && window.WBSharing && WBInvites.isEnthusiast(profile)) h += WBSharing.linkOption(linkShareChoice);
@@ -2015,6 +2034,18 @@
     }
     h += '</div>';
     return h;
+  }
+  function openTrainerEnd(profile) {
+    if (document.getElementById('trainer-end')) return;
+    var free = profile && profile.membership === 'free_client';
+    var text = free
+      ? 'Ending this connection removes all of your information from your trainer\'s logs and returns it to your account. This ends your relationship with your trainer.'
+      : 'This ends your connection with your trainer.';
+    var h = '<div class="pl-modal" id="trainer-end" role="dialog" aria-modal="true">';
+    h += '<div class="card"><p id="trainer-end-body">' + esc(text) + '</p>';
+    h += '<button type="button" class="danger" data-invite="end-self">End connection</button>';
+    h += '<button type="button" id="trainer-end-no">Cancel</button></div></div>';
+    app.insertAdjacentHTML('beforeend', h);
   }
   function noteProfile(profile) {
     var id = profile && profile.id;
@@ -2692,6 +2723,14 @@
     var path = profile && profile.avatar_path;
     if (!path || !WBAuth.avatarUrl) return;
     WBAuth.avatarUrl(path).then(function (url) {
+      if (!url || !el.isConnected) return;
+      el.innerHTML = '<img alt="" src="' + esc(url) + '">';
+    }).catch(function () {});
+  }
+  function paintTrainerAvatar(conn) {
+    var el = document.getElementById('trainer-avatar');
+    if (!el || !conn || !conn.avatarPath || !window.WBAuth || !WBAuth.avatarUrl) return;
+    WBAuth.avatarUrl(conn.avatarPath).then(function (url) {
       if (!url || !el.isConnected) return;
       el.innerHTML = '<img alt="" src="' + esc(url) + '">';
     }).catch(function () {});
@@ -3539,73 +3578,24 @@
   ];
   var clientInfoUser = '';
   var clientInfoRow = null;
+  var clientBioRow = null;
+  var accountProfile = null;
   var clientInfoEditing = false;
   var clientInfoDirty = false;
   var clientInfoLoadGen = 0;
   var clientInfoSaveGen = 0;
+  var openFolds = { metrics: false, goals: false, bio: false };
   function clearClientInfo() {
     clientInfoUser = '';
     clientInfoRow = null;
+    clientBioRow = null;
     clientInfoEditing = false;
     clientInfoDirty = false;
+    openFolds.metrics = false;
+    openFolds.goals = false;
+    openFolds.bio = false;
     clientInfoLoadGen++;
     clientInfoSaveGen++;
-  }
-  function clientInfoFormOpen() {
-    var box = document.getElementById('client-info');
-    return !!(box && box.querySelector('#client-info-save'));
-  }
-  function clientInfoBusy() {
-    if (!clientInfoFormOpen()) return false;
-    if (clientInfoDirty || clientInfoEditing) return true;
-    var active = document.activeElement;
-    var box = document.getElementById('client-info');
-    return !!(active && box && box.contains(active) && active.id !== 'client-info-save');
-  }
-  function sexRadioFrom(node) {
-    if (!node || !node.closest) return null;
-    if (node.name === 'client-sex') return node;
-    var label = node.closest('label');
-    var radio = label ? label.querySelector('input[name="client-sex"]') : null;
-    return radio || null;
-  }
-  function watchClientInfo() {
-    var box = document.getElementById('client-info');
-    if (!box || box.getAttribute('data-watch')) return;
-    box.setAttribute('data-watch', '1');
-    function mark() { clientInfoDirty = true; }
-    box.addEventListener('input', mark);
-    box.addEventListener('change', mark);
-    var sexCheckedBefore = null;
-    function armSex(e) {
-      var radio = sexRadioFrom(e.target);
-      sexCheckedBefore = radio && radio.checked ? radio : null;
-    }
-    box.addEventListener('pointerdown', armSex);
-    box.addEventListener('mousedown', armSex);
-    function clearSex(radio) {
-      if (!radio || sexCheckedBefore !== radio) return;
-      sexCheckedBefore = null;
-      clientInfoDirty = true;
-      setTimeout(function () { radio.checked = false; }, 0);
-    }
-    box.addEventListener('keydown', function (e) {
-      if (e.key !== ' ' && e.key !== 'Enter') return;
-      var radio = e.target && e.target.name === 'client-sex' ? e.target : null;
-      if (!radio) return;
-      sexCheckedBefore = radio.checked ? radio : null;
-    });
-    box.addEventListener('click', function (e) {
-      var radio = e.target && e.target.name === 'client-sex' ? e.target : null;
-      if (!radio || sexCheckedBefore !== radio) return;
-      e.preventDefault();
-      clearSex(radio);
-    });
-    box.addEventListener('keyup', function (e) {
-      if (e.key !== ' ' && e.key !== 'Enter') return;
-      var radio = e.target && e.target.name === 'client-sex' ? e.target : null;
-      clearSex(radio);
-    });
   }
   function cmFromFtIn(ft, inches) {
     var total = (Number(ft) || 0) * 12 + (Number(inches) || 0);
@@ -3646,28 +3636,399 @@
     if (Number(bits.inches)) h += (h ? ' ' : '') + bits.inches + ' in';
     return h;
   }
-  function clientInfoPayload() {
+  function clientInfoBusy() {
     var box = document.getElementById('client-info');
-    if (!box) return { error: 'Could not save client info.' };
+    if (!box) return false;
+    if (clientInfoDirty) return true;
+    var active = document.activeElement;
+    if (!active || !box.contains(active)) return false;
+    var tag = active.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA';
+  }
+  function radioFrom(node) {
+    if (!node || !node.closest) return null;
+    if (node.tagName === 'INPUT' && node.type === 'radio') return node;
+    var label = node.closest('label');
+    var radio = label ? label.querySelector('input[type="radio"]') : null;
+    return radio || null;
+  }
+  function digitsOnly(el, max) {
+    var v = String(el.value || '').replace(/\D/g, '').slice(0, max);
+    if (el.value !== v) el.value = v;
+  }
+  function decimalOnly(el) {
+    var v = String(el.value || '').replace(/[^\d.]/g, '');
+    var parts = v.split('.');
+    if (parts.length > 2) v = parts[0] + '.' + parts.slice(1).join('');
+    if (el.value !== v) el.value = v;
+  }
+  function growNote(el) {
+    if (!el) return;
+    el.style.height = '44px';
+    var next = el.scrollHeight;
+    el.style.height = (next > 44 ? next : 44) + 'px';
+  }
+  function waistHipRatio(w, h) {
+    if (String(w).trim() === '' || String(h).trim() === '') return '';
+    var wn = Number(w), hn = Number(h);
+    if (!isFinite(wn) || !isFinite(hn) || hn === 0) return '';
+    return (Math.round((wn / hn) * 100) / 100).toFixed(2);
+  }
+  function paintRatio() {
+    var el = document.getElementById('bio-ratio');
+    if (!el) return;
+    var w = (document.getElementById('bio-waist') || {}).value || '';
+    var hip = (document.getElementById('bio-hip') || {}).value || '';
+    el.textContent = waistHipRatio(w, hip);
+  }
+  function liveMetricBits() {
+    var birthday = '';
+    var sex = '';
+    var height = '';
+    var weight = '';
+    var bdayEl = document.getElementById('client-birthday');
+    if (bdayEl) {
+      birthday = bdayEl.value || '';
+      var sexEl = document.querySelector('#client-metrics input[name="client-sex"]:checked');
+      sex = sexEl ? sexEl.value : '';
+      var ft = (document.getElementById('client-ft') || {}).value || '';
+      var inches = (document.getElementById('client-in') || {}).value || '';
+      if (String(ft).trim() !== '' || String(inches).trim() !== '') height = heightText(cmFromFtIn(ft, inches));
+      var lb = (document.getElementById('client-lb') || {}).value || '';
+      if (String(lb).trim() !== '') weight = String(lb).trim() + ' lb';
+    } else if (clientInfoRow) {
+      birthday = clientInfoRow.birthday || '';
+      sex = clientInfoRow.sex || '';
+      height = heightText(clientInfoRow.height_cm);
+      var pounds = lbFromKg(clientInfoRow.weight_kg);
+      if (pounds) weight = pounds + ' lb';
+    }
+    var age = ageFromBirthday(birthday);
+    return {
+      age: age == null ? '' : String(age),
+      sex: sex === 'male' ? 'Male' : sex === 'female' ? 'Female' : '',
+      height: height || '',
+      weight: weight || ''
+    };
+  }
+  function syncBioGrid() {
+    var host = document.getElementById('bio-metrics');
+    if (!host) return;
+    var bits = liveMetricBits();
+    var values = [bits.age, bits.sex, bits.height, bits.weight];
+    var cells = host.querySelectorAll('.client-stat-v');
+    for (var i = 0; i < 4 && i < cells.length; i++) cells[i].textContent = values[i];
+  }
+  function syncRecoveryOther() {
+    var field = document.getElementById('bio-recovery-other');
+    if (!field) return;
+    var on = document.querySelector('#client-biometrics [data-seg="recovery"] button.on');
+    field.hidden = !(on && on.getAttribute('data-value') === 'other');
+  }
+  function watchClientInfo() {
+    var box = document.getElementById('client-info');
+    if (!box || box.getAttribute('data-watch')) return;
+    box.setAttribute('data-watch', '1');
+    box.addEventListener('input', function (e) {
+      clientInfoDirty = true;
+      var t = e.target;
+      if (!t) return;
+      if (t.id === 'bio-rhr' || t.id === 'bio-vo2' || t.id === 'bio-lean' || t.id === 'bio-goal' || t.id === 'bio-sys' || t.id === 'bio-dia') digitsOnly(t, 3);
+      if (t.id === 'bio-hrr' || t.id === 'bio-hrv' || t.id === 'bio-fat') digitsOnly(t, 2);
+      if (t.id === 'bio-lfhf' || t.id === 'bio-waist' || t.id === 'bio-hip') decimalOnly(t);
+      if (t.id === 'bio-vo2-note') growNote(t);
+      if (t.id === 'bio-waist' || t.id === 'bio-hip') paintRatio();
+      if (t.id === 'client-birthday' || t.id === 'client-ft' || t.id === 'client-in' || t.id === 'client-lb') syncBioGrid();
+    });
+    box.addEventListener('change', function () {
+      clientInfoDirty = true;
+      syncBioGrid();
+    });
+    var radioCheckedBefore = null;
+    function armRadio(e) {
+      var radio = radioFrom(e.target);
+      radioCheckedBefore = radio && radio.checked ? radio : null;
+    }
+    box.addEventListener('pointerdown', armRadio);
+    box.addEventListener('mousedown', armRadio);
+    function clearRadio(radio) {
+      if (!radio || radioCheckedBefore !== radio) return;
+      radioCheckedBefore = null;
+      clientInfoDirty = true;
+      setTimeout(function () {
+        radio.checked = false;
+        syncBioGrid();
+      }, 0);
+    }
+    box.addEventListener('keydown', function (e) {
+      if (e.key !== ' ' && e.key !== 'Enter') return;
+      var radio = e.target && e.target.type === 'radio' ? e.target : null;
+      if (!radio) return;
+      radioCheckedBefore = radio.checked ? radio : null;
+    });
+    box.addEventListener('click', function (e) {
+      var pick = e.target.closest && e.target.closest('[data-seg-pick]');
+      if (pick && box.contains(pick)) {
+        var group = pick.parentNode;
+        var was = pick.classList.contains('on');
+        var buttons = group.querySelectorAll('button');
+        for (var i = 0; i < buttons.length; i++) buttons[i].classList.remove('on');
+        if (!was) pick.classList.add('on');
+        clientInfoDirty = true;
+        syncRecoveryOther();
+        return;
+      }
+      var radio = e.target && e.target.type === 'radio' ? e.target : null;
+      if (!radio || radioCheckedBefore !== radio) return;
+      e.preventDefault();
+      clearRadio(radio);
+    });
+    box.addEventListener('keyup', function (e) {
+      if (e.key !== ' ' && e.key !== 'Enter') return;
+      var radio = e.target && e.target.type === 'radio' ? e.target : null;
+      clearRadio(radio);
+    });
+  }
+  function foldCardId(id) {
+    if (id === 'metrics') return 'client-metrics';
+    if (id === 'goals') return 'client-goals';
+    return 'client-biometrics';
+  }
+  function setFold(id, open) {
+    openFolds[id] = !!open;
+    var card = document.getElementById(foldCardId(id));
+    if (!card) return;
+    var body = card.querySelector('.client-fold-body');
+    var btn = card.querySelector('.client-fold-h');
+    if (body) body.hidden = !open;
+    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open && id === 'bio') growNote(document.getElementById('bio-vo2-note'));
+  }
+  function foldHead(id, title) {
+    var open = !!openFolds[id];
+    return '<button type="button" class="client-fold-h" data-fold="' + id + '" aria-expanded="' + (open ? 'true' : 'false') + '">' +
+      '<span class="name">' + esc(title) + '</span><span class="chev" aria-hidden="true"></span></button>';
+  }
+  function clientInfoStat(label, value) {
+    return '<div class="client-stat"><span class="client-stat-k">' + esc(label) + '</span> <span class="client-stat-v">' + esc(value) + '</span></div>';
+  }
+  function fieldText(v) {
+    return v == null ? '' : String(v);
+  }
+  function segHtml(name, options, current) {
+    var h = '<div class="seg" role="group" data-seg="' + name + '">';
+    for (var i = 0; i < options.length; i++) {
+      var on = current === options[i][0];
+      h += '<button type="button" data-seg-pick="' + name + '" data-value="' + esc(options[i][0]) + '"' + (on ? ' class="on"' : '') + '>' + esc(options[i][1]) + '</button>';
+    }
+    return h + '</div>';
+  }
+  function radioRow(name, label, options, current, showLabel) {
+    var h = '<div class="client-sex" role="group" aria-label="' + esc(label) + '">';
+    if (showLabel !== false) h += '<span class="client-k">' + esc(label) + '</span>';
+    for (var i = 0; i < options.length; i++) {
+      h += '<label><input type="radio" name="' + name + '" value="' + esc(options[i][0]) + '"' + (current === options[i][0] ? ' checked' : '') + '> ' + esc(options[i][1]) + '</label>';
+    }
+    return h + '</div>';
+  }
+  function bioMetricsCells() {
+    var row = clientInfoRow || {};
+    var age = ageFromBirthday(row.birthday);
+    var pounds = lbFromKg(row.weight_kg);
+    var bits = {
+      age: age == null ? '' : String(age),
+      sex: row.sex === 'male' ? 'Male' : row.sex === 'female' ? 'Female' : '',
+      height: heightText(row.height_cm) || '',
+      weight: pounds ? pounds + ' lb' : ''
+    };
+    return clientInfoStat('Age', bits.age) + clientInfoStat('Sex', bits.sex) + clientInfoStat('Height', bits.height) + clientInfoStat('Weight', bits.weight);
+  }
+  function canEditBiometrics(profile) {
+    if (window.WBProfile && profile && WBProfile.isAdminEmail(profile.email)) return true;
+    var id = profile && profile.membership;
+    return id === 'enthusiast' || id === 'trainer' || id === 'master_trainer';
+  }
+  function savedOnLabel(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return months[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear();
+  }
+  function joinBits(parts) {
+    var out = [];
+    for (var i = 0; i < parts.length; i++) if (parts[i]) out.push(parts[i]);
+    return out.join(' · ');
+  }
+  function bioReadHtml(row) {
+    row = row || {};
+    var pos = { standing: 'Standing', seated: 'Seated', laying: 'Laying' };
+    var fat = { skinfold: 'Skinfold', bia: 'Bioelectrical impedance', hydrostatic: 'Hydrostatic' };
+    var dir = { reduction: 'Reduction', increase: 'Increase' };
+    var kind = { fat: 'Fat', lean: 'Lean mass' };
+    var cardio = '';
+    if (row.resting_hr != null && row.resting_hr !== '') {
+      cardio += clientInfoStat('Resting Heart Rate', joinBits([String(row.resting_hr) + ' BPM', pos[row.resting_position] || '']));
+    }
+    if (row.recovery_hr != null && row.recovery_hr !== '') {
+      var method = '';
+      if (row.recovery_method === 'ymca') method = 'YMCA';
+      else if (row.recovery_method === 'other') method = row.recovery_other || 'Other';
+      cardio += clientInfoStat('Heart Rate Recovery', joinBits([String(row.recovery_hr) + ' BPM', method]));
+    }
+    if ((row.hrv != null && row.hrv !== '') || (row.hrv_lfhf != null && row.hrv_lfhf !== '')) {
+      var hrvBits = [];
+      if (row.hrv != null && row.hrv !== '') {
+        if (row.hrv_unit === 'pct') hrvBits.push(String(row.hrv) + '%');
+        else if (row.hrv_unit === 'ms') hrvBits.push(String(row.hrv) + ' ms');
+        else hrvBits.push(String(row.hrv));
+      }
+      if (row.hrv_lfhf != null && row.hrv_lfhf !== '') hrvBits.push('LF/HF ' + String(row.hrv_lfhf));
+      cardio += clientInfoStat('Heart Rate Variability', hrvBits.join(' · '));
+    }
+    if (row.vo2 != null && row.vo2 !== '') {
+      var vo2 = String(row.vo2);
+      if (row.vo2_unit === 'ml') vo2 += ' ml/kg/min';
+      else if (row.vo2_unit === 'l') vo2 += ' L/min';
+      cardio += clientInfoStat('VO2 Max', joinBits([vo2, row.vo2_note || '']));
+    }
+    var bodyExtra = '';
+    if (row.body_fat != null && row.body_fat !== '') {
+      bodyExtra += clientInfoStat('Body fat percentage', joinBits([String(row.body_fat) + '%', fat[row.body_fat_method] || '']));
+    }
+    if (row.lean_mass != null && row.lean_mass !== '') {
+      bodyExtra += clientInfoStat('Lean body mass', String(row.lean_mass) + (row.lean_unit ? ' ' + row.lean_unit : ''));
+    }
+    if (row.goal_mass != null && row.goal_mass !== '') {
+      var phrase = [dir[row.goal_direction] || '', kind[row.goal_kind] || ''].filter(Boolean).join(' ');
+      bodyExtra += clientInfoStat('Goal to optimal', joinBits([String(row.goal_mass) + (row.goal_unit ? ' ' + row.goal_unit : ''), phrase]));
+    }
+    if (row.waist != null && row.waist !== '' && row.hip != null && row.hip !== '') {
+      var ratio = waistHipRatio(row.waist, row.hip);
+      if (ratio) bodyExtra += clientInfoStat('Waist to hip ratio', ratio);
+    }
+    var heart = '';
+    if ((row.systolic != null && row.systolic !== '') || (row.diastolic != null && row.diastolic !== '')) {
+      var bp = '';
+      if (row.systolic != null && row.systolic !== '' && row.diastolic != null && row.diastolic !== '') bp = row.systolic + ' / ' + row.diastolic + ' mmHg';
+      else if (row.systolic != null && row.systolic !== '') bp = String(row.systolic) + ' mmHg';
+      else bp = String(row.diastolic) + ' mmHg';
+      heart = clientInfoStat('Blood pressure', bp);
+    }
+    var h = '<p class="mute" id="bio-trainer-note">The following metrics should be filled out with the help of your trainer</p>';
+    h += '<div id="bio-gate"><p id="bio-gate-text">Editing biometrics is for Enthusiasts and above.</p>';
+    h += '<div class="actions"><button class="pri" type="button" id="bio-upgrade">Upgrade</button>';
+    h += '<button type="button" id="bio-not-now">Not now</button></div></div>';
+    if (cardio) h += '<div class="name bio-section">Cardio metrics</div><div class="client-stats">' + cardio + '</div>';
+    h += '<div class="name bio-section">Body Composition</div><div class="client-stats" id="bio-metrics">' + bioMetricsCells() + bodyExtra + '</div>';
+    if (heart) h += '<div class="name bio-section">Cardiovascular</div><div class="client-stats">' + heart + '</div>';
+    return h;
+  }
+  function bioFormHtml(row) {
+    row = row || {};
+    var otherOn = row.recovery_method === 'other';
+    var h = '<p class="mute" id="bio-trainer-note">The following metrics should be filled out with the help of your trainer</p>';
+    h += '<div class="name bio-section">Cardio metrics</div>';
+    h += '<label for="bio-rhr">Resting Heart Rate</label>';
+    h += '<div class="client-measures"><input id="bio-rhr" inputmode="numeric" maxlength="3" aria-label="Resting Heart Rate" value="' + esc(fieldText(row.resting_hr)) + '"><span>BPM</span></div>';
+    h += radioRow('bio-position', 'Position', [['standing', 'Standing'], ['seated', 'Seated'], ['laying', 'Laying']], row.resting_position || '');
+    h += '<label for="bio-hrr">Heart Rate Recovery</label>';
+    h += '<div class="client-measures"><input id="bio-hrr" inputmode="numeric" maxlength="2" aria-label="Heart Rate Recovery" value="' + esc(fieldText(row.recovery_hr)) + '"><span>BPM</span></div>';
+    h += '<span class="client-k">Method</span>' + segHtml('recovery', [['ymca', 'YMCA'], ['other', 'Other']], row.recovery_method || '');
+    h += '<input id="bio-recovery-other" aria-label="Other method" placeholder="Other" value="' + esc(fieldText(row.recovery_other)) + '"' + (otherOn ? '' : ' hidden') + '>';
+    h += '<label for="bio-hrv">Heart Rate Variability</label>';
+    h += '<div class="client-measures"><input id="bio-hrv" inputmode="numeric" maxlength="2" aria-label="Heart Rate Variability" value="' + esc(fieldText(row.hrv)) + '">';
+    h += segHtml('hrv', [['ms', 'ms'], ['pct', '%']], row.hrv_unit || '') + '</div>';
+    h += '<label for="bio-lfhf">LF/HF ratio</label><input id="bio-lfhf" inputmode="decimal" aria-label="LF/HF ratio" value="' + esc(fieldText(row.hrv_lfhf)) + '">';
+    h += '<label for="bio-vo2">VO2 Max</label>';
+    h += '<div class="client-measures"><input id="bio-vo2" inputmode="numeric" maxlength="3" aria-label="VO2 Max" value="' + esc(fieldText(row.vo2)) + '">';
+    h += segHtml('vo2', [['ml', 'ml/kg/min'], ['l', 'L/min']], row.vo2_unit || '') + '</div>';
+    h += '<textarea id="bio-vo2-note" rows="1" placeholder="Explain the equipment and method used">' + esc(fieldText(row.vo2_note)) + '</textarea>';
+    h += '<div class="name bio-section">Body Composition</div>';
+    h += '<div class="client-stats" id="bio-metrics">' + bioMetricsCells() + '</div>';
+    h += '<label for="bio-fat">Body fat percentage</label>';
+    h += '<div class="client-measures"><input id="bio-fat" inputmode="numeric" maxlength="2" aria-label="Body fat percentage" value="' + esc(fieldText(row.body_fat)) + '"><span>%</span></div>';
+    h += radioRow('bio-fat-method', 'Method', [['skinfold', 'Skinfold'], ['bia', 'Bioelectrical impedance'], ['hydrostatic', 'Hydrostatic']], row.body_fat_method || '');
+    h += '<label for="bio-lean">Lean body mass</label>';
+    h += '<div class="client-measures"><input id="bio-lean" inputmode="numeric" maxlength="3" aria-label="Lean body mass" value="' + esc(fieldText(row.lean_mass)) + '">';
+    h += segHtml('lean', [['lb', 'lb'], ['kg', 'kg']], row.lean_unit || '') + '</div>';
+    h += '<label for="bio-goal">Goal to optimal</label>';
+    h += '<div class="client-measures"><input id="bio-goal" inputmode="numeric" maxlength="3" aria-label="Goal to optimal" value="' + esc(fieldText(row.goal_mass)) + '">';
+    h += segHtml('goal', [['lb', 'lb'], ['kg', 'kg']], row.goal_unit || '') + '</div>';
+    h += radioRow('bio-goal-dir', 'Reduction or increase', [['reduction', 'Reduction'], ['increase', 'Increase']], row.goal_direction || '', false);
+    h += radioRow('bio-goal-kind', 'Fat or lean mass', [['fat', 'Fat'], ['lean', 'Lean mass']], row.goal_kind || '', false);
+    h += '<div class="bio-girth"><div class="bio-girth-fields">';
+    h += '<label for="bio-waist">Waist</label><input id="bio-waist" inputmode="decimal" aria-label="Waist" value="' + esc(fieldText(row.waist)) + '">';
+    h += '<label for="bio-hip">Hip</label><input id="bio-hip" inputmode="decimal" aria-label="Hip" value="' + esc(fieldText(row.hip)) + '">';
+    h += '</div>' + segHtml('girth', [['in', 'in'], ['cm', 'cm']], row.girth_unit || '') + '</div>';
+    h += '<div class="bio-ratio"><span class="client-k">Ratio</span> <span id="bio-ratio">' + esc(waistHipRatio(row.waist, row.hip)) + '</span></div>';
+    h += '<div class="name bio-section">Cardiovascular</div>';
+    h += '<span class="client-k">Blood pressure</span><div class="bio-bp">';
+    h += '<div class="bio-bp-col"><input id="bio-sys" inputmode="numeric" maxlength="3" aria-label="Systolic" value="' + esc(fieldText(row.systolic)) + '"><span class="bio-bp-k">Systolic</span></div>';
+    h += '<span class="bio-bp-mid">/</span>';
+    h += '<div class="bio-bp-col"><input id="bio-dia" inputmode="numeric" maxlength="3" aria-label="Diastolic" value="' + esc(fieldText(row.diastolic)) + '"><span class="bio-bp-k">Diastolic</span></div>';
+    h += '<span class="bio-bp-mid">mmHg</span></div>';
+    h += '<button type="button" class="pri" id="client-bio-save">Save</button>';
+    if (row.saved_at) {
+      var saved = savedOnLabel(row.saved_at);
+      if (saved) h += '<p class="mute" id="bio-saved">Last saved ' + esc(saved) + '</p>';
+    }
+    return h;
+  }
+  function metricsFormHtml(row) {
+    row = row || {};
+    var bits = ftInFromCm(row.height_cm);
+    var pounds = lbFromKg(row.weight_kg);
+    var h = '<p class="mute" id="client-info-private"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>Private to you and your trainer</span></p>';
+    h += '<label for="client-birthday">Birthday</label>';
+    h += '<input id="client-birthday" type="date" value="' + esc(row.birthday || '') + '">';
+    h += radioRow('client-sex', 'Sex', [['male', 'Male'], ['female', 'Female']], row.sex || '');
+    h += '<span class="client-k">Height</span><div class="client-measures">';
+    h += '<input id="client-ft" inputmode="numeric" aria-label="Feet" value="' + esc(bits.ft) + '"><span>ft</span>';
+    h += '<input id="client-in" inputmode="numeric" aria-label="Inches" value="' + esc(bits.inches) + '"><span>in</span></div>';
+    h += '<label for="client-lb">Weight</label><div class="client-measures">';
+    h += '<input id="client-lb" inputmode="decimal" value="' + esc(pounds) + '"><span>lb</span></div>';
+    h += '<button type="button" class="pri" id="client-metrics-save">Save</button>';
+    return h;
+  }
+  function goalsFormHtml(row) {
+    row = row || {};
+    var chosen = {};
+    (row.goals || []).forEach(function (goal) { chosen[goal] = 1; });
+    var h = '';
+    CLIENT_GOALS.forEach(function (goal) {
+      h += '<label class="client-goal"><input type="checkbox" name="client-goal" value="' + esc(goal) + '"' + (chosen[goal] ? ' checked' : '') + '> ' + esc(goal) + '</label>';
+    });
+    h += '<input id="client-other" maxlength="120" aria-label="Other goal" value="' + esc(row.goals_other || '') + '">';
+    h += '<button type="button" class="pri" id="client-goals-save">Save</button>';
+    return h;
+  }
+  function clientCardsHtml() {
+    var row = clientInfoRow || {};
+    var h = '<div id="client-info">';
+    h += '<div class="card client-fold" id="client-metrics">' + foldHead('metrics', 'Basic metrics');
+    h += '<div class="client-fold-body"' + (openFolds.metrics ? '' : ' hidden') + '>' + metricsFormHtml(row) + '</div></div>';
+    h += '<div class="card client-fold" id="client-goals">' + foldHead('goals', 'Goals');
+    h += '<div class="client-fold-body"' + (openFolds.goals ? '' : ' hidden') + '>' + goalsFormHtml(row) + '</div></div>';
+    h += '<div class="card client-fold" id="client-biometrics">' + foldHead('bio', 'Biometrics');
+    h += '<div class="client-fold-body"' + (openFolds.bio ? '' : ' hidden') + '>';
+    h += canEditBiometrics(accountProfile) ? bioFormHtml(clientBioRow) : bioReadHtml(clientBioRow);
+    h += '</div></div></div>';
+    return h;
+  }
+  function metricsPayload() {
+    if (!document.getElementById('client-metrics')) return { error: 'Could not save client info.' };
     var birthday = (document.getElementById('client-birthday') || {}).value || '';
-    var sexEl = box.querySelector('input[name="client-sex"]:checked');
+    var sexEl = document.querySelector('#client-metrics input[name="client-sex"]:checked');
     var sex = sexEl ? sexEl.value : '';
     var ft = (document.getElementById('client-ft') || {}).value || '';
     var inches = (document.getElementById('client-in') || {}).value || '';
     var lb = (document.getElementById('client-lb') || {}).value || '';
-    var goals = [];
-    var goalBoxes = box.querySelectorAll('input[name="client-goal"]:checked');
-    for (var gi = 0; gi < goalBoxes.length; gi++) goals.push(goalBoxes[gi].value);
-    var otherOn = goals.indexOf('Other') !== -1;
-    var other = otherOn ? String((document.getElementById('client-other') || {}).value || '').replace(/^\s+|\s+$/g, '') : '';
     if (birthday) {
       var today = new Date();
       var day = today.getFullYear() + '-' + (today.getMonth() < 9 ? '0' : '') + (today.getMonth() + 1) + '-' + (today.getDate() < 10 ? '0' : '') + today.getDate();
       if (birthday > day) return { error: 'Birthday cannot be in the future.' };
     }
     if (sex && sex !== 'male' && sex !== 'female') return { error: 'Choose Male or Female.' };
-    if (other.length > 120) return { error: 'Other goals can be at most 120 characters.' };
-    if (other.indexOf('@') !== -1) return { error: 'Other goals cannot include an email.' };
     if (ft !== '' && !/^\d+$/.test(String(ft))) return { error: 'Enter feet from 0 to 9 and inches from 0 to 11.9.' };
     if (inches !== '' && !/^\d+(\.\d)?$/.test(String(inches))) return { error: 'Enter feet from 0 to 9 and inches from 0 to 11.9.' };
     var feetN = ft === '' ? 0 : Number(ft);
@@ -3684,97 +4045,147 @@
     if (lb !== '' && (!isFinite(pounds) || pounds < 3 || pounds > 1100)) {
       return { error: 'Weight must be between 3 and 1100 lb.' };
     }
-    var heightCm = heightEntered ? cmFromFtIn(ft, inches) : null;
-    var weightKg = pounds == null ? null : kgFromLb(pounds);
     return {
       error: '',
       fields: {
         birthday: birthday || null,
         sex: sex || null,
-        heightCm: heightCm,
-        weightKg: weightKg,
-        goals: goals,
-        goalsOther: other || null
+        heightCm: heightEntered ? cmFromFtIn(ft, inches) : null,
+        weightKg: pounds == null ? null : kgFromLb(pounds)
       }
     };
   }
-  function clientInfoStat(label, value) {
-    return '<div class="client-stat"><span class="client-stat-k">' + esc(label) + '</span> <span class="client-stat-v">' + esc(value) + '</span></div>';
+  function goalsPayload() {
+    var box = document.getElementById('client-goals');
+    if (!box) return { error: 'Could not save client info.' };
+    var goals = [];
+    var goalBoxes = box.querySelectorAll('input[name="client-goal"]:checked');
+    for (var gi = 0; gi < goalBoxes.length; gi++) goals.push(goalBoxes[gi].value);
+    var otherOn = goals.indexOf('Other') !== -1;
+    var other = otherOn ? String((document.getElementById('client-other') || {}).value || '').replace(/^\s+|\s+$/g, '') : '';
+    if (other.length > 120) return { error: 'Other goals can be at most 120 characters.' };
+    if (other.indexOf('@') !== -1) return { error: 'Other goals cannot include an email.' };
+    return { error: '', fields: { goals: goals, goalsOther: other || null } };
   }
-  function clientInfoReadHtml(row, opts) {
-    var showEdit = !opts || opts.edit !== false;
-    var stats = '';
-    var age = row && ageFromBirthday(row.birthday);
-    if (age != null) stats += clientInfoStat('Age', String(age));
-    if (row && row.sex === 'male') stats += clientInfoStat('Sex', 'Male');
-    if (row && row.sex === 'female') stats += clientInfoStat('Sex', 'Female');
-    var tall = row && heightText(row.height_cm);
-    if (tall) stats += clientInfoStat('Height', tall);
-    var pounds = row && lbFromKg(row.weight_kg);
-    if (pounds) stats += clientInfoStat('Weight', pounds + ' lb');
-    var chosen = {};
-    (row && row.goals || []).forEach(function (goal) { chosen[goal] = 1; });
-    var pills = '';
-    CLIENT_GOALS.forEach(function (goal) {
-      if (!chosen[goal] || goal === 'Other') return;
-      pills += '<span class="goal-pill">' + esc(goal) + '</span>';
-    });
-    if (row && row.goals_other) pills += '<span class="goal-pill">' + esc(row.goals_other) + '</span>';
-    else if (chosen.Other) pills += '<span class="goal-pill">Other</span>';
-    if (!stats && !pills) return '';
-    var edit = showEdit ? '<button type="button" id="client-info-edit">Edit</button>' : '';
-    function head(title) { return '<div class="client-head"><div class="name">' + title + '</div>' + edit + '</div>'; }
-    var h = '<div class="card" id="client-info">';
-    if (stats) h += head('About you') + '<div class="client-stats">' + stats + '</div>';
-    if (pills) {
-      if (stats) h += '<div class="client-rule" role="separator"></div>';
-      h += (stats ? '<div class="name">Goals</div>' : head('Goals')) + '<div class="client-pills">' + pills + '</div>';
-    }
-    h += '</div>';
-    return h;
+  function storedMetrics() {
+    var row = clientInfoRow || {};
+    return {
+      birthday: row.birthday || null,
+      sex: row.sex || null,
+      heightCm: row.height_cm == null ? null : row.height_cm,
+      weightKg: row.weight_kg == null ? null : row.weight_kg
+    };
   }
-  function clientInfoFormHtml(row) {
-    row = row || {};
-    var bits = ftInFromCm(row.height_cm);
-    var pounds = lbFromKg(row.weight_kg);
-    var chosen = {};
-    (row.goals || []).forEach(function (goal) { chosen[goal] = 1; });
-    var h = '<div class="card" id="client-info">';
-    h += '<p class="mute" id="client-info-private"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>Private. Only you and your linked trainer can see this information.</span></p>';
-    h += '<label for="client-birthday">Birthday</label>';
-    h += '<input id="client-birthday" type="date" value="' + esc(row.birthday || '') + '">';
-    h += '<div class="client-sex" role="group" aria-label="Sex"><span class="client-k">Sex</span>';
-    h += '<label><input type="radio" name="client-sex" value="male"' + (row.sex === 'male' ? ' checked' : '') + '> Male</label>';
-    h += '<label><input type="radio" name="client-sex" value="female"' + (row.sex === 'female' ? ' checked' : '') + '> Female</label></div>';
-    h += '<span class="client-k">Height</span><div class="client-measures">';
-    h += '<input id="client-ft" inputmode="numeric" aria-label="Feet" value="' + esc(bits.ft) + '"><span>ft</span>';
-    h += '<input id="client-in" inputmode="numeric" aria-label="Inches" value="' + esc(bits.inches) + '"><span>in</span></div>';
-    h += '<label for="client-lb">Weight</label><div class="client-measures">';
-    h += '<input id="client-lb" inputmode="decimal" value="' + esc(pounds) + '"><span>lb</span></div>';
-    h += '<span class="client-k">Goals</span>';
-    CLIENT_GOALS.forEach(function (goal) {
-      h += '<label class="client-goal"><input type="checkbox" name="client-goal" value="' + esc(goal) + '"' + (chosen[goal] ? ' checked' : '') + '> ' + esc(goal) + '</label>';
-    });
-    h += '<input id="client-other" maxlength="120" aria-label="Other goal" value="' + esc(row.goals_other || '') + '">';
-    h += '<p class="errs" id="client-info-err" hidden></p>';
-    h += '<button type="button" class="pri" id="client-info-save">Save</button></div>';
-    return h;
+  function storedGoals() {
+    var row = clientInfoRow || {};
+    return { goals: row.goals || [], goalsOther: row.goals_other || null };
+  }
+  function mergeCard(which, partial) {
+    var metrics = which === 'metrics' ? partial : storedMetrics();
+    var goals = which === 'goals' ? partial : storedGoals();
+    return {
+      birthday: metrics.birthday,
+      sex: metrics.sex,
+      heightCm: metrics.heightCm,
+      weightKg: metrics.weightKg,
+      goals: goals.goals || [],
+      goalsOther: goals.goalsOther || null
+    };
   }
   function clientInfoBlank(fields) {
     return !fields.birthday && !fields.sex && fields.heightCm == null && fields.weightKg == null && !(fields.goals && fields.goals.length) && !fields.goalsOther;
+  }
+  function segValue(name) {
+    var on = document.querySelector('#client-biometrics [data-seg="' + name + '"] button.on');
+    return on ? on.getAttribute('data-value') : '';
+  }
+  function radioValue(name) {
+    var el = document.querySelector('#client-biometrics input[name="' + name + '"]:checked');
+    return el ? el.value : '';
+  }
+  function textValue(id) {
+    var el = document.getElementById(id);
+    var v = el ? String(el.value || '').replace(/^\s+|\s+$/g, '') : '';
+    return v || null;
+  }
+  function numberValue(id) {
+    var v = textValue(id);
+    if (v == null) return null;
+    var n = Number(v);
+    return isFinite(n) ? n : null;
+  }
+  function snapshotWeight() {
+    var lb = '';
+    var el = document.getElementById('client-lb');
+    if (el) lb = String(el.value || '').replace(/^\s+|\s+$/g, '');
+    else if (clientInfoRow) lb = lbFromKg(clientInfoRow.weight_kg);
+    if (!lb) return { weight: null, unit: null };
+    var n = Number(lb);
+    if (!isFinite(n) || n <= 0) return { weight: null, unit: null };
+    return { weight: n, unit: 'lb' };
+  }
+  function biometricsPayload() {
+    var snap = snapshotWeight();
+    var method = segValue('recovery');
+    function whole(id) {
+      var n = numberValue(id);
+      return n == null ? null : Math.round(n);
+    }
+    return {
+      restingHr: whole('bio-rhr'),
+      restingPosition: radioValue('bio-position') || null,
+      recoveryHr: whole('bio-hrr'),
+      recoveryMethod: method || null,
+      recoveryOther: method === 'other' ? textValue('bio-recovery-other') : null,
+      hrv: whole('bio-hrv'),
+      hrvUnit: segValue('hrv') || null,
+      hrvLfhf: numberValue('bio-lfhf'),
+      vo2: whole('bio-vo2'),
+      vo2Unit: segValue('vo2') || null,
+      vo2Note: textValue('bio-vo2-note'),
+      bodyFat: whole('bio-fat'),
+      bodyFatMethod: radioValue('bio-fat-method') || null,
+      leanMass: whole('bio-lean'),
+      leanUnit: segValue('lean') || null,
+      goalMass: whole('bio-goal'),
+      goalUnit: segValue('goal') || null,
+      goalDirection: radioValue('bio-goal-dir') || null,
+      goalKind: radioValue('bio-goal-kind') || null,
+      waist: numberValue('bio-waist'),
+      hip: numberValue('bio-hip'),
+      girthUnit: segValue('girth') || null,
+      systolic: whole('bio-sys'),
+      diastolic: whole('bio-dia'),
+      snapshotWeight: snap.weight,
+      snapshotWeightUnit: snap.unit
+    };
   }
   function paintClientInfo(force) {
     var host = document.getElementById('client-info');
     if (!host) return;
     if (!force && clientInfoBusy()) return;
-    var html = (!clientInfoRow || clientInfoEditing) ? clientInfoFormHtml(clientInfoRow) : clientInfoReadHtml(clientInfoRow);
-    host.outerHTML = html;
+    host.outerHTML = clientCardsHtml();
     clientInfoDirty = false;
     watchClientInfo();
+    growNote(document.getElementById('bio-vo2-note'));
+    paintRatio();
   }
-  function showClientInfoError(message) {
-    var err = document.getElementById('client-info-err');
-    if (!err) return;
+  function showClientInfoError(message, id) {
+    id = id || 'client-info-err';
+    var fold = id === 'client-goals-err' ? 'goals' : id === 'client-bio-err' ? 'bio' : 'metrics';
+    setFold(fold, true);
+    var err = document.getElementById(id);
+    if (!err) {
+      var host = document.getElementById(foldCardId(fold));
+      var body = host && host.querySelector('.client-fold-body');
+      if (!body) return;
+      err = document.createElement('p');
+      err.className = 'errs';
+      err.id = id;
+      var btn = body.querySelector('button.pri');
+      if (btn) body.insertBefore(err, btn);
+      else body.appendChild(err);
+    }
     err.hidden = false;
     err.textContent = message;
   }
@@ -3790,41 +4201,65 @@
     if (hashPage() !== 'account') return;
     paintClientInfo(true);
   }
-  function saveClientInfoFromForm() {
-    var parsed = clientInfoPayload();
-    if (parsed.error) return showClientInfoError(parsed.error);
-    if (clientInfoBlank(parsed.fields)) {
+  function saveClientCard(which) {
+    var parsed = which === 'goals' ? goalsPayload() : metricsPayload();
+    var errId = which === 'goals' ? 'client-goals-err' : 'client-info-err';
+    if (parsed.error) return showClientInfoError(parsed.error, errId);
+    var fields = mergeCard(which, parsed.fields);
+    if (clientInfoBlank(fields)) {
       if (!clientInfoRow) return;
-      if (!window.WBAuth || !WBAuth.deleteClientInfo) return showClientInfoError('Could not save client info.');
+      if (!window.WBAuth || !WBAuth.deleteClientInfo) return showClientInfoError('Could not save client info.', errId);
       var dropGen = ++clientInfoSaveGen;
       dropClientInfoLoads();
       var dropUid = clientInfoUser;
+      openFolds[which] = true;
       WBAuth.deleteClientInfo().then(function () {
         finishClientInfoWrite(dropGen, dropUid, null);
       }, function (err) {
         if (dropGen !== clientInfoSaveGen || dropUid !== clientInfoUser || hashPage() !== 'account') return;
-        showClientInfoError((err && err.message) || 'Could not save client info.');
+        showClientInfoError((err && err.message) || 'Could not save client info.', errId);
       });
       return;
     }
-    if (!window.WBAuth || !WBAuth.saveClientInfo) return showClientInfoError('Could not save client info.');
+    if (!window.WBAuth || !WBAuth.saveClientInfo) return showClientInfoError('Could not save client info.', errId);
     var saveGen = ++clientInfoSaveGen;
     dropClientInfoLoads();
     var uid = clientInfoUser;
-    WBAuth.saveClientInfo(parsed.fields).then(function (row) {
+    openFolds[which] = true;
+    WBAuth.saveClientInfo(fields).then(function (row) {
       var saved = row || {};
       finishClientInfoWrite(saveGen, uid, {
         userId: uid,
-        birthday: saved.birthday != null ? saved.birthday : parsed.fields.birthday,
-        sex: saved.sex != null ? saved.sex : parsed.fields.sex,
-        height_cm: saved.height_cm != null ? saved.height_cm : parsed.fields.heightCm,
-        weight_kg: saved.weight_kg != null ? saved.weight_kg : parsed.fields.weightKg,
-        goals: saved.goals || parsed.fields.goals,
-        goals_other: saved.goals_other != null ? saved.goals_other : parsed.fields.goalsOther
+        birthday: saved.birthday != null ? saved.birthday : fields.birthday,
+        sex: saved.sex != null ? saved.sex : fields.sex,
+        height_cm: saved.height_cm != null ? saved.height_cm : fields.heightCm,
+        weight_kg: saved.weight_kg != null ? saved.weight_kg : fields.weightKg,
+        goals: saved.goals || fields.goals,
+        goals_other: saved.goals_other != null ? saved.goals_other : fields.goalsOther
       });
     }, function (err) {
       if (saveGen !== clientInfoSaveGen || uid !== clientInfoUser || hashPage() !== 'account') return;
-      showClientInfoError((err && err.message) || 'Could not save client info.');
+      showClientInfoError((err && err.message) || 'Could not save client info.', errId);
+    });
+  }
+  function saveBiometricsFromForm() {
+    if (!canEditBiometrics(accountProfile)) return;
+    if (!window.WBAuth || !WBAuth.saveBiometrics) return showClientInfoError('Could not save biometrics.', 'client-bio-err');
+    var fields = biometricsPayload();
+    var saveGen = ++clientInfoSaveGen;
+    dropClientInfoLoads();
+    var uid = clientInfoUser;
+    openFolds.bio = true;
+    WBAuth.saveBiometrics(fields).then(function (row) {
+      if (saveGen !== clientInfoSaveGen || uid !== clientInfoUser) return;
+      dropClientInfoLoads();
+      clientBioRow = row || null;
+      clientInfoDirty = false;
+      if (hashPage() !== 'account') return;
+      paintClientInfo(true);
+    }, function (err) {
+      if (saveGen !== clientInfoSaveGen || uid !== clientInfoUser || hashPage() !== 'account') return;
+      showClientInfoError((err && err.message) || 'Could not save biometrics.', 'client-bio-err');
     });
   }
   function loadClientInfo() {
@@ -3833,27 +4268,34 @@
     var uid = clientInfoUser;
     var gen = ++clientInfoLoadGen;
     var saveAt = clientInfoSaveGen;
-    Promise.resolve().then(function () { return WBAuth.clientInfo(); }).then(function (row) {
+    var infoP = Promise.resolve().then(function () { return WBAuth.clientInfo(); });
+    var bioP = WBAuth.biometrics ? Promise.resolve().then(function () { return WBAuth.biometrics(); }) : Promise.resolve(null);
+    Promise.all([
+      infoP.then(function (row) { return { ok: true, row: row }; }, function () { return { ok: false }; }),
+      bioP.then(function (row) { return row || null; }, function () { return clientBioRow; })
+    ]).then(function (pair) {
       if (gen !== clientInfoLoadGen || saveAt !== clientInfoSaveGen || token !== routeToken || uid !== clientInfoUser) return;
       if (hashPage() === 'account' && clientInfoBusy()) return;
-      clientInfoRow = row ? Object.assign({ userId: uid }, row) : null;
+      var info = pair[0];
+      if (!info.ok) {
+        if (clientInfoRow && (!clientInfoRow.userId || clientInfoRow.userId === uid)) {
+          clientInfoDirty = false;
+          if (hashPage() === 'account') paintClientInfo(true);
+          return;
+        }
+        if (hashPage() !== 'account') return;
+        clientInfoRow = null;
+        clientBioRow = pair[1];
+        paintClientInfo(true);
+        showClientInfoError('Could not load client info.');
+        return;
+      }
+      clientInfoRow = info.row ? Object.assign({ userId: uid }, info.row) : null;
+      clientBioRow = pair[1];
       clientInfoEditing = false;
       clientInfoDirty = false;
       if (hashPage() !== 'account') return;
       paintClientInfo(true);
-    }, function () {
-      if (gen !== clientInfoLoadGen || saveAt !== clientInfoSaveGen || token !== routeToken || uid !== clientInfoUser) return;
-      if (hashPage() === 'account' && clientInfoBusy()) return;
-      if (clientInfoRow && (!clientInfoRow.userId || clientInfoRow.userId === uid)) {
-        clientInfoEditing = false;
-        clientInfoDirty = false;
-        if (hashPage() === 'account') paintClientInfo(true);
-        return;
-      }
-      if (hashPage() !== 'account') return;
-      clientInfoRow = null;
-      paintClientInfo(true);
-      showClientInfoError('Could not load client info.');
     });
   }
   function yourPlanHtml(profile) {
@@ -3914,11 +4356,16 @@
   }
   function drawAccount(session, profile, roster, conn) {
     var uid = (session && session.user && session.user.id) || '';
+    accountProfile = profile;
     clientInfoEditing = false;
     clientInfoDirty = false;
+    openFolds.metrics = false;
+    openFolds.goals = false;
+    openFolds.bio = false;
     if (uid !== clientInfoUser) {
       clientInfoUser = uid;
       clientInfoRow = null;
+      clientBioRow = null;
       clientInfoLoadGen++;
     }
     var note = takeInviteNotice();
@@ -3936,7 +4383,7 @@
       '<button type="button" class="avatar av-lg" id="profile-open" aria-label="Profile">' + esc(initialsOf(who)) + '</button>' +
       '<div class="grow"><div class="name" id="account-label">' + whoHtml + '</div>' +
       '<p class="mute">' + esc(plan ? plan.name : 'Membership') + ' · <button type="button" id="profile-edit">Edit profile</button></p></div></div></div>';
-    h += clientInfoEditing || !clientInfoRow ? clientInfoFormHtml(clientInfoRow) : clientInfoReadHtml(clientInfoRow);
+    h += clientCardsHtml();
     if (window.WBProfile && session && WBProfile.isAdminEmail(session.user && session.user.email)) {
       h += '<button type="button" class="link-row" id="admin-open" data-go="admin"><span class="grow"><span class="name">Admin</span><div class="mute">Access, verifications, Hub reports</div></span><span class="admin-count" id="admin-count" hidden></span><span class="chev" aria-hidden="true">›</span></button>';
     }
@@ -3952,6 +4399,7 @@
     if (returned) clearHashParam('checkout');
     watchClientInfo();
     paintAccountAvatar(profile);
+    paintTrainerAvatar(conn);
     refreshRequestBadges();
     syncChrome();
     if (window.WBProfile && session && WBProfile.isAdminEmail(session.user && session.user.email)) loadPendingCount();
@@ -3962,8 +4410,19 @@
     };
     app.onclick = function (e) {
       if (e.target && e.target.id === 'share-link') linkShareChoice = !!e.target.checked;
-      if (e.target.closest('#client-info-save')) return saveClientInfoFromForm();
-      if (e.target.closest('#client-info-edit')) { clientInfoEditing = true; paintClientInfo(); return; }
+      var foldBtn = e.target.closest('[data-fold]');
+      if (foldBtn) { setFold(foldBtn.getAttribute('data-fold'), !openFolds[foldBtn.getAttribute('data-fold')]); return; }
+      if (e.target.closest('#client-metrics-save')) return saveClientCard('metrics');
+      if (e.target.closest('#client-goals-save')) return saveClientCard('goals');
+      if (e.target.closest('#client-bio-save')) return saveBiometricsFromForm();
+      if (e.target.closest('#bio-upgrade')) return go('#/subscriptions');
+      if (e.target.closest('#bio-not-now')) { setFold('bio', false); return; }
+      if (e.target.closest('#trainer-connected')) { openTrainerEnd(profile); return; }
+      if (e.target.id === 'trainer-end' || e.target.closest('#trainer-end-no')) {
+        var endModal = document.getElementById('trainer-end');
+        if (endModal) endModal.remove();
+        return;
+      }
       var nav = e.target.closest('[data-go]');
       if (nav && nav.dataset.go === 'messages') return go('#/messages');
       if (nav && nav.dataset.go === 'hub') return go('#/hub');

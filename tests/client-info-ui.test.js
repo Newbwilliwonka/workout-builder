@@ -93,6 +93,7 @@ function birthdayIso() {
         if (window.__infoByUser) delete window.__infoByUser[id];
         return Promise.resolve(null);
       };
+      api.biometrics = function () { return Promise.resolve(null); };
       return api;
     }
     Object.defineProperty(window, 'WBAuth', {
@@ -104,9 +105,34 @@ function birthdayIso() {
   }, USER);
 
   const born = birthdayIso();
+  async function openFold(id) {
+    const btn = await page.$('[data-fold="' + id + '"]');
+    const open = await page.$eval('[data-fold="' + id + '"]', function (el) { return el.getAttribute('aria-expanded'); });
+    if (open !== 'true') await btn.click();
+    await page.waitForFunction(function (fold) {
+      var card = document.getElementById(fold === 'metrics' ? 'client-metrics' : fold === 'goals' ? 'client-goals' : 'client-biometrics');
+      var body = card && card.querySelector('.client-fold-body');
+      return body && !body.hidden;
+    }, {}, id);
+  }
+
   await page.goto(URL + '?plan=free_client#/account');
+  await page.waitForSelector('#client-metrics');
+  const closed = await page.$eval('#client-info', function (el) {
+    return {
+      birthday: !!(document.getElementById('client-birthday') && document.getElementById('client-birthday').offsetParent),
+      heads: Array.prototype.map.call(el.querySelectorAll('.client-fold-h .name'), function (n) { return n.textContent; }),
+      expanded: Array.prototype.map.call(el.querySelectorAll('.client-fold-h'), function (n) { return n.getAttribute('aria-expanded'); }),
+      edit: el.querySelectorAll('#client-info-edit').length
+    };
+  });
+  assert.strictEqual(closed.birthday, false);
+  assert.deepStrictEqual(closed.heads, ['Basic metrics', 'Goals', 'Biometrics']);
+  assert.deepStrictEqual(closed.expanded, ['false', 'false', 'false']);
+  assert.strictEqual(closed.edit, 0);
+
+  await openFold('metrics');
   await page.waitForSelector('#client-birthday');
-  const labels = await page.$eval('#client-info', function (el) { return el.innerText; });
   const privacy = await page.$eval('#client-info-private', function (el) {
     var text = el.querySelector('span');
     var birthday = document.querySelector('label[for="client-birthday"]');
@@ -120,313 +146,146 @@ function birthdayIso() {
       icon: icon.color
     };
   });
-  assert.strictEqual(privacy.text, 'Private. Only you and your linked trainer can see this information.');
+  assert.strictEqual(privacy.text, 'Private to you and your trainer');
   assert.strictEqual(privacy.above, true);
   assert.strictEqual(privacy.color, 'rgb(107, 114, 128)');
   assert.strictEqual(privacy.size, '13px');
   assert.strictEqual(privacy.icon, 'rgb(107, 114, 128)');
-  assert.ok(labels.indexOf('Birthday') !== -1);
-  assert.strictEqual(labels.indexOf('BIRTHDAY'), -1);
-  assert.ok(labels.indexOf('Weight or fat loss') !== -1);
-  assert.strictEqual(labels.indexOf('WEIGHT OR FAT LOSS'), -1);
-  assert.ok(labels.indexOf('Birthday') !== -1);
-  assert.ok(labels.indexOf('Sex') !== -1);
-  assert.ok(labels.indexOf('Male') !== -1);
-  assert.ok(labels.indexOf('Female') !== -1);
-  assert.ok(labels.indexOf('Height') !== -1);
-  assert.ok(labels.indexOf('Weight') !== -1);
-  assert.ok(labels.indexOf('Weight or fat loss') !== -1);
-  assert.ok(labels.indexOf('Building strength and muscle') !== -1);
-  assert.ok(labels.indexOf('General health and fitness') !== -1);
-  assert.ok(labels.indexOf('Mobility or pain relief') !== -1);
-  assert.ok(labels.indexOf('Athletic performance') !== -1);
-  assert.ok(labels.indexOf('Other') !== -1);
-  assert.strictEqual(labels.indexOf('@'), -1);
-  assert.strictEqual(await page.$eval('#client-info', function (el) { return el.querySelector('[aria-label="Sex"]') != null; }), true);
-  await page.click('#client-info-save');
+  const metricText = await page.$eval('#client-metrics', function (el) { return el.innerText; });
+  assert.ok(metricText.indexOf('Birthday') !== -1);
+  assert.strictEqual(metricText.indexOf('BIRTHDAY'), -1);
+  assert.ok(metricText.indexOf('Sex') !== -1);
+  assert.ok(metricText.indexOf('Male') !== -1);
+  assert.ok(metricText.indexOf('Female') !== -1);
+  assert.ok(metricText.indexOf('Height') !== -1);
+  assert.ok(metricText.indexOf('Weight') !== -1);
+  assert.strictEqual(metricText.indexOf('@'), -1);
+  assert.strictEqual(await page.$eval('#client-metrics', function (el) { return el.querySelector('[aria-label="Sex"]') != null; }), true);
+  await page.click('#client-metrics-save');
   await page.waitForSelector('#client-birthday');
   assert.strictEqual(await page.evaluate(function () { return window.__infoSaves || 0; }), 0);
 
-  await page.$eval('#client-birthday', function (el, value) { el.value = value; }, born);
-  async function sexChecked() {
-    return page.$eval('#client-info input[value="female"]', function (el) { return el.checked; });
-  }
   async function waitSex(checked) {
     await page.waitForFunction(function (want) {
-      var el = document.querySelector('#client-info input[value="female"]');
+      var el = document.querySelector('#client-metrics input[value="female"]');
       return !!el && el.checked === want;
     }, {}, checked);
   }
-  await page.click('#client-info input[value="female"]');
+  await page.click('#client-metrics input[value="female"]');
   await waitSex(true);
-  await page.click('#client-info input[value="female"]');
+  await page.click('#client-metrics input[value="female"]');
   await waitSex(false);
-  await page.click('#client-info input[value="female"]');
+  await page.click('#client-metrics input[value="female"]');
   await waitSex(true);
-  const femaleBox = await page.$eval('#client-info input[value="female"]', function (el) {
+  const femaleBox = await page.$eval('#client-metrics input[value="female"]', function (el) {
     var rect = el.getBoundingClientRect();
     return { x: rect.right + 14, y: rect.top + rect.height / 2 };
   });
   await page.mouse.click(femaleBox.x, femaleBox.y);
   await waitSex(false);
-  await page.focus('#client-info input[value="female"]');
+  await page.focus('#client-metrics input[value="female"]');
   await page.keyboard.press('Space');
   await waitSex(true);
   await page.keyboard.press('Space');
   await waitSex(false);
-  await page.click('#client-info input[value="female"]');
+  await page.click('#client-metrics input[value="female"]');
   await waitSex(true);
-  assert.strictEqual(await sexChecked(), true);
+
+  await page.$eval('#client-birthday', function (el, value) { el.value = value; }, born);
   await page.$eval('#client-ft', function (el) { el.value = '5'; });
   await page.$eval('#client-in', function (el) { el.value = '8'; });
   await page.$eval('#client-lb', function (el) { el.value = '150'; });
-  await page.click('#client-info input[value="Weight or fat loss"]');
-  await page.click('#client-info input[value="Athletic performance"]');
-  await page.click('#client-info input[value="Other"]');
+  await page.click('#client-metrics-save');
+  await page.waitForFunction(function () { return (window.__infoSaves || 0) === 1; });
+  assert.strictEqual(await page.$eval('#client-birthday', function (el) { return el.value; }), born);
+  assert.strictEqual(await page.$eval('#client-lb', function (el) { return el.value; }), '150');
+  assert.strictEqual(await page.$('#client-info-edit'), null);
+
+  await openFold('goals');
+  const goalText = await page.$eval('#client-goals', function (el) { return el.innerText; });
+  assert.ok(goalText.indexOf('Weight or fat loss') !== -1);
+  assert.strictEqual(goalText.indexOf('WEIGHT OR FAT LOSS'), -1);
+  assert.ok(goalText.indexOf('Building strength and muscle') !== -1);
+  assert.ok(goalText.indexOf('General health and fitness') !== -1);
+  assert.ok(goalText.indexOf('Mobility or pain relief') !== -1);
+  assert.ok(goalText.indexOf('Athletic performance') !== -1);
+  assert.ok(goalText.indexOf('Other') !== -1);
+  await page.click('#client-goals input[value="Weight or fat loss"]');
+  await page.click('#client-goals input[value="Athletic performance"]');
+  await page.click('#client-goals input[value="Other"]');
   await page.type('#client-other', 'ada@example.com');
-  await page.click('#client-info-save');
+  await page.click('#client-goals-save');
   await page.waitForFunction(function () {
-    var err = document.getElementById('client-info-err');
+    var err = document.getElementById('client-goals-err');
     return err && !err.hidden && err.textContent.indexOf('Other goals cannot include an email.') !== -1;
   });
-  assert.strictEqual(await page.evaluate(function () { return window.__infoSaves || 0; }), 0);
+  assert.strictEqual(await page.evaluate(function () { return window.__infoSaves || 0; }), 1);
 
   await page.$eval('#client-other', function (el) { el.value = 'Track a 10k'; });
-  await page.click('#client-info-save');
-  await page.waitForSelector('#client-info-edit');
-  const read = await page.$eval('#client-info', function (el) { return el.textContent; });
-  assert.ok(read.indexOf('Age 30') !== -1);
-  assert.ok(read.indexOf('Female') !== -1);
-  assert.ok(read.indexOf('5 ft 8 in') !== -1);
-  assert.ok(read.indexOf('150 lb') !== -1);
-  assert.ok(read.indexOf('Weight or fat loss') !== -1);
-  assert.ok(read.indexOf('Athletic performance') !== -1);
-  assert.ok(read.indexOf('Track a 10k') !== -1);
-  assert.strictEqual(read.indexOf('Other'), -1);
-  assert.strictEqual(read.indexOf('Building strength and muscle'), -1);
-  assert.strictEqual(read.indexOf(born), -1);
-  assert.strictEqual(read.indexOf('@'), -1);
-  assert.strictEqual(read.indexOf('Private. Only you and your linked trainer can see this information.'), -1);
-  assert.strictEqual(await page.$('#client-birthday'), null);
-  const saved = await page.$eval('#client-info', function (el) {
-    function styleOf(node) {
-      var s = getComputedStyle(node);
-      return { size: s.fontSize, weight: s.fontWeight, color: s.color, bg: s.backgroundColor, radius: s.borderRadius };
-    }
-    var tile = el.querySelector('.client-stat');
-    var pill = el.querySelector('.goal-pill');
-    var title = el.querySelector('.name');
-    return {
-      titles: Array.prototype.map.call(el.querySelectorAll('.name'), function (n) { return n.textContent; }),
-      tiles: Array.prototype.map.call(el.querySelectorAll('.client-stat'), function (n) {
-        return n.querySelector('.client-stat-k').textContent + ':' + n.querySelector('.client-stat-v').textContent;
-      }),
-      pills: Array.prototype.map.call(el.querySelectorAll('.goal-pill'), function (n) { return n.textContent; }),
-      rule: !!el.querySelector('.client-rule'),
-      edit: (el.querySelector('#client-info-edit') || {}).textContent || '',
-      edits: el.querySelectorAll('#client-info-edit').length,
-      editInHead: !!(el.querySelector('.client-head') && el.querySelector('.client-head').contains(el.querySelector('#client-info-edit'))),
-      editBeside: (function () {
-        var link = el.querySelector('#client-info-edit');
-        var title = el.querySelector('.client-head .name');
-        if (!link || !title) return false;
-        var lr = link.getBoundingClientRect();
-        var tr = title.getBoundingClientRect();
-        return lr.left > tr.right && Math.abs(((lr.top + lr.bottom) / 2) - ((tr.top + tr.bottom) / 2)) < 6;
-      })(),
-      title: styleOf(title),
-      tile: styleOf(tile),
-      label: styleOf(tile.querySelector('.client-stat-k')),
-      value: styleOf(tile.querySelector('.client-stat-v')),
-      pill: styleOf(pill),
-      before: getComputedStyle(pill, '::before').content,
-      border: getComputedStyle(pill).borderTopWidth + ' ' + getComputedStyle(pill).borderTopStyle,
-      editGap: getComputedStyle(el.querySelector('#client-info-edit')).marginTop,
-      editColor: getComputedStyle(el.querySelector('#client-info-edit')).color,
-      editSize: getComputedStyle(el.querySelector('#client-info-edit')).fontSize
-    };
+  await page.click('#client-goals-save');
+  await page.waitForFunction(function () { return (window.__infoSaves || 0) === 2; });
+  const stored = await page.evaluate(function () {
+    return window.__infoByUser['22222222-2222-4222-8222-222222222222'];
   });
-  assert.deepStrictEqual(saved.titles, ['About you', 'Goals']);
-  assert.deepStrictEqual(saved.tiles, ['Age:30', 'Sex:Female', 'Height:5 ft 8 in', 'Weight:150 lb']);
-  assert.deepStrictEqual(saved.pills, ['Weight or fat loss', 'Athletic performance', 'Track a 10k']);
-  assert.strictEqual(saved.rule, true);
-  assert.strictEqual(saved.edit, 'Edit');
-  assert.strictEqual(saved.edits, 1);
-  assert.strictEqual(saved.editInHead, true);
-  assert.strictEqual(saved.editBeside, true);
-  assert.strictEqual(saved.editColor, 'rgb(37, 99, 235)');
-  assert.strictEqual(saved.editSize, '13px');
-  assert.strictEqual(saved.title.size, '16px');
-  assert.strictEqual(saved.title.weight, '700');
-  assert.strictEqual(saved.tile.bg, 'rgb(243, 244, 246)');
-  assert.strictEqual(saved.tile.radius, '12px');
-  assert.strictEqual(saved.label.color, 'rgb(107, 114, 128)');
-  assert.strictEqual(saved.value.weight, '700');
-  assert.strictEqual(saved.value.color, 'rgb(17, 24, 39)');
-  assert.strictEqual(saved.pill.bg, 'rgb(239, 246, 255)');
-  assert.strictEqual(saved.pill.color, 'rgb(37, 99, 235)');
-  assert.strictEqual(saved.pill.weight, '600');
-  assert.strictEqual(saved.before, 'none');
-  assert.strictEqual(saved.border, '0px none');
-  assert.strictEqual(saved.editGap, '0px');
+  assert.strictEqual(stored.birthday, born);
+  assert.strictEqual(stored.sex, 'female');
+  assert.ok(stored.height_cm > 0);
+  assert.ok(stored.weight_kg > 0);
+  assert.deepStrictEqual(stored.goals, ['Weight or fat loss', 'Athletic performance', 'Other']);
+  assert.strictEqual(stored.goals_other, 'Track a 10k');
+  assert.strictEqual(await page.$eval('#client-other', function (el) { return el.value; }), 'Track a 10k');
+  assert.strictEqual(await page.$eval('#client-birthday', function (el) { return el.value; }), born);
 
-  await page.click('#client-info-edit');
-  await page.waitForSelector('#client-birthday');
-  await page.$eval('#client-info', function (box) {
+  await page.$eval('#client-metrics', function (box) {
     box.querySelector('#client-birthday').value = '';
     box.querySelector('#client-ft').value = '';
     box.querySelector('#client-in').value = '';
     box.querySelector('#client-lb').value = '';
     box.querySelectorAll('input[name="client-sex"]').forEach(function (el) { el.checked = false; });
   });
-  await page.click('#client-info-save');
-  await page.waitForSelector('#client-info-edit');
-  const goalsOnly = await page.$eval('#client-info', function (el) {
-    return {
-      titles: Array.prototype.map.call(el.querySelectorAll('.name'), function (n) { return n.textContent; }),
-      tiles: el.querySelectorAll('.client-stat').length,
-      rule: !!el.querySelector('.client-rule'),
-      pills: el.querySelectorAll('.goal-pill').length,
-      editInHead: !!(el.querySelector('.client-head') && el.querySelector('.client-head .name') && el.querySelector('.client-head .name').textContent === 'Goals' && el.querySelector('.client-head').contains(el.querySelector('#client-info-edit')))
-    };
+  await page.click('#client-metrics-save');
+  await page.waitForFunction(function () { return (window.__infoSaves || 0) === 3; });
+  const metricsCleared = await page.evaluate(function () {
+    return window.__infoByUser['22222222-2222-4222-8222-222222222222'];
   });
-  assert.deepStrictEqual(goalsOnly.titles, ['Goals']);
-  assert.strictEqual(goalsOnly.editInHead, true);
-  assert.strictEqual(goalsOnly.tiles, 0);
-  assert.strictEqual(goalsOnly.rule, false);
-  assert.strictEqual(goalsOnly.pills, 3);
+  assert.strictEqual(metricsCleared.birthday, null);
+  assert.strictEqual(metricsCleared.goals_other, 'Track a 10k');
+  assert.strictEqual(await page.evaluate(function () { return window.__infoDeletes || 0; }), 0);
 
-  await page.click('#client-info-edit');
-  await page.waitForSelector('#client-birthday');
-  await page.$eval('#client-info', function (box, born) {
-    box.querySelector('#client-birthday').value = born;
-    box.querySelector('input[value="female"]').checked = true;
-    box.querySelector('#client-ft').value = '5';
-    box.querySelector('#client-in').value = '8';
-    box.querySelector('#client-lb').value = '150';
+  await page.$eval('#client-goals', function (box) {
     box.querySelectorAll('input[name="client-goal"]').forEach(function (el) { el.checked = false; });
     box.querySelector('#client-other').value = '';
-  }, born);
-  await page.click('#client-info-save');
-  await page.waitForSelector('#client-info-edit');
-  const aboutOnly = await page.$eval('#client-info', function (el) {
-    return {
-      titles: Array.prototype.map.call(el.querySelectorAll('.name'), function (n) { return n.textContent; }),
-      tiles: el.querySelectorAll('.client-stat').length,
-      rule: !!el.querySelector('.client-rule'),
-      goals: el.textContent.indexOf('Goals')
-    };
   });
-  assert.deepStrictEqual(aboutOnly.titles, ['About you']);
-  assert.strictEqual(aboutOnly.tiles, 4);
-  assert.strictEqual(aboutOnly.rule, false);
-  assert.strictEqual(aboutOnly.goals, -1);
-
-  await page.click('#client-info-edit');
-  await page.waitForSelector('#client-other');
-  await page.click('#client-info input[value="Weight or fat loss"]');
-  await page.click('#client-info input[value="Athletic performance"]');
-  await page.click('#client-info input[value="Other"]');
-  await page.$eval('#client-other', function (el) { el.value = 'Track a 10k'; });
-  await page.click('#client-info-save');
-  await page.waitForFunction(function () {
-    var box = document.getElementById('client-info');
-    return box && box.textContent.indexOf('Track a 10k') !== -1 && box.textContent.indexOf('Age 30') !== -1;
-  });
-
-  await page.evaluate(function () { window.__infoFail = true; location.hash = '#/'; });
-  await page.waitForFunction(function () { return location.hash === '#/' || location.hash === ''; });
-  await page.evaluate(function () { location.hash = '#/account'; });
-  await page.waitForSelector('#client-info-edit');
-  const kept = await page.$eval('#client-info', function (el) { return el.textContent; });
-  assert.ok(kept.indexOf('Age 30') !== -1);
-  assert.ok(kept.indexOf('Track a 10k') !== -1);
-  assert.strictEqual(await page.$('#client-info-err'), null);
-  await page.evaluate(function () { window.__infoFail = false; });
-
-  await page.click('#client-info-edit');
-  await page.waitForSelector('#client-birthday');
-  await page.evaluate(function () { location.hash = '#/'; });
-  await page.waitForFunction(function () { return location.hash === '#/' || location.hash === ''; });
-  await page.evaluate(function () { location.hash = '#/account'; });
-  await page.waitForSelector('#client-info-edit');
-  assert.strictEqual(await page.$('#client-info-save'), null);
-
-  await page.click('#client-info-edit');
-  await page.waitForSelector('#client-lb');
-  await page.$eval('#client-lb', function (el) { el.value = '160'; });
-  var beforeDelay = await page.evaluate(function () { window.__saveDelay = true; return window.__infoSaves || 0; });
-  await page.click('#client-info-save');
-  await page.evaluate(function () { location.hash = '#/'; });
-  await page.waitForFunction(function (min) {
-    return location.hash !== '#/account' && (window.__infoSaves || 0) > min;
-  }, {}, beforeDelay);
-  await page.evaluate(function () { window.__saveDelay = false; window.__infoHold = true; location.hash = '#/account'; });
-  await page.waitForFunction(function () {
-    var box = document.getElementById('client-info');
-    return box && box.textContent.indexOf('160 lb') !== -1 && !document.getElementById('client-info-save');
-  });
-  await page.evaluate(function () { window.__infoHold = false; });
-
-  await page.click('#client-info-edit');
-  await page.waitForSelector('#client-birthday');
-  assert.strictEqual(await page.$eval('#client-birthday', function (el) { return el.value; }), born);
-  await page.$eval('#client-other', function (el) { el.value = ''; });
-  await page.click('#client-info-save');
-  await page.waitForFunction(function () {
-    var box = document.getElementById('client-info');
-    return box && box.textContent.indexOf('Other') !== -1 && box.textContent.indexOf('Track a 10k') === -1 && !document.getElementById('client-info-save');
-  });
-  await page.evaluate(function () { window.__infoLag = true; location.hash = '#/'; });
-  await page.waitForFunction(function () { return location.hash === '#/' || location.hash === ''; });
-  await page.evaluate(function () { location.hash = '#/account'; });
-  await page.waitForSelector('#client-info-edit');
-  await page.click('#client-info-edit');
-  await page.waitForSelector('#client-birthday');
-  await page.$eval('#client-info', function (box) {
-    box.querySelectorAll('input').forEach(function (el) {
-      if (el.type === 'checkbox' || el.type === 'radio') el.checked = false;
-      else el.value = '';
-    });
-  });
-  var saves = await page.evaluate(function () { return window.__infoSaves || 0; });
   var deletes = await page.evaluate(function () { return window.__infoDeletes || 0; });
-  await page.click('#client-info-save');
-  await page.waitForFunction(function () {
-    var box = document.getElementById('client-info');
-    return box && document.getElementById('client-birthday') && box.textContent.indexOf('Age ') === -1;
-  });
-  assert.strictEqual(await page.evaluate(function () { return window.__infoSaves || 0; }), saves);
-  assert.strictEqual(await page.evaluate(function () { return window.__infoDeletes || 0; }), deletes + 1);
-  await new Promise(function (resolve) { setTimeout(resolve, 500); });
-  assert.ok(await page.$('#client-birthday'));
-  assert.strictEqual(await page.$eval('#client-info', function (el) { return el.textContent.indexOf('Age '); }), -1);
-  await page.evaluate(function () { window.__infoLag = false; });
+  await page.click('#client-goals-save');
+  await page.waitForFunction(function (n) { return (window.__infoDeletes || 0) === n + 1; }, {}, deletes);
+  assert.strictEqual(await page.evaluate(function () { return window.__infoSaves || 0; }), 3);
+  assert.strictEqual(await page.$eval('#client-birthday', function (el) { return el.value; }), '');
+
   await page.$eval('#client-ft', function (el) { el.value = '0'; });
   await page.$eval('#client-in', function (el) { el.value = '0'; });
-  await page.click('#client-info-save');
+  await page.click('#client-metrics-save');
   await page.waitForFunction(function () {
     var err = document.getElementById('client-info-err');
     return err && !err.hidden && err.textContent === 'Height must be between 1 ft and 9 ft 2 in.';
   });
-  assert.strictEqual(await page.evaluate(function () { return window.__infoDeletes || 0; }), deletes + 1);
   await page.$eval('#client-ft', function (el) { el.value = ''; });
   await page.$eval('#client-in', function (el) { el.value = ''; });
   await page.$eval('#client-ft', function (el) { el.value = '-1'; });
-  await page.click('#client-info-save');
+  await page.click('#client-metrics-save');
   await page.waitForFunction(function () {
     var err = document.getElementById('client-info-err');
     return err && !err.hidden && err.textContent === 'Enter feet from 0 to 9 and inches from 0 to 11.9.';
   });
   await page.$eval('#client-ft', function (el) { el.value = '1.5'; });
-  await page.click('#client-info-save');
+  await page.click('#client-metrics-save');
   await page.waitForFunction(function () {
     var err = document.getElementById('client-info-err');
     return err && !err.hidden && err.textContent === 'Enter feet from 0 to 9 and inches from 0 to 11.9.';
   });
   await page.$eval('#client-ft', function (el) { el.value = '0'; });
   await page.$eval('#client-in', function (el) { el.value = '6'; });
-  await page.click('#client-info-save');
+  await page.click('#client-metrics-save');
   await page.waitForFunction(function () {
     var err = document.getElementById('client-info-err');
     return err && !err.hidden && err.textContent === 'Height must be between 1 ft and 9 ft 2 in.';
@@ -434,12 +293,95 @@ function birthdayIso() {
   await page.$eval('#client-ft', function (el) { el.value = ''; });
   await page.$eval('#client-in', function (el) { el.value = ''; });
   await page.$eval('#client-lb', function (el) { el.value = '2'; });
-  await page.click('#client-info-save');
+  await page.click('#client-metrics-save');
   await page.waitForFunction(function () {
     var err = document.getElementById('client-info-err');
     return err && !err.hidden && err.textContent === 'Weight must be between 3 and 1100 lb.';
   });
-  assert.strictEqual(await page.evaluate(function () { return window.__infoSaves || 0; }), saves);
+  assert.strictEqual(await page.evaluate(function () { return window.__infoSaves || 0; }), 3);
+
+  await page.$eval('#client-lb', function (el) { el.value = ''; });
+  await page.$eval('#client-birthday', function (el, value) { el.value = value; }, born);
+  await page.$eval('#client-ft', function (el) { el.value = '5'; });
+  await page.$eval('#client-in', function (el) { el.value = '8'; });
+  await page.$eval('#client-lb', function (el) { el.value = '150'; });
+  await page.$eval('#client-metrics input[value="female"]', function (el) {
+    el.scrollIntoView({ block: 'center' });
+    el.click();
+  });
+  await waitSex(true);
+  await page.click('#client-metrics-save');
+  await page.waitForFunction(function () { return (window.__infoSaves || 0) === 4; });
+  await openFold('goals');
+  await page.click('#client-goals input[value="Other"]');
+  await page.$eval('#client-other', function (el) { el.value = 'Track a 10k'; });
+  await page.click('#client-goals-save');
+  await page.waitForFunction(function () { return (window.__infoSaves || 0) === 5; });
+
+  await page.evaluate(function () { window.__infoFail = true; location.hash = '#/'; });
+  await page.waitForFunction(function () { return location.hash === '#/' || location.hash === ''; });
+  await page.evaluate(function () { location.hash = '#/account'; });
+  await page.waitForSelector('#client-metrics');
+  await openFold('metrics');
+  await openFold('goals');
+  assert.strictEqual(await page.$eval('#client-birthday', function (el) { return el.value; }), born);
+  assert.strictEqual(await page.$eval('#client-other', function (el) { return el.value; }), 'Track a 10k');
+  assert.strictEqual(await page.$('#client-info-err'), null);
+  await page.evaluate(function () { window.__infoFail = false; });
+
+  await page.evaluate(function () { window.__infoLag = true; location.hash = '#/'; });
+  await page.waitForFunction(function () { return location.hash === '#/' || location.hash === ''; });
+  await page.evaluate(function () { location.hash = '#/account'; });
+  await page.waitForSelector('#client-metrics');
+  await openFold('metrics');
+  await page.$eval('#client-lb', function (el) {
+    el.value = '161';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.click('#client-metrics-save');
+  await page.waitForFunction(function () { return (window.__infoSaves || 0) === 6; });
+  await new Promise(function (resolve) { setTimeout(resolve, 500); });
+  assert.strictEqual(await page.$eval('#client-lb', function (el) { return el.value; }), '161');
+  await page.evaluate(function () { window.__infoLag = false; });
+
+  await page.evaluate(function () { window.__infoDelay = true; location.hash = '#/'; });
+  await page.waitForFunction(function () { return location.hash === '#/' || location.hash === ''; });
+  await page.evaluate(function () { location.hash = '#/account'; });
+  await page.waitForSelector('#client-metrics');
+  await openFold('metrics');
+  await page.$eval('#client-birthday', function (el) {
+    el.focus();
+    el.value = '1991-04-02';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await new Promise(function (resolve) { setTimeout(resolve, 500); });
+  assert.strictEqual(await page.$eval('#client-birthday', function (el) { return el.value; }), '1991-04-02');
+
+  await page.evaluate(function () {
+    window.__infoDelay = false;
+    window.__userId = '33333333-3333-4333-8333-333333333333';
+    window.__infoHold = true;
+    location.hash = '#/';
+  });
+  await page.waitForFunction(function () { return location.hash === '#/' || location.hash === ''; });
+  await page.evaluate(function () { location.hash = '#/account'; });
+  await page.waitForSelector('#client-metrics');
+  await openFold('metrics');
+  await openFold('goals');
+  assert.strictEqual(await page.$eval('#client-birthday', function (el) { return el.value; }), '');
+  assert.strictEqual(await page.$eval('#client-other', function (el) { return el.value; }), '');
+  await page.evaluate(function () { window.__infoHold = false; window.__infoFail = true; location.hash = '#/'; });
+  await page.waitForFunction(function () { return location.hash === '#/' || location.hash === ''; });
+  await page.evaluate(function () { location.hash = '#/account'; });
+  await page.waitForFunction(function () {
+    var err = document.getElementById('client-info-err');
+    return err && err.textContent.indexOf('Could not load client info.') !== -1;
+  });
+  await openFold('metrics');
+  await openFold('goals');
+  assert.strictEqual(await page.$eval('#client-birthday', function (el) { return el.value; }), '');
+  assert.strictEqual(await page.$eval('#client-other', function (el) { return el.value; }), '');
+
   const mapped = await page.evaluate(function () {
     window.__wbTestDb = {
       auth: {
@@ -468,60 +410,15 @@ function birthdayIso() {
   });
   assert.strictEqual(mapped, 'Height must be between 1 ft and 9 ft 2 in.');
 
-  await page.click('#account-signout');
-  await page.waitForFunction(function () { return location.hash !== '#/account'; });
-  await page.evaluate(function () { window.__infoDelay = true; location.hash = '#/account'; });
-  await page.waitForSelector('#client-birthday');
-  await page.$eval('#client-birthday', function (el) {
-    el.focus();
-    el.value = '1991-04-02';
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  await new Promise(function (resolve) { setTimeout(resolve, 500); });
-  assert.strictEqual(await page.$eval('#client-birthday', function (el) { return el.value; }), '1991-04-02');
-
-  await page.evaluate(function () {
-    window.__infoDelay = false;
-    window.__userId = '33333333-3333-4333-8333-333333333333';
-    window.__infoHold = true;
-    location.hash = '#/';
-  });
-  await page.waitForFunction(function () { return location.hash === '#/' || location.hash === ''; });
-  await page.evaluate(function () { location.hash = '#/account'; });
-  await page.waitForSelector('#client-birthday');
-  const switched = await page.$eval('#client-info', function (el) { return el.textContent; });
-  assert.strictEqual(switched.indexOf('Age '), -1);
-  assert.strictEqual(switched.indexOf('Track a 10k'), -1);
-  await page.evaluate(function () { window.__infoHold = false; window.__infoFail = true; location.hash = '#/'; });
-  await page.waitForFunction(function () { return location.hash === '#/' || location.hash === ''; });
-  await page.evaluate(function () { location.hash = '#/account'; });
-  await page.waitForFunction(function () {
-    var err = document.getElementById('client-info-err');
-    var box = document.getElementById('client-info');
-    return err && err.textContent.indexOf('Could not load client info.') !== -1
-      && box && box.textContent.indexOf('Age ') === -1 && box.textContent.indexOf('Track a 10k') === -1;
-  });
-
-  await page.evaluate(function () {
-    window.__infoFail = false;
-    window.__infoHold = false;
-    window.__infoDelay = false;
-    var id = window.__userId;
-    window.__infoByUser[id] = { birthday: null, sex: null, height_cm: null, weight_kg: null, goals: [], goals_other: null };
-    location.hash = '#/';
-  });
-  await page.waitForFunction(function () { return location.hash === '#/' || location.hash === ''; });
-  await page.evaluate(function () { location.hash = '#/account'; });
-  await page.waitForSelector('#account-card');
-  await page.waitForFunction(function () { return !document.getElementById('client-info'); });
-
   for (var i = 0; i < ['enthusiast', 'trainer', 'master_trainer'].length; i++) {
     var plan = ['enthusiast', 'trainer', 'master_trainer'][i];
     await page.goto(URL + '?plan=' + plan + '#/account');
-    await page.waitForSelector('#client-info');
-    const text = await page.$eval('#client-info', function (el) { return el.textContent; });
-    assert.ok(text.indexOf('Birthday') !== -1 || text.indexOf('Age ') !== -1, plan);
+    await page.waitForSelector('#client-metrics');
+    await openFold('metrics');
+    const text = await page.$eval('#client-metrics', function (el) { return el.textContent; });
+    assert.ok(text.indexOf('Birthday') !== -1, plan);
     assert.strictEqual(await page.$('#client-info [data-client]'), null, plan);
+    assert.ok(await page.$('#client-biometrics'));
   }
 
   assert.deepStrictEqual(errors, []);

@@ -349,9 +349,33 @@ button.avatar{border:0;cursor:pointer}
 #client-info .client-pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 #client-info .goal-pill{display:inline-block;height:auto;min-height:0;margin:0;border:0;background:#eff6ff;color:var(--pri);border-radius:999px;padding:6px 12px;font-size:14px;font-weight:600;letter-spacing:0;text-transform:none;line-height:1.3}
 #client-info .goal-pill::before{content:none}
-#client-info-edit{display:inline;width:auto;height:auto;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:transparent;color:var(--pri);font-size:13px;font-weight:700;line-height:inherit;cursor:pointer;flex:none}
-#client-info-save{width:100%;margin-top:12px}
+#client-metrics-save,#client-goals-save,#client-bio-save{width:100%;margin-top:12px}
 #client-info .errs[hidden]{display:none}
+button.client-fold-h{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;height:auto;min-height:44px;margin:0;padding:2px 0;background:transparent;color:inherit;border-radius:0;text-align:left}
+button.client-fold-h .chev{display:inline-block;width:8px;height:8px;margin-right:4px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg);flex:none}
+button.client-fold-h[aria-expanded="true"] .chev{transform:rotate(-135deg)}
+.client-fold-body[hidden]{display:none !important}
+#client-info .bio-section{margin:16px 0 0}
+#bio-trainer-note{margin:0}
+#bio-gate{margin-top:12px}
+#bio-gate p{margin:0;font-size:15px;line-height:1.4}
+#bio-saved{margin:8px 0 0}
+.client-measures .seg{flex:1;min-width:0}
+#bio-vo2-note{min-height:44px;height:44px;resize:none;overflow:hidden;line-height:22px;padding:10px 12px}
+#bio-vo2-note::placeholder{color:var(--mute)}
+#bio-recovery-other[hidden]{display:none}
+.bio-girth{display:flex;align-items:center;gap:8px;margin-top:10px}
+.bio-girth-fields{flex:1;min-width:0}
+.bio-girth-fields input{width:100%}
+.bio-girth .seg{flex:none;width:132px}
+.bio-ratio{margin-top:8px;font-weight:700}
+.bio-ratio .client-k{display:inline;margin:0 6px 0 0}
+.bio-bp{display:flex;align-items:flex-start;gap:8px}
+.bio-bp-col{width:88px;flex:none}
+.bio-bp-col input{width:100%;text-align:center}
+.bio-bp-k{display:block;margin-top:4px;font-size:12px;font-weight:600;color:var(--mute);text-align:center}
+.bio-bp-mid{height:44px;display:flex;align-items:center;color:var(--mute);font-weight:700}
+#trainer-link-row{margin-top:12px}
 #account-signout,#header-signin{color:#d1d5db;font-size:14px;font-weight:600;text-decoration:none;padding:6px 0 6px 8px;white-space:nowrap;background:none;border:0;height:auto;min-height:0}
 #account-signout[hidden],#header-signin[hidden]{display:none !important}
 body:has(#profile-sheet) .bar{z-index:50}

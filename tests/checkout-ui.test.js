@@ -499,7 +499,7 @@ const paying = {
     { id: 'payer', email: 'ada@example.com', membership: 'free_client', intended_plan: null, access_approved: true, display_name: 'Ada Client' },
     { trainerId: 't1', trainerName: 'Coach Kim' }
   );
-  await linkedAccount.waitForSelector('[data-invite=end-self]');
+  await linkedAccount.waitForSelector('#trainer-connected');
   assert.strictEqual(await linkedAccount.$('#invite-code'), null);
   assert.ok((await linkedAccount.evaluate(function () { return document.getElementById('redeem').innerText; })).indexOf('Your trainer') !== -1);
   assert.ok((await linkedAccount.evaluate(function () { return document.getElementById('redeem').innerText; })).indexOf('Coach Kim') !== -1);
@@ -518,7 +518,7 @@ const paying = {
     { id: 'payer', email: 'ada@example.com', membership: 'enthusiast', intended_plan: 'enthusiast', access_approved: true, display_name: 'Ada Fan' },
     { trainerId: 't1', trainerName: 'Coach Kim' }
   );
-  await linkedFan.waitForSelector('[data-invite=end-self]');
+  await linkedFan.waitForSelector('#trainer-connected');
   assert.strictEqual(await linkedFan.$('#invite-code'), null);
   assert.strictEqual(await linkedFan.$('[data-invite=redeem]'), null);
 
@@ -535,7 +535,7 @@ const paying = {
     { id: 'payer', email: 'ada@example.com', membership: 'trainer', intended_plan: 'trainer', access_approved: true, display_name: 'Ada Coach' },
     { trainerId: 'm1', trainerName: 'Master Kim' }
   );
-  await linkedTrainer.waitForSelector('[data-invite=end-self]');
+  await linkedTrainer.waitForSelector('#trainer-connected');
   assert.strictEqual(await linkedTrainer.$('#invite-code'), null);
   assert.strictEqual(await linkedTrainer.$('[data-invite=redeem]'), null);
 
