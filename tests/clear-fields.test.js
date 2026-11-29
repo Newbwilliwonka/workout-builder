@@ -164,25 +164,56 @@ function ex(over) {
   await page.tap('[data-b="cfg.wm"]');
   await page.waitForFunction(function () { return document.querySelector('[data-b="cfg.wm"]').value === ''; });
   assert.strictEqual(await page.$eval('[data-b="cfg.ws"]', function (el) { return el.value; }), '45');
+  const timeWidth = await page.evaluate(function () {
+    return {
+      time: document.querySelector('[data-b="cfg.wm"]').getBoundingClientRect().width,
+      name: document.querySelector('[data-b="name"]').getBoundingClientRect().width
+    };
+  });
+  assert.ok(timeWidth.time < 64, String(timeWidth.time));
+  assert.ok(timeWidth.time < timeWidth.name / 2);
   await page.tap('h1');
   await new Promise(function (r) { setTimeout(r, 350); });
   assert.strictEqual(await page.$eval('[data-b="cfg.wm"]', function (el) { return el.value; }), '');
   await page.tap('[data-a=save]');
-  await page.waitForSelector('input.is-empty');
-  assert.strictEqual(await page.$eval('[data-b="cfg.wm"]', function (el) { return el.classList.contains('is-empty'); }), true);
-  assert.strictEqual(await page.$eval('[data-b="cfg.ws"]', function (el) { return el.classList.contains('is-empty'); }), false);
-  assert.ok((await page.$eval('#errs', function (el) { return el.textContent; })).indexOf('Fill in the highlighted fields.') !== -1);
-  await page.tap('[data-b="cfg.wm"]');
-  await page.keyboard.type('0');
-  await page.waitForFunction(function () { return !document.querySelector('[data-b="cfg.wm"]').classList.contains('is-empty'); });
+  await page.waitForFunction(function () { return location.hash.indexOf('/ex/') === -1; });
+  assert.strictEqual(await page.evaluate(function (key) {
+    return JSON.parse(localStorage.getItem(key)).workouts[0].items[1].modeConfig.workSec;
+  }, M.STORAGE_KEY), 45);
+
+  await page.goto(URL + '#/w/' + good.id + '/ex/' + plank.id);
+  await page.reload();
+  await page.waitForSelector('[data-b="cfg.ws"]');
+  await page.evaluate(function () {
+    var sec = document.querySelector('[data-b="cfg.ws"]');
+    var min = document.querySelector('[data-b="cfg.wm"]');
+    min.value = '';
+    sec.value = '90';
+    min.dispatchEvent(new Event('input', { bubbles: true }));
+    sec.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.tap('[data-a=save]');
+  await page.waitForFunction(function () { return location.hash.indexOf('/ex/') === -1; });
+  assert.strictEqual(await page.evaluate(function (key) {
+    return JSON.parse(localStorage.getItem(key)).workouts[0].items[1].modeConfig.workSec;
+  }, M.STORAGE_KEY), 90);
+  await page.goto(URL + '#/w/' + good.id + '/ex/' + plank.id);
+  await page.reload();
+  await page.waitForSelector('[data-b="cfg.wm"]');
+  assert.deepStrictEqual(await page.evaluate(function () {
+    return {
+      wm: document.querySelector('[data-b="cfg.wm"]').value,
+      ws: document.querySelector('[data-b="cfg.ws"]').value
+    };
+  }), { wm: '1', ws: '30' });
   await page.tap('[data-b="cfg.rs"]');
   await page.waitForFunction(function () { return document.querySelector('[data-b="cfg.rs"]').value === ''; });
   assert.strictEqual(await page.$eval('[data-b="cfg.rm"]', function (el) { return el.value; }), '0');
   await page.tap('[data-a=save]');
-  await page.waitForFunction(function () { return document.querySelector('[data-b="cfg.rs"]').classList.contains('is-empty'); });
+  await page.waitForFunction(function () { return location.hash.indexOf('/ex/') === -1; });
   assert.strictEqual(await page.evaluate(function (key) {
     return JSON.parse(localStorage.getItem(key)).workouts[0].items[1].modeConfig.restSec;
-  }, M.STORAGE_KEY), 15);
+  }, M.STORAGE_KEY), 0);
 
   await page.goto(URL + '#/programs');
   await page.reload();

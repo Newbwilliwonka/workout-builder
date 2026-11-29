@@ -212,9 +212,9 @@
   }
   function phaseHtml(kind, label, minId, secId, minVal, secVal) {
     return '<div class="circuit-phase ' + kind + '"><div class="kicker">' + label + '</div><div class="time wb-digits">' +
-      '<input id="' + minId + '" data-clear="1" data-req="1" type="text" inputmode="numeric" pattern="[0-9]*" aria-label="' + label + ' minutes" value="' + esc(minVal) + '" autocomplete="off"' + off() + '>' +
+      '<input id="' + minId + '" data-clear="1" data-req="1" maxlength="2" type="text" inputmode="numeric" pattern="[0-9]*" aria-label="' + label + ' minutes" value="' + esc(minVal) + '" autocomplete="off"' + off() + '>' +
       '<span>:</span>' +
-      '<input id="' + secId + '" data-clear="1" data-req="1" type="text" inputmode="numeric" pattern="[0-9]*" aria-label="' + label + ' seconds" value="' + esc(secVal) + '" autocomplete="off"' + off() + '>' +
+      '<input id="' + secId + '" data-clear="1" data-req="1" maxlength="2" type="text" inputmode="numeric" pattern="[0-9]*" aria-label="' + label + ' seconds" value="' + esc(secVal) + '" autocomplete="off"' + off() + '>' +
       '</div></div>';
   }
   function errorsHtml() {
@@ -355,7 +355,7 @@
       phaseHtml('work', 'Work', 'circuit-work-m', 'circuit-work-s', clockText.wm, clockText.ws) +
       phaseHtml('move', 'Move', 'circuit-move-m', 'circuit-move-s', clockText.mm, clockText.ms) +
       '<div class="circuit-phase rounds"><label class="kicker" for="circuit-rounds">Rounds</label>' +
-      '<input id="circuit-rounds" class="wb-digits" data-clear="1" data-req="1" type="text" inputmode="numeric" pattern="[0-9]*" value="' + esc(clockText.rounds) + '" autocomplete="off"' + off() + '></div></div>' +
+      '<input id="circuit-rounds" class="wb-digits" data-clear="1" data-req="1" maxlength="2" type="text" inputmode="numeric" pattern="[0-9]*" value="' + esc(clockText.rounds) + '" autocomplete="off"' + off() + '></div></div>' +
       '<p class="circuit-track" id="circuit-track">Tracking: time per station (editable)</p>';
     h += '<div class="circuit-actions">' +
       '<button type="button" class="pri circuit-start" data-act="save"' + (busy ? ' disabled' : '') + '>Save</button>' +
@@ -477,10 +477,25 @@
       }
     });
   }
+  function fillClockPair(minKey, secKey, minId, secId) {
+    var minEl = document.getElementById(minId);
+    var secEl = document.getElementById(secId);
+    if (minEl) clockText[minKey] = minEl.value;
+    if (secEl) clockText[secKey] = secEl.value;
+    var m = String(clockText[minKey] == null ? '' : clockText[minKey]).replace(/^\s+|\s+$/g, '');
+    var s = String(clockText[secKey] == null ? '' : clockText[secKey]).replace(/^\s+|\s+$/g, '');
+    if (m && !s) clockText[secKey] = '0';
+    else if (s && !m) clockText[minKey] = '0';
+    if (minEl) minEl.value = clockText[minKey];
+    if (secEl) secEl.value = clockText[secKey];
+  }
   function onSave() {
     if (!draft || busy || !ctx) return;
     var name = document.getElementById('circuit-name');
     if (name) draft.name = name.value;
+    if (!clockText) clockText = clockTextFrom(draft.clock);
+    fillClockPair('wm', 'ws', 'circuit-work-m', 'circuit-work-s');
+    fillClockPair('mm', 'ms', 'circuit-move-m', 'circuit-move-s');
     applyClockText();
     var payload = model().toPayload(draft);
     if (!payload.ok) {

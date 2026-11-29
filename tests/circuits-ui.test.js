@@ -411,18 +411,20 @@ async function shot(page, name) {
       el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, clientX: x + (delta ? 0 : 0), clientY: y + (delta || 0), pointerId: 9, button: 0 }));
     }, id, dy || 0);
   }
-  await poke('circuit-move-s', 0);
-  await page.waitForFunction(function () { return document.getElementById('circuit-move-s').value === ''; });
   await poke('circuit-work-s', 0);
   await page.waitForFunction(function () { return document.getElementById('circuit-work-s').value === ''; });
+  assert.strictEqual(await page.$eval('#circuit-work-m', function (el) { return el.value; }), '0');
+  await page.evaluate(function () { window.__blockSave = true; });
   await page.click('[data-act=save]');
   await page.waitForFunction(function () {
-    var err = document.getElementById('circuit-err');
     var sec = document.getElementById('circuit-work-s');
-    return err && err.textContent.indexOf('Enter the work time.') !== -1 && sec.classList.contains('is-empty') && sec.getAttribute('aria-invalid') === 'true';
+    return sec && (sec.value === '0' || sec.value === '00') && !sec.classList.contains('is-empty');
   });
-  assert.strictEqual(await page.$eval('#circuit-work-m', function (el) { return el.classList.contains('is-empty'); }), false);
-  assert.strictEqual(await page.$eval('#circuit-move-s', function (el) { return el.classList.contains('is-empty'); }), true);
+  await page.evaluate(function () { window.__releaseSave(true); });
+  await page.waitForFunction(function () {
+    var name = document.getElementById('circuit-name');
+    return name && name.disabled === false;
+  });
   await page.evaluate(function () {
     function fill(id, value) {
       var el = document.getElementById(id);

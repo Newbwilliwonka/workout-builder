@@ -87,8 +87,7 @@ textarea{height:auto;min-height:72px;padding:10px 12px}
 .seg button.on{background:var(--pri);border-color:var(--pri);color:#fff;font-weight:600}
 .time{display:flex;align-items:center;justify-content:flex-start;gap:6px;width:100%}
 .ex-form .time{justify-content:flex-start;align-self:flex-start}
-.time input,.ex-form .time input{width:70px;max-width:70px;flex:0 0 70px;text-align:center}
-.ex-form .time input{text-align:left;padding-left:12px}
+.time input,.ex-form .time input{width:4.5ch;max-width:4.5ch;flex:0 0 4.5ch;padding:0 2px;text-align:center}
 .time span{font-weight:700;font-size:20px}
 .errs{background:#fee2e2;color:var(--danger);border-radius:12px;padding:10px 12px;margin-top:14px}
 input.is-empty,select.is-empty,textarea.is-empty{border-color:var(--danger);box-shadow:0 0 0 2px var(--danger)}
@@ -888,10 +887,10 @@ body.circuit-on .circuit-phase+.circuit-phase{border-left:1px solid var(--line)}
 body.circuit-on .circuit-phase .kicker{margin:0 0 2px;font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
 body.circuit-on .circuit-phase .time{justify-content:center;gap:0}
 body.circuit-on .circuit-phase .time span{font-weight:700;font-size:20px;line-height:1.1}
-body.circuit-on .circuit-phase .time input,body.circuit-on .circuit-phase.rounds input{width:2.2ch;min-height:0;height:28px;padding:0;border:0;background:transparent;font-weight:700;font-size:22px;line-height:1;font-variant-numeric:tabular-nums;box-shadow:none}
+body.circuit-on .circuit-phase .time input,body.circuit-on .circuit-phase.rounds input{width:2.8ch;max-width:2.8ch;flex:0 0 2.8ch;min-height:0;height:28px;padding:0;border:0;background:transparent;font-weight:700;font-size:22px;line-height:1;font-variant-numeric:tabular-nums;box-shadow:none}
 body.circuit-on .circuit-phase .time input:first-child{text-align:right}
 body.circuit-on .circuit-phase .time input:last-child{text-align:left}
-body.circuit-on .circuit-phase.rounds input{width:3ch;color:var(--ink);text-align:center}
+body.circuit-on .circuit-phase.rounds input{width:3ch;max-width:3ch;flex:0 0 3ch;color:var(--ink);text-align:center}
 body.circuit-on .circuit-phase.work .time input,body.circuit-on .circuit-phase.work .time span{color:var(--pri)}
 body.circuit-on .circuit-phase.move .time input,body.circuit-on .circuit-phase.move .time span{color:#047857}
 body.circuit-on .circuit-track{margin:0;text-align:center;font-size:12px;font-weight:600;color:var(--mute)}
