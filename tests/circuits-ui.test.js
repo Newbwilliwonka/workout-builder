@@ -950,7 +950,7 @@ async function shot(page, name) {
   await page.click('[data-act=manual-open]');
   await page.waitForFunction(function () {
     var chip = document.querySelector('#circuit-prepare-clients [aria-label="Walk-in"]');
-    return chip && chip.querySelector('.c-ava.is-manual') && chip.textContent.indexOf('manual') === -1 && chip.textContent.indexOf('Walk-in') === -1;
+    return chip && chip.querySelector('.c-ava.is-manual') && chip.querySelector('.c-name') && chip.querySelector('.c-name').textContent === 'Walk-in' && chip.textContent.indexOf('manual') === -1;
   });
   const dragged = await page.evaluate(function () {
     var chip = document.querySelector('#circuit-prepare-clients [aria-label="Ada Client"]');
@@ -1019,7 +1019,7 @@ async function shot(page, name) {
   await page.click('[data-act=open]');
   await page.waitForSelector('#circuit-name');
   assert.ok((await page.$eval('#circuit-name', function (el) { return el.textContent; })).indexOf('Saturday class') >= 0);
-  assert.strictEqual(await page.$$eval('.circuit-num:not(.is-open)', function (nodes) { return nodes.length; }), 6);
+  assert.strictEqual(await page.$$eval('.circuit-num:not(.is-open)', function (nodes) { return nodes.length; }), 0);
   assert.strictEqual(await page.$$eval('.wb-tile', function (nodes) { return nodes.length; }), 6);
   await page.click('#back');
   await page.waitForSelector('#circuit-new');

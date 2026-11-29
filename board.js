@@ -68,7 +68,7 @@
     if (!view) return;
     view.stage.style.width = viewport.clientWidth + 'px';
     var sw = view.stage.offsetWidth || 1;
-    var sh = view.stage.offsetHeight || 1;
+    var sh = Math.max(view.stage.offsetHeight, view.stage.scrollHeight) || 1;
     var scale = Math.min(viewport.clientWidth / sw, viewport.clientHeight / sh);
     view.scale = clampScale(view, scale);
     view.x = (viewport.clientWidth - sw * view.scale) / 2;
