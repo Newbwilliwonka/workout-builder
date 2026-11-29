@@ -239,8 +239,21 @@ assert.ok(src.indexOf('updateUser({ password: password })') !== -1, 'updateUser'
   });
   await leave.goto(URL + '#type=recovery');
   await leave.waitForSelector('[data-auth=back-signin]');
+  await leave.evaluate(function () {
+    history.replaceState(null, '', location.pathname + '?code=leave-code&type=recovery&token_hash=leave-token' + location.hash);
+  });
   await leave.click('[data-auth=back-signin]');
-  await leave.waitForFunction(() => location.hash === '#/signin' && document.querySelector('h2').textContent === 'Sign in');
+  await leave.waitForFunction(function () {
+    var search = location.search || '';
+    var heading = document.querySelector('h2');
+    return location.hash === '#/signin'
+      && search.indexOf('code=') === -1
+      && search.indexOf('token_hash=') === -1
+      && search.indexOf('type=') === -1
+      && heading && heading.textContent === 'Sign in'
+      && document.body.innerText.indexOf('Set a new password') === -1
+      && document.body.innerText.indexOf('Checking your link') === -1;
+  });
   assert.strictEqual(await leave.evaluate(() => window.__signedOut || Number(sessionStorage.getItem('wb.testSignedOut') || 0)), 1);
   assert.strictEqual(await leave.evaluate(() => localStorage.getItem('wb.recovery')), null);
   await leave.evaluate(() => { location.hash = '#/'; });

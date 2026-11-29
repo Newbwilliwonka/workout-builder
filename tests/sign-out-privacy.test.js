@@ -253,7 +253,7 @@ function exercise() {
         var body = { version: 4, workouts: [workout], sessions: [], programs: [] };
         localStorage.setItem(storageKey, JSON.stringify(body));
         localStorage.setItem('wb.device-note', 'keep');
-        if (mode === 'share' || mode === 'refresh' || mode === 'free' || mode === 'hung') {
+        if (mode === 'share' || mode === 'refresh' || mode === 'free' || mode === 'hung' || mode === 'error') {
           localStorage.setItem('wb.ownSessions.v1', JSON.stringify([{
             id: 'se_alpha', workoutId: 'wo_alpha', workoutName: 'Alpha tracked', ownWork: true,
             startedAt: 1000, endedAt: 2000, results: [{ id: 'r1' }]
@@ -307,6 +307,7 @@ function exercise() {
         api.shareSetting = function () {
           window.__shareCalls = (window.__shareCalls || 0) + 1;
           if (mode === 'hung' && window.__shareCalls === 1) return new Promise(function () {});
+          if (mode === 'error') return Promise.resolve({});
           if (mode === 'share') {
             return new Promise(function (resolve) {
               window.__releaseShare = function () {
@@ -459,6 +460,19 @@ function exercise() {
   await free.waitForFunction(function () { return location.hash === '#/signin'; });
   assert.notStrictEqual(await free.evaluate(function () { return sessionStorage.getItem('wb.testShare'); }), '1');
   assert.ok((await leftover(free)).indexOf('Alpha workout') === -1);
+
+  var badShare = await openCase('error');
+  await install(badShare, 'error');
+  await badShare.goto(URL + '?case=error#/');
+  await badShare.waitForFunction(function () { return document.body.innerText.indexOf('Alpha workout') !== -1; });
+  await clickOut(badShare);
+  await badShare.waitForFunction(function () {
+    var err = document.getElementById('signout-save-err');
+    return err && err.textContent.indexOf("Couldn't save your data") !== -1;
+  });
+  assert.strictEqual(await badShare.evaluate(function () { return window.__signedOut || 0; }), 0);
+  assert.ok((await badShare.evaluate(function () { return localStorage.getItem('wb.ownSessions.v1') || ''; })).indexOf('Alpha tracked') !== -1);
+  assert.ok((await leftover(badShare)).indexOf('Alpha workout') !== -1);
 
   var hung = await openCase('hung');
   await install(hung, 'hung');

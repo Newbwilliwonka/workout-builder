@@ -2473,16 +2473,23 @@
     if (!window.WBSharing || !shareState) return false;
     return !!(shareState.busy || shareState.phase === 'loading' || shareLookup || shareSessionFlight);
   }
+  function shareSkipped(state) {
+    if (!state) return false;
+    if (state.confirmed === false) return true;
+    if (state.phase === 'unavailable') return true;
+    if (state.phase === 'ready' && state.enthusiast === false) return true;
+    return false;
+  }
   function waitShareReady() {
     if (!window.WBSharing || !shareBusy()) return Promise.resolve();
-    return new Promise(function (resolve, reject) {
+    return new Promise(function (resolve) {
       var done = false;
       var timer = setTimeout(function () {
         if (done) return;
         done = true;
         shareLookup = null;
         shareSessionFlight = false;
-        reject(new Error(SIGN_OUT_SAVE));
+        resolve();
       }, 8000);
       function succeed() {
         if (done) return;
@@ -2502,13 +2509,14 @@
   function flushShare() {
     if (!window.WBSharing || !WBAuth.pushOwn) return Promise.resolve();
     return waitShareReady().then(function () {
-      if (!WBSharing.shouldPush(shareState)) return;
       var log = WBSharing.readLog(localStorage);
       if (log == null) throw new Error(SIGN_OUT_SAVE);
       var body = WBSharing.payload(data, log);
       if (!body) throw new Error(SIGN_OUT_SAVE);
       var pending = (body.sessions && body.sessions.length) || (body.workouts && body.workouts.length);
       if (!pending) return;
+      if (shareSkipped(shareState)) return;
+      if (!WBSharing.shouldPush(shareState)) throw new Error(SIGN_OUT_SAVE);
       return Promise.resolve().then(function () {
         return WBAuth.pushOwn(body.workouts, body.sessions);
       }).then(function () {}, function () { throw new Error(SIGN_OUT_SAVE); });
@@ -2615,9 +2623,7 @@
   function reloadSignedOut() {
     var path = location.pathname || '/';
     if (path === '//' || path === '') path = '/';
-    var search = location.search || '';
-    if (search.indexOf('wbout=') === -1) search += (search ? '&' : '?') + 'wbout=1';
-    try { location.replace(path + search + '#/signin'); }
+    try { location.replace(path + '?wbout=1#/signin'); }
     catch (e) {
       signingOut = false;
       signOutBusy = false;
