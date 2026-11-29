@@ -412,7 +412,6 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
   await p.waitForFunction(function () { return typeof window.__countGate === 'function'; });
   await p.waitForSelector('#account-signout');
   await p.evaluate(function () {
-    window.WBAuth.session = function () { return Promise.resolve(null); };
     window.WBAuth.signOut = function () { return Promise.resolve(); };
   });
   await p.click('#account-signout');

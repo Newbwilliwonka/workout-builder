@@ -211,6 +211,194 @@ function exercise() {
   assert.ok(calendar.indexOf('Alpha tracked') === -1, calendar);
   assert.ok(calendar.indexOf('Alpha calendar') === -1, calendar);
 
+  async function openCase(name) {
+    var extra = await browser.newPage();
+    extra.on('pageerror', function (err) { errors.push(name + ' ' + String(err)); });
+    await extra.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+    return extra;
+  }
+  function install(extra, mode) {
+    return extra.evaluateOnNewDocument(function (a, b, storageKey, workout, mode) {
+      var id = a;
+      if (mode === 'mismatch') localStorage.setItem('wb.libraryOwner.v1', a);
+      else if (mode !== 'nosession') localStorage.setItem('wb.libraryOwner.v1', a);
+      var body = { version: 4, workouts: [workout], sessions: [], programs: [] };
+      localStorage.setItem(storageKey, JSON.stringify(body));
+      localStorage.setItem('wb.device-note', 'keep');
+      if (mode === 'share' || mode === 'refresh') {
+        localStorage.setItem('wb.ownSessions.v1', JSON.stringify([{
+          id: 'se_alpha', workoutId: 'wo_alpha', workoutName: 'Alpha tracked', ownWork: true,
+          startedAt: 1000, endedAt: 2000, results: [{ id: 'r1' }]
+        }]));
+      }
+      var current;
+      function patch(api) {
+        if (!api || api.__caseStub) return api;
+        api.__caseStub = true;
+        api.TURNSTILE_SITE_KEY = '';
+        api.session = function () {
+          if (mode === 'refresh' && window.__expire) return Promise.reject(new Error('JWT expired'));
+          return Promise.resolve({ user: { id: id, email: 'a@example.com' } });
+        };
+        api.freshSession = function () {
+          window.__refreshed = (window.__refreshed || 0) + 1;
+          if (mode === 'nosession') return Promise.resolve(null);
+          if (mode === 'switch') return Promise.resolve({ user: { id: b, email: 'b@example.com' } });
+          return Promise.resolve({ user: { id: id, email: 'a@example.com' } });
+        };
+        api.profile = function () {
+          return Promise.resolve({
+            id: id, email: 'a@example.com', membership: 'enthusiast', intended_plan: 'enthusiast',
+            access_approved: true, display_name: 'Ada'
+          });
+        };
+        api.signOut = function () {
+          window.__signedOut = (window.__signedOut || 0) + 1;
+          window.__shareBeforeSignOut = !!window.__sharePushed;
+          return Promise.resolve();
+        };
+        api.navBadges = function () { return Promise.resolve({ messages: 0, hub: 0, tracking: 0 }); };
+        api.workoutCopies = function () { return Promise.resolve([]); };
+        api.roster = function () { return Promise.resolve({ role: null, clients: [] }); };
+        api.myConnection = function () { return Promise.resolve(null); };
+        api.programEntries = function () { return Promise.resolve([]); };
+        api.programEntriesFor = function () { return Promise.resolve([]); };
+        api.calendarSessions = function () { return Promise.resolve([]); };
+        api.circuits = function () { return Promise.resolve([]); };
+        api.shareSetting = function () {
+          if (mode === 'share') {
+            return new Promise(function (resolve) {
+              window.__releaseShare = function () {
+                resolve({ on: true, enthusiast: true });
+              };
+            });
+          }
+          return Promise.resolve({ on: false, enthusiast: true });
+        };
+        api.pushOwn = function () { window.__sharePushed = true; return Promise.resolve(true); };
+        api.accountPull = function () {
+          if (mode !== 'inflight') return Promise.resolve([]);
+          window.__pullWaiting = true;
+          return new Promise(function (resolve) {
+            window.__releasePull = function () {
+              resolve([{
+                localId: 'wo_late', name: 'Late workout', items: [{ name: 'Row', sets: 1 }],
+                revisedAt: 9, deleted: false, createdAt: 8
+              }]);
+            };
+          });
+        };
+        api.accountImport = function (change) {
+          return Promise.resolve({ localId: change && change.localId, revisedAt: 3, deleted: false });
+        };
+        api.accountPush = function (change) {
+          return Promise.resolve({ localId: change && change.localId, revisedAt: 4, deleted: false, name: change && change.name, items: change && change.items });
+        };
+        api.saveProgramEntry = function () { return Promise.resolve(true); };
+        api.deleteProgramEntry = function () { return Promise.resolve(true); };
+        return api;
+      }
+      Object.defineProperty(window, 'WBAuth', {
+        configurable: true, enumerable: true,
+        get: function () { return current; },
+        set: function (v) { current = patch(v); }
+      });
+    }, A, B, M.STORAGE_KEY, {
+      id: 'wo_alpha', name: 'Alpha workout', items: [exercise()], createdAt: 1000, updatedAt: 1000
+    }, mode);
+  }
+  async function keysOf(extra) {
+    return extra.evaluate(function () {
+      var keys = [];
+      for (var i = 0; i < localStorage.length; i++) {
+        var key = localStorage.key(i) || '';
+        if (key.indexOf('wb.') === 0) keys.push(key);
+      }
+      return keys;
+    });
+  }
+  async function clickOut(extra) {
+    await extra.evaluate(function () { location.hash = '#/account'; });
+    await extra.waitForFunction(function () {
+      var link = document.getElementById('account-signout');
+      return link && !link.hidden;
+    });
+    await extra.click('#account-signout');
+  }
+
+  var inflight = await openCase('inflight');
+  await install(inflight, 'inflight');
+  await inflight.goto(URL + '?case=inflight#/');
+  await inflight.waitForFunction(function () { return window.__pullWaiting === true; });
+  await clickOut(inflight);
+  await new Promise(function (r) { setTimeout(r, 300); });
+  assert.strictEqual(await inflight.evaluate(function () { return window.__signedOut || 0; }), 0);
+  await inflight.evaluate(function () { window.__releasePull(); });
+  await inflight.waitForFunction(function () { return window.__signedOut === 1; });
+  await new Promise(function (r) { setTimeout(r, 200); });
+  assert.deepStrictEqual(await keysOf(inflight), []);
+  assert.ok((await inflight.evaluate(function () { return localStorage.getItem('wb.data.v1') || ''; })).indexOf('Late workout') === -1);
+
+  var missing = await openCase('nosession');
+  await install(missing, 'nosession');
+  await missing.goto(URL + '?case=nosession#/');
+  await missing.waitForFunction(function () { return document.body.innerText.indexOf('Alpha workout') !== -1; });
+  await clickOut(missing);
+  await missing.waitForFunction(function () {
+    var err = document.getElementById('signout-save-err');
+    return err && err.textContent.indexOf("Couldn't save your data") !== -1;
+  });
+  assert.strictEqual(await missing.evaluate(function () { return window.__signedOut || 0; }), 0);
+  assert.ok((await keysOf(missing)).indexOf('wb.device-note') !== -1);
+  assert.ok((await missing.evaluate(function () { return localStorage.getItem('wb.data.v1') || ''; })).indexOf('Alpha workout') !== -1);
+
+  var mismatch = await openCase('mismatch');
+  await install(mismatch, 'mismatch');
+  await mismatch.goto(URL + '?case=mismatch#/');
+  await mismatch.waitForFunction(function () { return document.body.innerText.indexOf('Alpha workout') !== -1; });
+  await mismatch.evaluate(function () { location.hash = '#/account'; });
+  await mismatch.waitForFunction(function () {
+    var link = document.getElementById('account-signout');
+    return link && !link.hidden;
+  });
+  await mismatch.evaluate(function (owner) {
+    localStorage.setItem('wb.libraryOwner.v1', owner);
+    document.getElementById('account-signout').click();
+  }, B);
+  await mismatch.waitForFunction(function () {
+    var err = document.getElementById('signout-save-err');
+    return err && err.textContent.indexOf("Couldn't save your data") !== -1;
+  });
+  assert.strictEqual(await mismatch.evaluate(function () { return window.__signedOut || 0; }), 0);
+  assert.ok((await mismatch.evaluate(function () { return localStorage.getItem('wb.data.v1') || ''; })).indexOf('Alpha workout') !== -1);
+
+  var share = await openCase('share');
+  await install(share, 'share');
+  await share.goto(URL + '?case=share#/');
+  await share.waitForFunction(function () { return document.body.innerText.indexOf('Alpha workout') !== -1; });
+  await clickOut(share);
+  await new Promise(function (r) { setTimeout(r, 200); });
+  assert.strictEqual(await share.evaluate(function () { return window.__signedOut || 0; }), 0);
+  await share.evaluate(function () { window.__releaseShare(); });
+  await share.waitForFunction(function () { return window.__signedOut === 1 && window.__shareBeforeSignOut === true; });
+  assert.deepStrictEqual(await keysOf(share), []);
+
+  var refresh = await openCase('refresh');
+  await install(refresh, 'refresh');
+  await refresh.goto(URL + '?case=refresh#/');
+  await refresh.waitForFunction(function () { return document.body.innerText.indexOf('Alpha workout') !== -1; });
+  await refresh.evaluate(function () { location.hash = '#/account'; });
+  await refresh.waitForFunction(function () {
+    var link = document.getElementById('account-signout');
+    return link && !link.hidden;
+  });
+  await refresh.evaluate(function () {
+    window.__expire = true;
+    document.getElementById('account-signout').click();
+  });
+  await refresh.waitForFunction(function () { return window.__signedOut === 1 && window.__refreshed > 0; });
+  assert.deepStrictEqual(await keysOf(refresh), []);
+
   assert.deepStrictEqual(errors, []);
   console.log('SIGN OUT PRIVACY OK');
   await browser.close();

@@ -33,6 +33,7 @@ assert.ok(src.indexOf('updateUser({ password: password })') !== -1, 'updateUser'
         sessionStorage.setItem('wb.testReady', '1');
       } catch (e) {}
       window.__resetSource = String(v.requestPasswordReset || '');
+          v.freshSession = function () { return Promise.resolve(cfg.session || null); };
           v.session = function () {
             if (cfg.consumeCode && !window.__consumed) {
               window.__consumed = true;
@@ -155,7 +156,7 @@ assert.ok(src.indexOf('updateUser({ password: password })') !== -1, 'updateUser'
 
   const none = { membership: 'none', intended_plan: null };
   const setPass = await open({
-    session: { user: { id: 'u', email: 'ada@example.com' } },
+    session: { user: { id: '11111111-1111-4111-8111-111111111111', email: 'ada@example.com' } },
     profile: none,
     clearHash: true
   });
@@ -192,7 +193,7 @@ assert.ok(src.indexOf('updateUser({ password: password })') !== -1, 'updateUser'
   await setPass.screenshot({ path: '/opt/cursor/artifacts/password_updated_subscriptions.png' });
 
   const home = await open({
-    session: { user: { id: 'u', email: 'ada@example.com' } },
+    session: { user: { id: '11111111-1111-4111-8111-111111111111', email: 'ada@example.com' } },
     profile: { membership: 'none', intended_plan: 'enthusiast' },
     clearHash: true
   });
@@ -205,7 +206,7 @@ assert.ok(src.indexOf('updateUser({ password: password })') !== -1, 'updateUser'
   assert.ok(['', '#', '#/'].indexOf(await home.evaluate(() => location.hash)) !== -1);
 
   const confirm = await open({
-    session: { user: { id: 'u', email: 'ada@example.com' } },
+    session: { user: { id: '11111111-1111-4111-8111-111111111111', email: 'ada@example.com' } },
     profile: none,
     consumeCode: true
   });
@@ -214,7 +215,7 @@ assert.ok(src.indexOf('updateUser({ password: password })') !== -1, 'updateUser'
   assert.ok(!(await confirm.evaluate(() => document.body.innerText.indexOf('Set a new password') !== -1 && document.querySelector('#new-pass'))));
 
   const weak = await open({
-    session: { user: { id: 'u', email: 'ada@example.com' } },
+    session: { user: { id: '11111111-1111-4111-8111-111111111111', email: 'ada@example.com' } },
     profile: none,
     clearHash: true,
     updateError: 'Password should be at least 8 characters'
@@ -227,7 +228,7 @@ assert.ok(src.indexOf('updateUser({ password: password })') !== -1, 'updateUser'
   await weak.waitForFunction(() => document.body.innerText.indexOf('at least 8 characters') !== -1 && document.querySelector('#new-pass'));
 
   const leave = await open({
-    session: { user: { id: 'u', email: 'ada@example.com' } },
+    session: { user: { id: '11111111-1111-4111-8111-111111111111', email: 'ada@example.com' } },
     profile: none,
     clearHash: true
   });
@@ -241,7 +242,7 @@ assert.ok(src.indexOf('updateUser({ password: password })') !== -1, 'updateUser'
   await leave.waitForFunction(() => (location.hash === '' || location.hash === '#') && document.body.innerText.indexOf('Simple Plans for Every Coach') !== -1 && !document.querySelector('[data-a=new]') && document.getElementById('header-signin').hidden);
 
   const again = await open({
-    session: { user: { id: 'u', email: 'ada@example.com' } },
+    session: { user: { id: '11111111-1111-4111-8111-111111111111', email: 'ada@example.com' } },
     profile: none,
     clearHash: true
   });
@@ -258,7 +259,7 @@ assert.ok(src.indexOf('updateUser({ password: password })') !== -1, 'updateUser'
 
   const UNREAD = 'Could not check your reset link. Try again.';
   const flaky = await open({
-    session: { user: { id: 'u', email: 'ada@example.com' } },
+    session: { user: { id: '11111111-1111-4111-8111-111111111111', email: 'ada@example.com' } },
     profile: none,
     clearHash: true
   });

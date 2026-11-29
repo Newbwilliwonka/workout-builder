@@ -40,10 +40,10 @@ const ART = '/opt/cursor/artifacts';
       api.session = function () {
         if (window.__mode === 'out') return Promise.resolve(null);
         if (window.__mode === 'waiting' || window.__mode === 'held' || window.__mode === 'held-ok' || window.__mode === 'held-done') {
-          return Promise.resolve({ user: { id: 'pat', email: 'pat@example.com' } });
+          return Promise.resolve({ user: { id: '11111111-1111-4111-8111-111111111111', email: 'pat@example.com' } });
         }
-        if (window.__mode === 'member') return Promise.resolve({ user: { id: 'member', email: 'member@example.com' } });
-        return Promise.resolve({ user: { id: 'admin', email: 'kinisiathletics@gmail.com' } });
+        if (window.__mode === 'member') return Promise.resolve({ user: { id: '22222222-2222-4222-8222-222222222222', email: 'member@example.com' } });
+        return Promise.resolve({ user: { id: '33333333-3333-4333-8333-333333333333', email: 'kinisiathletics@gmail.com' } });
       };
       api.freshSession = function () { return api.session(); };
       api.signIn = function (email, password) {

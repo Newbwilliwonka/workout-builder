@@ -49,6 +49,7 @@ function badge(page, id) {
         }
         return Promise.resolve(session);
       };
+      api.freshSession = function () { return api.session(); };
       api.profile = function () {
         return Promise.resolve({
           id: userId,
@@ -265,7 +266,6 @@ function badge(page, id) {
     location.hash = '#/account';
   });
   await page.waitForFunction(function () { return location.hash.indexOf('#/account') === 0; });
-  await page.evaluate(function () { window.__signedIn = false; });
   await page.click('#account-signout');
   await page.waitForFunction(function () {
     var links = document.getElementById('nav-links');

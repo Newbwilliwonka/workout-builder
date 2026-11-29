@@ -5,8 +5,12 @@
   var M = window.WB, app = document.getElementById('app'), titleEl = document.getElementById('title'), backBtn = document.getElementById('back');
   var data = M.load(localStorage), selected = {}, draft = null;
 
-  function persist() { archiveCurrent(); M.save(localStorage, data); scheduleCopySave(); scheduleSharePush(); if (!applyingLibrary) scheduleAccountSync(); scheduleGuestSave(); }
-  function persistLocal() { archiveCurrent(); M.save(localStorage, data); }
+  var signingOut = false;
+  function persist() {
+    if (signingOut) return;
+    archiveCurrent(); M.save(localStorage, data); scheduleCopySave(); scheduleSharePush(); if (!applyingLibrary) scheduleAccountSync(); scheduleGuestSave();
+  }
+  function persistLocal() { if (signingOut) return; archiveCurrent(); M.save(localStorage, data); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function getW(id) {
     var found = data.workouts.filter(function (w) { return w && String(w.id) === String(id); })[0];
@@ -832,7 +836,7 @@
     if (el) el.innerHTML = esc(model.text) + (model.plans ? ' <a href="#/subscriptions">See plans</a>' : '');
   }
   function applyLibraryRows(rows) {
-    if (!window.WBLibrary) return;
+    if (signingOut || !window.WBLibrary) return;
     absorbUserDrops(pendingDrops);
     var drops = userMap(WBLibrary.DROP_KEY, libraryUserId);
     var stored = M.load(localStorage);
@@ -1131,6 +1135,7 @@
     });
   }
   function runAccountSync() {
+    if (signingOut) return Promise.resolve();
     if (!window.WBLibrary || !WBAuth.accountPull || !WBAuth.accountImport || !WBAuth.accountPush) return Promise.resolve();
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       if (libraryUserId || libraryOwner()) setLibraryStatus('offline', '');
@@ -1142,6 +1147,7 @@
     try { pending = readSession(); } catch (e) { return Promise.resolve(); }
     var beforeSig = listSig(data.workouts);
     return Promise.resolve(pending).then(function (session) {
+      if (signingOut) return;
       var userId = accountUserId(session);
       if (!userId) return;
       var switching = !!(libraryOwner() && libraryOwner() !== userId);
@@ -1164,22 +1170,28 @@
       // Workouts that arrive from the account are not copied back as if this phone built them.
       if (!readSeed(libraryUserId)) writeUserMap(LIBRARY_SEED_KEY, libraryUserId, WBLibrary.seedIds(null, data.workouts));
       return pullAccount().then(function (rows) {
+        if (signingOut) return { stopped: true };
         try { applyLibraryRows(rows); }
         catch (err) { return { pullError: err }; }
         return { rows: rows };
       }, function (err) {
+        if (signingOut) return { stopped: true };
         return { pullError: err };
       }).then(function (pulled) {
+        if (signingOut || (pulled && pulled.stopped)) return;
         var outcome = blankOutcome();
         if (pulled && pulled.pullError) noteFailure(outcome, pulled.pullError);
         if (outcome.missing || outcome.auth || outcome.offline) return outcome;
         return importPending().then(function (imported) {
+          if (signingOut) return;
           mergeOutcome(outcome, imported);
           if (outcome.missing || outcome.auth) return outcome;
           return pushAccountChanges().then(function (pushed) {
+            if (signingOut) return;
             mergeOutcome(outcome, pushed);
             if (outcome.missing || outcome.auth) return outcome;
             return flushClientQueue().then(function (flushed) {
+              if (signingOut) return;
               mergeOutcome(outcome, flushed);
               return outcome;
             });
@@ -1187,11 +1199,12 @@
         });
       });
     }).then(function (outcome) {
-      if (!outcome) return;
+      if (signingOut || !outcome) return;
       applyOutcome(outcome);
       // A refused save must not hide workouts the account just sent.
       finishLibraryView(beforeSig);
     }).catch(function (err) {
+      if (signingOut) return;
       if (libraryMissing(err)) { libraryOff = true; setLibraryStatus('', ''); paintLibraryStatus(); return; }
       var outcome = blankOutcome();
       noteFailure(outcome, err);
@@ -1200,12 +1213,13 @@
     });
   }
   function scheduleAccountSync() {
-    if (libraryOff || applyingLibrary || !window.WBLibrary || !WBAuth.accountPull) return;
+    if (signingOut || libraryOff || applyingLibrary || !window.WBLibrary || !WBAuth.accountPull) return;
     if (libraryFlight) { libraryAgain = true; return; }
     libraryAgain = false;
     libraryFlight = runAccountSync().then(finishSync, finishSync);
     function finishSync() {
       libraryFlight = null;
+      if (signingOut) { libraryAgain = false; return; }
       if (libraryAgain && !libraryOff) { libraryAgain = false; scheduleAccountSync(); }
     }
   }
@@ -2458,14 +2472,43 @@
       return chain.then(function () { return WBAuth.deleteProgramEntry((drops[id] && drops[id].ownerId) || '', id); });
     }, pending);
   }
+  function shareBusy() {
+    if (!window.WBSharing || !shareState) return false;
+    return !!(shareState.busy || shareState.phase === 'loading' || shareLookup || shareSessionFlight);
+  }
+  function waitShareReady(left) {
+    if (!window.WBSharing) return Promise.resolve();
+    if (!shareBusy()) return Promise.resolve();
+    if (shareState && shareState.phase === 'loading' && !shareLookup && !shareState.busy && !shareSessionFlight) ensureShare();
+    var pending = shareLookup || Promise.resolve();
+    return pending.then(function () {
+      if (!shareBusy()) return;
+      if (!left) throw new Error(SIGN_OUT_SAVE);
+      return new Promise(function (resolve) { setTimeout(resolve, 30); }).then(function () {
+        return waitShareReady(left - 1);
+      });
+    });
+  }
   function flushShare() {
-    if (!window.WBSharing || !WBAuth.pushOwn || !WBSharing.shouldPush(shareState)) return Promise.resolve();
-    var log = WBSharing.readLog(localStorage);
-    if (!Array.isArray(log)) return Promise.reject(new Error(SIGN_OUT_SAVE));
-    var body = WBSharing.payload(data, log);
-    if (!body) return Promise.reject(new Error(SIGN_OUT_SAVE));
-    if (!body.workouts.length && !body.sessions.length) return Promise.resolve();
-    return Promise.resolve().then(function () { return WBAuth.pushOwn(body.workouts, body.sessions); });
+    if (!window.WBSharing || !WBAuth.pushOwn) return Promise.resolve();
+    return waitShareReady(40).then(function () {
+      if (shareBusy()) throw new Error(SIGN_OUT_SAVE);
+      var log = WBSharing.readLog(localStorage);
+      if (log == null) throw new Error(SIGN_OUT_SAVE);
+      var body = WBSharing.payload(data, log);
+      if (!body) throw new Error(SIGN_OUT_SAVE);
+      var pending = (body.sessions && body.sessions.length) || (body.workouts && body.workouts.length);
+      if (!pending) return;
+      if (!shareState || shareState.phase === 'loading' || shareState.phase === 'error' || shareState.busy) {
+        throw new Error(SIGN_OUT_SAVE);
+      }
+      if (!WBSharing.shouldPush(shareState)) {
+        if (shareState.phase === 'ready' && shareState.confirmed === false) return;
+        if (shareState.phase === 'unavailable') return;
+        throw new Error(SIGN_OUT_SAVE);
+      }
+      return Promise.resolve().then(function () { return WBAuth.pushOwn(body.workouts, body.sessions); });
+    });
   }
   function flushCopies() {
     if (!window.WBSends || !WBAuth.saveWorkoutCopy) return Promise.resolve();
@@ -2485,26 +2528,39 @@
       if (WBCircuitHistory.pendingCount(userId)) throw new Error(SIGN_OUT_SAVE);
     }, function () { throw new Error(SIGN_OUT_SAVE); });
   }
+  function readSignOutSession() {
+    if (!WBAuth.freshSession) return Promise.reject(new Error(SIGN_OUT_SAVE));
+    return Promise.resolve().then(function () { return WBAuth.freshSession(); });
+  }
+  function sameSignOutUser(session, userId) {
+    return !!(session && session.user && accountUserId(session) === userId);
+  }
   function uploadDeviceData() {
-    if (!WBAuth.session) return Promise.resolve();
-    return Promise.resolve().then(function () { return WBAuth.session(); }).then(function (session) {
-      if (!session || !session.user) return;
+    return readSignOutSession().then(function (session) {
+      if (!session || !session.user) throw new Error(SIGN_OUT_SAVE);
       if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error(SIGN_OUT_SAVE);
       var userId = accountUserId(session);
-      if (!userId) return;
+      if (!userId) throw new Error(SIGN_OUT_SAVE);
       var owner = libraryOwner();
-      var workouts = (!owner || owner === userId) ? flushWorkouts() : Promise.resolve();
+      if ((owner && owner !== userId) || (libraryUserId && libraryUserId !== userId)) throw new Error(SIGN_OUT_SAVE);
       if (!libraryUserId) libraryUserId = userId;
-      var wait = libraryFlight || Promise.resolve();
-      return wait.then(function () { return workouts; }).then(function () {
+      function still() {
+        return readSignOutSession().then(function (next) {
+          if (!sameSignOutUser(next, userId)) throw new Error(SIGN_OUT_SAVE);
+        });
+      }
+      var flight = libraryFlight || Promise.resolve();
+      return flight.then(function () { return still(); }).then(function () {
+        return flushWorkouts();
+      }).then(function () { return still(); }).then(function () {
         return flushPrograms();
-      }).then(function () {
+      }).then(function () { return still(); }).then(function () {
         return flushShare();
-      }).then(function () {
+      }).then(function () { return still(); }).then(function () {
         return flushCopies();
-      }).then(function () {
+      }).then(function () { return still(); }).then(function () {
         return flushCircuits(userId);
-      });
+      }).then(function () { return still(); });
     });
   }
   function wipeDeviceData() {
@@ -2553,10 +2609,21 @@
     if (app) app.insertAdjacentHTML('afterbegin', '<div class="errs" id="signout-save-err">' + esc(SIGN_OUT_SAVE) + '</div>');
   }
   function finishSignOut() {
-    return uploadDeviceData().then(function () {
+    signingOut = true;
+    var flight = libraryFlight;
+    return Promise.resolve(flight).then(function () {
+      return uploadDeviceData();
+    }).then(function () {
       return WBAuth.signOut();
     }).then(function () {
+      libraryAgain = false;
+      libraryFlight = null;
+      stopPushRetry();
+      stopShareRetry();
       return wipeDeviceData();
+    }, function (err) {
+      signingOut = false;
+      throw err;
     });
   }
   function signOutFromAccount() {

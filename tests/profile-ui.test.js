@@ -35,7 +35,7 @@ const PROMPT = 'To protect your email account from spammers, please enter a name
     window.__profile = profile;
     window.__signedOut = false;
     window.__photo = null;
-    var session = { user: { id: 'allow-test', email: 'kinisiathletics@gmail.com' } };
+    var session = { user: { id: '11111111-1111-4111-8111-111111111111', email: 'kinisiathletics@gmail.com' } };
     var current;
     function patch(api) {
       if (api) api.TURNSTILE_SITE_KEY = '';
