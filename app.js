@@ -3092,7 +3092,11 @@
       service_type: result.fields.service_type
     }));
     function pinSavedNow() {
-      if (window.WBPlaces && WBPlaces.hasSavedProfilePin) return !!WBPlaces.hasSavedProfilePin();
+      if (window.WBPlaces && WBPlaces.hasSavedProfilePin) {
+        if (WBPlaces.hasSavedProfilePin()) return true;
+        if (WBPlaces.profilePinUnconfirmed && WBPlaces.profilePinUnconfirmed()) return true;
+        return false;
+      }
       var remove = document.getElementById('pin-remove');
       return !!(remove && !remove.hidden);
     }

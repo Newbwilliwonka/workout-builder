@@ -20,6 +20,7 @@ const TIERS = ['free_client', 'enthusiast', 'trainer', 'master_trainer'];
     await p.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
     await p.evaluateOnNewDocument(function (start) {
       window.__profile = start;
+      window.__holdServiceLoad = !!start.holdService;
       window.__servicePin = null;
       window.__clientPin = null;
       var session = { user: { id: '11111111-1111-4111-8111-111111111111', email: 'member@example.com' } };
@@ -56,7 +57,17 @@ const TIERS = ['free_client', 'enthusiast', 'trainer', 'master_trainer'];
           window.__saved = Object.assign({}, fields);
           return Promise.resolve(Object.assign({}, window.__profile));
         };
-        api.myServiceLocations = function () { return Promise.resolve(window.__servicePin ? [window.__servicePin] : []); };
+        api.myServiceLocations = function () {
+          if (window.__holdServiceLoad) {
+            return new Promise(function (resolve, reject) {
+              window.__releaseServiceLoad = function (rows, err) {
+                if (err) reject(err);
+                else resolve(rows || []);
+              };
+            });
+          }
+          return Promise.resolve(window.__servicePin ? [window.__servicePin] : []);
+        };
         api.saveServiceLocation = function (pin) {
           window.__servicePin = Object.assign({ id: 'svc', slot: 1 }, pin);
           return Promise.resolve(window.__servicePin);
@@ -353,6 +364,53 @@ const TIERS = ['free_client', 'enthusiast', 'trainer', 'master_trainer'];
   assert.strictEqual(await coach.evaluate(function () { return window.__saved.display_name; }), 'Ace');
   assert.strictEqual(await coach.evaluate(function () { return window.__saved.service_type; }), 'in_person');
   await coach.close();
+
+  const raced = await boot(base('trainer', {
+    display_name: 'Ace',
+    listed: true,
+    service_type: 'in_person',
+    holdService: true
+  }));
+  await raced.goto(URL + '#/account', { waitUntil: 'domcontentloaded' });
+  await raced.waitForSelector('#profile-edit');
+  await raced.click('#profile-edit');
+  await raced.waitForSelector('#pin-query');
+  await stubSearch(raced, 'Dallas', 'Texas');
+  await raced.type('#pin-query', 'Dallas');
+  await raced.evaluate(function () { document.getElementById('pin-search').requestSubmit(); });
+  await raced.waitForFunction(function () { return document.getElementById('pin-place').value === 'Dallas, Texas'; });
+  await raced.evaluate(function () {
+    window.__releaseServiceLoad([{
+      latitude: 30.2672,
+      longitude: -97.7431,
+      city: 'Austin',
+      region: 'Texas',
+      country: 'United States'
+    }]);
+  });
+  await raced.waitForFunction(function () { return window.WBPlaces.hasSavedProfilePin() === true; });
+  assert.strictEqual(await raced.$eval('#pin-place', function (el) { return el.value; }), 'Dallas, Texas');
+  await raced.click('#profile-save');
+  await raced.waitForFunction(function () { return !document.getElementById('profile-sheet'); });
+  assert.strictEqual(await raced.evaluate(function () { return window.__saved.display_name; }), 'Ace');
+  await raced.close();
+
+  const missed = await boot(base('trainer', {
+    display_name: 'Ace',
+    listed: true,
+    service_type: 'in_person',
+    holdService: true
+  }));
+  await missed.goto(URL + '#/account', { waitUntil: 'domcontentloaded' });
+  await missed.waitForSelector('#profile-edit');
+  await missed.click('#profile-edit');
+  await missed.waitForSelector('#profile-save');
+  await missed.evaluate(function () { window.__releaseServiceLoad(null, new Error('Network down')); });
+  await missed.waitForFunction(function () { return window.WBPlaces.profilePinReady() && window.WBPlaces.profilePinUnconfirmed(); });
+  await missed.click('#profile-save');
+  await missed.waitForFunction(function () { return !document.getElementById('profile-sheet'); });
+  assert.strictEqual(await missed.evaluate(function () { return window.__saved && window.__saved.display_name; }), 'Ace');
+  await missed.close();
 
   const master = await boot(base('master_trainer'));
   await locked(master);

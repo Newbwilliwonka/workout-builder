@@ -19,6 +19,7 @@
   var reverseTimer = null;
   var profilePinSavedFlag = false;
   var profilePinReadyFlag = true;
+  var profilePinUnconfirmedFlag = false;
   var profilePinWait = Promise.resolve();
   var profilePinSettle = null;
 
@@ -144,6 +145,7 @@
       profileMap = null;
     }
     profilePinSavedFlag = false;
+    profilePinUnconfirmedFlag = false;
     finishPinLoad();
   }
   function bindProfilePin() {
@@ -154,6 +156,7 @@
     if (!mapEl) return;
     profilePinSavedFlag = false;
     profilePinReadyFlag = false;
+    profilePinUnconfirmedFlag = false;
     profilePinWait = new Promise(function (resolve) { profilePinSettle = resolve; });
     var L = root.L;
     var draft = null;
@@ -178,6 +181,7 @@
     }
     function setSaved(on) {
       profilePinSavedFlag = !!on;
+      if (on) profilePinUnconfirmedFlag = false;
       var section = el('profile-pin');
       if (section) section.setAttribute('data-pin-saved', on ? '1' : '0');
       setRemoveVisible(!!on);
@@ -395,7 +399,7 @@
       return;
     }
     load().then(function (rows) {
-      if (token !== pinToken || touched) return;
+      if (token !== pinToken) return;
       var pin = null;
       if (Array.isArray(rows)) {
         rows.forEach(function (row) {
@@ -405,26 +409,32 @@
       } else if (rows && typeof rows === 'object') {
         pin = rows;
       }
-      if (!pin) return;
-      var lat = Number(pin.latitude);
-      var lng = Number(pin.longitude);
-      if (!finite(lat) || !finite(lng)) return;
-      draft = {
-        latitude: lat,
-        longitude: lng,
-        city: clean(pin.city),
-        region: clean(pin.region || pin.state),
-        country: clean(pin.country)
-      };
-      showMarker(lat, lng, 12);
-      setPlace(draft.city, draft.region);
-      setSaved(true);
-      setSaveEnabled(false);
-      setTimeout(function () {
-        if (profileMap && token === pinToken) profileMap.invalidateSize();
-      }, 60);
+      var lat = pin ? Number(pin.latitude) : NaN;
+      var lng = pin ? Number(pin.longitude) : NaN;
+      if (pin && finite(lat) && finite(lng)) {
+        if (!touched) {
+          draft = {
+            latitude: lat,
+            longitude: lng,
+            city: clean(pin.city),
+            region: clean(pin.region || pin.state),
+            country: clean(pin.country)
+          };
+          showMarker(lat, lng, 12);
+          setPlace(draft.city, draft.region);
+          setSaveEnabled(false);
+          setTimeout(function () {
+            if (profileMap && token === pinToken) profileMap.invalidateSize();
+          }, 60);
+        }
+        setSaved(true);
+        return;
+      }
+      if (!touched && !profilePinSavedFlag) setSaved(false);
     }, function (err) {
-      if (token !== pinToken || touched) return;
+      if (token !== pinToken) return;
+      if (!profilePinSavedFlag) profilePinUnconfirmedFlag = true;
+      if (touched) return;
       var msg = (err && err.message) || '';
       if (/not available yet/i.test(msg)) setError(msg);
     }).then(function () {
@@ -448,6 +458,7 @@
     reversePlace: reversePlace,
     bindProfilePin: bindProfilePin,
     hasSavedProfilePin: function () { return profilePinSavedFlag; },
+    profilePinUnconfirmed: function () { return profilePinUnconfirmedFlag; },
     profilePinReady: function () { return profilePinReadyFlag; },
     whenProfilePin: function () { return profilePinWait; },
     invalidateProfilePin: invalidateProfilePin,
