@@ -541,7 +541,7 @@ const TIERS = ['free_client', 'enthusiast', 'trainer', 'master_trainer'];
     var section = document.getElementById('profile-pin');
     return {
       shown: !document.getElementById('pin-loading').hidden,
-      spin: !!document.querySelector('#pin-loading .pin-spin'),
+      spin: !!document.querySelector('#pin-loading .face-spin img[src="img/spinner-face.png"]'),
       query: document.getElementById('pin-query').disabled,
       go: document.getElementById('pin-go').disabled,
       remove: document.getElementById('pin-remove').disabled,
@@ -584,7 +584,7 @@ const TIERS = ['free_client', 'enthusiast', 'trainer', 'master_trainer'];
   });
   var saveStarted = Date.now();
   await spin.click('#profile-save');
-  await spin.waitForSelector('#profile-save .save-spin');
+  await spin.waitForSelector('#profile-save .face-spin');
   const saving = await spin.evaluate(function () {
     var sheet = document.getElementById('profile-sheet');
     var save = document.getElementById('profile-save');
@@ -593,7 +593,7 @@ const TIERS = ['free_client', 'enthusiast', 'trainer', 'master_trainer'];
       sheetPointer: getComputedStyle(sheet.querySelector('.pv-sheet-card')).pointerEvents,
       inert: sheet.querySelector('.pv-sheet-card').inert,
       button: save.classList.contains('is-busy'),
-      spin: !!save.querySelector('.save-spin')
+      spin: !!save.querySelector('.face-spin.face-spin-sm img[src="img/spinner-face.png"]')
     };
   });
   assert.strictEqual(saving.busy, true);

@@ -3171,7 +3171,7 @@
         btn.classList.add('is-busy');
         btn.setAttribute('aria-busy', 'true');
         btn.setAttribute('data-saving', '1');
-        if (!btn.querySelector('.save-spin')) btn.insertAdjacentHTML('beforeend', '<span class="save-spin" aria-hidden="true"></span>');
+        if (!btn.querySelector('.face-spin')) btn.insertAdjacentHTML('beforeend', window.WBSpinner.html({ size: 'sm' }));
       }
       return Date.now();
     }
@@ -3250,7 +3250,7 @@
     btn.classList.remove('is-busy');
     btn.removeAttribute('aria-busy');
     btn.removeAttribute('data-saving');
-    var spin = btn.querySelector('.save-spin');
+    var spin = btn.querySelector('.face-spin');
     if (spin) spin.remove();
   }
   function finishProfileSave(profile, fields, btn, showErr, started) {

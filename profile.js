@@ -311,6 +311,18 @@
   }
   // One pin for now. Trainers show a public city and state. Clients keep the
   // same search, map, and save controls, and the place is only for them.
+  function spinnerApi() {
+    if (root.WBSpinner && root.WBSpinner.html) return root.WBSpinner;
+    if (typeof module !== 'undefined' && module.exports && typeof require === 'function') {
+      try { return require('./spinner.js'); } catch (e) { return null; }
+    }
+    return null;
+  }
+  function spinnerHtml(opts) {
+    var api = spinnerApi();
+    if (!api) throw new Error('Face spinner is not loaded.');
+    return api.html(opts);
+  }
   function pinHtml(pin, opts) {
     pin = pin || {};
     opts = opts || {};
@@ -331,7 +343,7 @@
     h += '<button type="submit" id="pin-go">Search</button></div></form>';
     h += '<div class="pin-map-wrap">';
     h += '<div id="pin-map" class="pin-map" role="application" aria-label="' + (client ? 'Location map' : 'Service location map') + '"></div>';
-    h += '<div id="pin-loading" class="pin-loading" hidden><span class="pin-spin" role="status" aria-label="Loading location"></span></div>';
+    h += '<div id="pin-loading" class="pin-loading" hidden>' + spinnerHtml({ label: 'Loading location' }) + '</div>';
     h += '</div>';
     h += '<p class="mute pin-attr">Maps and place names © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors</p>';
     h += '<p class="errs" id="pin-error" hidden></p>';
