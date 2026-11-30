@@ -919,8 +919,10 @@
     if (!board || !root.WBBoard) return;
     root.WBBoard.mount(board, {
       stage: board.querySelector('[data-board-stage]'),
+      floor: { w: root.WBBoard.FLOOR_W, h: root.WBBoard.FLOOR_H },
       onChange: function () { paintArrows(); }
     });
+    root.WBBoard.fit(board);
     requestAnimationFrame(function () {
       if (!document.getElementById('circuit-board')) return;
       root.WBBoard.fit(board);

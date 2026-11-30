@@ -27,5 +27,10 @@ const beside = B.edgeVelocity(fake, -20, 100);
 assert.deepStrictEqual(beside, { x: 0, y: 0 });
 assert.ok(B.EDGE_SPEED <= 160, 'auto-pan is not rapid');
 assert.ok(B.EDGE_SPEED >= 80, 'auto-pan is not stalled');
+assert.strictEqual(B.FLOOR_COLS, 55);
+assert.strictEqual(B.FLOOR_ROWS, 122);
+assert.strictEqual(B.SQUARE, 24);
+assert.strictEqual(B.FLOOR_W, 1320);
+assert.strictEqual(B.FLOOR_H, 2928);
 
 console.log('BOARD OK');

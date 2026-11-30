@@ -297,6 +297,84 @@ function stations() {
   assert.ok(Math.abs(panZoom.panned.x - panZoom.zoomed.x) > 8 || Math.abs(panZoom.panned.y - panZoom.zoomed.y) > 8, 'empty board did not pan ' + JSON.stringify(panZoom));
   assert.strictEqual(panZoom.panned.scale, panZoom.zoomed.scale);
 
+  const floor = await page.evaluate(function () {
+    var board = document.getElementById('circuit-board');
+    var stage = board.querySelector('[data-board-stage]');
+    var grid = stage.querySelector('.wb-grid');
+    var view = window.WBBoard.view(board);
+    var cs = getComputedStyle(stage);
+    var padT = parseFloat(cs.paddingTop) || 0;
+    var padB = parseFloat(cs.paddingBottom) || 0;
+    var padL = parseFloat(cs.paddingLeft) || 0;
+    window.WBBoard.fit(board);
+    var fitted = view.scale;
+    var gw = Math.min(board.clientWidth, stage.offsetWidth);
+    var gh = padT + grid.offsetHeight + padB;
+    var expect = Math.min(board.clientWidth / gw, board.clientHeight / gh);
+    var origin = stage.getBoundingClientRect();
+    var boardBox = board.getBoundingClientRect();
+    var groupLeft = (origin.left - boardBox.left);
+    var groupTop = (origin.top - boardBox.top);
+    var tile = grid.querySelector('.wb-tile');
+    var tileBox = tile.getBoundingClientRect();
+    window.WBBoard.panBy(board, -100000, -100000);
+    var far = { x: view.x, y: view.y, scale: view.scale };
+    var sw = stage.offsetWidth * view.scale;
+    var sh = stage.offsetHeight * view.scale;
+    window.WBBoard.panBy(board, 100000, 100000);
+    var near = { x: view.x, y: view.y };
+    var cx = boardBox.left + boardBox.width / 2;
+    var cy = boardBox.top + boardBox.height / 2;
+    window.WBBoard.zoomAt(board, 0.01, cx, cy);
+    var minScale = view.scale;
+    var floorFit = Math.min(board.clientWidth / stage.offsetWidth, board.clientHeight / stage.offsetHeight);
+    window.WBBoard.zoomAt(board, 10, cx, cy);
+    var maxScale = view.scale;
+    window.WBBoard.fit(board);
+    return {
+      w: stage.offsetWidth,
+      h: stage.offsetHeight,
+      square: cs.backgroundSize,
+      cols: window.WBBoard.FLOOR_COLS,
+      rows: window.WBBoard.FLOOR_ROWS,
+      fitted: fitted,
+      expect: expect,
+      groupLeft: groupLeft,
+      expectLeft: (board.clientWidth - gw * fitted) / 2,
+      groupTop: groupTop,
+      expectTop: (board.clientHeight - gh * fitted) / 2,
+      tileLeft: (tileBox.left - origin.left) / fitted,
+      padL: padL,
+      far: far,
+      near: near,
+      sw: sw,
+      sh: sh,
+      vw: board.clientWidth,
+      vh: board.clientHeight,
+      minScale: minScale,
+      floorFit: floorFit,
+      maxScale: maxScale
+    };
+  });
+  assert.strictEqual(floor.w, 55 * 24, 'floor width ' + floor.w);
+  assert.strictEqual(floor.h, 122 * 24, 'floor height ' + floor.h);
+  assert.strictEqual(floor.cols, 55);
+  assert.strictEqual(floor.rows, 122);
+  assert.ok(floor.square.indexOf('24px') !== -1, 'square size ' + floor.square);
+  assert.ok(Math.abs(floor.fitted - floor.expect) < 0.02, 'fit scale ' + floor.fitted + ' vs ' + floor.expect);
+  assert.ok(Math.abs(floor.groupLeft - floor.expectLeft) < 2, 'group left ' + floor.groupLeft);
+  assert.ok(Math.abs(floor.groupTop - floor.expectTop) < 2, 'group top ' + floor.groupTop);
+  assert.ok(Math.abs(floor.tileLeft - floor.padL) < 2, 'station not at the stage padding ' + floor.tileLeft);
+  assert.ok(Math.abs(floor.far.x - (floor.vw - floor.sw - 80)) < 2, 'cannot pan to the floor right edge ' + floor.far.x);
+  assert.ok(Math.abs(floor.far.y - (floor.vh - floor.sh - 80)) < 2, 'cannot pan to the floor bottom edge ' + floor.far.y);
+  assert.ok(floor.far.scale === floor.fitted, 'pan changed the fit scale');
+  assert.ok(Math.abs(floor.near.x - 80) < 2, 'pan locked away from the floor origin ' + floor.near.x);
+  assert.ok(Math.abs(floor.near.y - 80) < 2, 'pan locked away from the floor origin ' + floor.near.y);
+  assert.ok(floor.minScale <= floor.floorFit + 0.001, 'min zoom hides the floor ' + floor.minScale + ' vs ' + floor.floorFit);
+  assert.ok(floor.minScale * floor.w <= floor.vw + 1, 'min zoom wider than the viewport');
+  assert.ok(floor.minScale * floor.h <= floor.vh + 1, 'min zoom taller than the viewport');
+  assert.strictEqual(floor.maxScale, 2.6);
+
   const toFirst = await page.evaluate(function () {
     var chip = document.querySelector('#circuit-prepare-clients [aria-label="Mia Cole"]');
     var tile = null;

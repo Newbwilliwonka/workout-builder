@@ -5,15 +5,33 @@
 
   var EDGE_SPEED = 120;
   var EDGE_MARGIN = 48;
+  var SQUARE = 24;
+  var FLOOR_COLS = 55;
+  var FLOOR_ROWS = 122;
+  var FLOOR_W = FLOOR_COLS * SQUARE;
+  var FLOOR_H = FLOOR_ROWS * SQUARE;
   var views = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
 
   function viewOf(viewport) {
     return views && viewport ? views.get(viewport) : null;
   }
+  function floorFit(view) {
+    if (!view.floor) return view.min;
+    var vw = view.viewport.clientWidth || 1;
+    var vh = view.viewport.clientHeight || 1;
+    var sw = view.stage.offsetWidth || view.floor.w || 1;
+    var sh = view.stage.offsetHeight || view.floor.h || 1;
+    return Math.min(vw / sw, vh / sh);
+  }
   function clampScale(view, scale) {
     var n = Number(scale);
     if (!isFinite(n) || n <= 0) n = 1;
-    if (n < view.min) n = view.min;
+    var min = view.min;
+    if (view.floor) {
+      var fit = floorFit(view);
+      if (fit > 0 && fit < min) min = fit;
+    }
+    if (n < min) n = min;
     if (n > view.max) n = view.max;
     return n;
   }
@@ -31,12 +49,12 @@
     var vw = view.viewport.clientWidth;
     var vh = view.viewport.clientHeight;
     var m = 80;
-    if (sw <= vw) view.x = (vw - sw) / 2;
+    if (!view.floor && sw <= vw) view.x = (vw - sw) / 2;
     else {
       if (view.x > m) view.x = m;
       if (view.x < vw - sw - m) view.x = vw - sw - m;
     }
-    if (sh <= vh) view.y = (vh - sh) / 2;
+    if (!view.floor && sh <= vh) view.y = (vh - sh) / 2;
     else {
       if (view.y > m) view.y = m;
       if (view.y < vh - sh - m) view.y = vh - sh - m;
@@ -63,12 +81,39 @@
     clamp(view);
     changed(view);
   }
+  function placeGroup(view) {
+    var stage = view.stage;
+    var grid = stage.querySelector('.wb-grid');
+    if (!grid || !view.floor || !globalThis.getComputedStyle) return null;
+    var cs = globalThis.getComputedStyle(stage);
+    var padL = parseFloat(cs.paddingLeft) || 0;
+    var padR = parseFloat(cs.paddingRight) || 0;
+    var padT = parseFloat(cs.paddingTop) || 0;
+    var padB = parseFloat(cs.paddingBottom) || 0;
+    var vw = view.viewport.clientWidth;
+    var limit = Math.min(vw, view.floor.w);
+    grid.style.width = Math.max(0, limit - padL - padR) + 'px';
+    return {
+      w: limit || 1,
+      h: padT + grid.offsetHeight + padB || 1
+    };
+  }
   function fit(viewport) {
     var view = viewOf(viewport);
     if (!view) return;
-    view.stage.style.width = viewport.clientWidth + 'px';
-    var sw = view.stage.offsetWidth || 1;
-    var sh = Math.max(view.stage.offsetHeight, view.stage.scrollHeight) || 1;
+    var sw;
+    var sh;
+    if (view.floor) {
+      view.stage.style.width = view.floor.w + 'px';
+      view.stage.style.height = view.floor.h + 'px';
+      var group = placeGroup(view);
+      sw = group ? group.w : (view.stage.offsetWidth || 1);
+      sh = group ? group.h : (Math.max(view.stage.offsetHeight, view.stage.scrollHeight) || 1);
+    } else {
+      view.stage.style.width = viewport.clientWidth + 'px';
+      sw = view.stage.offsetWidth || 1;
+      sh = Math.max(view.stage.offsetHeight, view.stage.scrollHeight) || 1;
+    }
     var scale = Math.min(viewport.clientWidth / sw, viewport.clientHeight / sh);
     view.scale = clampScale(view, scale);
     view.x = (viewport.clientWidth - sw * view.scale) / 2;
@@ -176,6 +221,7 @@
       scale: 1,
       min: opts.minScale || 0.35,
       max: opts.maxScale || 2.6,
+      floor: opts.floor && opts.floor.w && opts.floor.h ? { w: opts.floor.w, h: opts.floor.h } : null,
       pts: {},
       pan: null,
       pinch: null,
@@ -220,7 +266,12 @@
     view: viewOf,
     edgeVelocity: edgeVelocity,
     EDGE_SPEED: EDGE_SPEED,
-    EDGE_MARGIN: EDGE_MARGIN
+    EDGE_MARGIN: EDGE_MARGIN,
+    SQUARE: SQUARE,
+    FLOOR_COLS: FLOOR_COLS,
+    FLOOR_ROWS: FLOOR_ROWS,
+    FLOOR_W: FLOOR_W,
+    FLOOR_H: FLOOR_H
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.WBBoard = api;
