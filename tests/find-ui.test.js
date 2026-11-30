@@ -773,12 +773,8 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
   });
   await p.click('#pin-remove');
   await p.waitForFunction(function () {
-    return document.getElementById('pin-remove').disabled === true && typeof window.__removeRelease === 'function';
-  });
-  await p.mouse.click(mapBox.x, mapBox.y);
-  await p.evaluate(function () { window.__removeRelease({ removed: true }); });
-  await p.waitForFunction(function () {
-    return document.getElementById('pin-remove').disabled === false;
+    var button = document.getElementById('pin-remove');
+    return button && button.hidden && window.__removeRelease == null;
   });
 
   await p.click('#profile-listed');

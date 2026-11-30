@@ -466,6 +466,63 @@ const TIERS = ['free_client', 'enthusiast', 'trainer', 'master_trainer'];
   assert.strictEqual(await missed.evaluate(function () { return window.__saved && window.__saved.display_name; }), 'Ace');
   await missed.close();
 
+  const optional = await boot(base('free_client', { display_name: 'Casey' }));
+  await optional.goto(URL + '#/account', { waitUntil: 'domcontentloaded' });
+  await optional.waitForSelector('#profile-edit');
+  await optional.click('#profile-edit');
+  await optional.waitForSelector('#pin-query');
+  await stubSearch(optional, 'Austin', 'Texas');
+  await optional.type('#pin-query', 'Austin');
+  await optional.evaluate(function () { document.getElementById('pin-search').requestSubmit(); });
+  await optional.waitForFunction(function () {
+    var remove = document.getElementById('pin-remove');
+    return document.getElementById('pin-place').value === 'Austin, Texas' && remove && !remove.hidden;
+  });
+  await optional.evaluate(function () { document.getElementById('pin-remove').scrollIntoView({ block: 'end' }); });
+  await optional.screenshot({ path: ART + '/unsaved-pin-remove.png' });
+  await optional.click('#pin-remove');
+  await optional.waitForFunction(function () {
+    return document.getElementById('pin-place').value === '' && document.getElementById('pin-remove').hidden && window.__clientPin == null;
+  });
+  await optional.type('#pin-query', 'Austin');
+  await optional.evaluate(function () {
+    window.WBAuth.saveClientLocation = function () { return Promise.reject(new Error('Could not save that pin.')); };
+    document.getElementById('pin-search').requestSubmit();
+  });
+  await optional.waitForFunction(function () { return document.getElementById('pin-place').value === 'Austin, Texas'; });
+  await optional.click('#profile-save');
+  await optional.waitForFunction(function () {
+    var note = document.getElementById('pin-save-note');
+    return !document.getElementById('profile-sheet')
+      && document.getElementById('account-label')
+      && document.getElementById('account-label').textContent.indexOf('Casey') !== -1
+      && note
+      && note.textContent === 'Your profile was saved, but the location pin didn\'t save. Please try again.';
+  });
+  await optional.screenshot({ path: ART + '/client-pin-save-failed.png' });
+  assert.strictEqual(await optional.evaluate(function () { return window.__saved.display_name; }), 'Casey');
+  await optional.close();
+
+  const requiredFail = await boot(base('trainer', { display_name: 'Ace', listed: true, service_type: 'in_person' }));
+  await requiredFail.goto(URL + '#/account', { waitUntil: 'domcontentloaded' });
+  await requiredFail.waitForSelector('#profile-edit');
+  await requiredFail.evaluate(function () {
+    window.WBAuth.saveServiceLocation = function () { return Promise.reject(new Error('Could not save that pin.')); };
+  });
+  await requiredFail.click('#profile-edit');
+  await requiredFail.waitForSelector('#pin-query');
+  await stubSearch(requiredFail, 'Austin', 'Texas');
+  await requiredFail.type('#pin-query', 'Austin');
+  await requiredFail.evaluate(function () { document.getElementById('pin-search').requestSubmit(); });
+  await requiredFail.waitForFunction(function () { return document.getElementById('pin-place').value === 'Austin, Texas'; });
+  await requiredFail.click('#profile-save');
+  await requiredFail.waitForFunction(function () {
+    var err = document.getElementById('profile-error');
+    return document.getElementById('profile-sheet') && err && !err.hidden && err.textContent === 'Could not save that pin.';
+  });
+  assert.strictEqual(await requiredFail.evaluate(function () { return window.__saved; }), undefined);
+  await requiredFail.close();
+
   const master = await boot(base('master_trainer'));
   await locked(master);
   await master.click('#account-signout');

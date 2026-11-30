@@ -3214,9 +3214,27 @@
     }
     commit();
   }
+  var PIN_MISS = 'Your profile was saved, but the location pin didn\'t save. Please try again.';
+  var pendingPinMiss = '';
+  function takePinMiss() {
+    var text = pendingPinMiss;
+    pendingPinMiss = '';
+    return text;
+  }
   function finishProfileSave(profile, fields, btn, showErr) {
+    var pinRequired = !!(window.WBProfile && WBProfile.pinRequired({
+      membership: profile.membership,
+      intended_plan: profile.intended_plan,
+      listed: fields.listed,
+      service_type: fields.service_type
+    }));
     var pinSave = window.WBPlaces && WBPlaces.savePendingProfilePin ? WBPlaces.savePendingProfilePin() : Promise.resolve();
-    pinSave.then(function () {
+    var pinMissed = false;
+    pinSave.then(function () { return null; }, function (err) {
+      if (pinRequired) throw err;
+      pinMissed = true;
+      return null;
+    }).then(function () {
       var pending = profilePhotoBlob
         ? WBAuth.uploadAvatar(profilePhotoBlob).then(function (path) { fields.avatar_path = path; })
         : Promise.resolve();
@@ -3228,6 +3246,7 @@
       profileGateOn = false;
       closeProfileSheet(true);
       syncHeaderSignOut();
+      if (pinMissed) pendingPinMiss = PIN_MISS;
       if (wasRequired) return route();
       if (hashPage() === 'account') return renderSimpleAccount();
     }, function (err) {
@@ -4854,7 +4873,9 @@
     var ent = WBMembership.entitlements(profile);
     var plan = ent.active ? ent.tier : WBMembership.tier(profile && profile.intended_plan);
     var h = '<div class="account-page">';
+    var pinMiss = takePinMiss();
     if (returned) h += '<div class="card" id="checkout-note">' + esc(returned) + '</div>';
+    if (pinMiss) h += '<div class="errs" id="pin-save-note">' + esc(pinMiss) + '</div>';
     if (note) h += '<div class="' + (note.isError ? 'errs' : 'card') + '">' + esc(note.text) + '</div>';
     h += yourPlanHtml(profile);
     var who = signedInLabel(profile, session);

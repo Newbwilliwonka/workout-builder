@@ -24,6 +24,7 @@
   var profilePinSettle = null;
   var pendingPinDraft = null;
   var savedPinKey = '';
+  var savedPinSnapshot = null;
 
   function clean(s) {
     return String(s == null ? '' : s).replace(/^\s+|\s+$/g, '').replace(/\s+/g, ' ');
@@ -157,6 +158,7 @@
     profilePinUnconfirmedFlag = false;
     pendingPinDraft = null;
     savedPinKey = '';
+    savedPinSnapshot = null;
     finishPinLoad();
   }
   function bindProfilePin() {
@@ -270,6 +272,7 @@
       };
       pendingPinDraft = draft;
       showMarker(hit.latitude, hit.longitude, zoom || 0);
+      setRemoveVisible(true);
       if (!hit.ok) {
         setPlace('', '');
         setError('That spot has no city and state. Try another.');
@@ -286,6 +289,7 @@
       var lat = e.latlng.lat;
       var lng = e.latlng.lng;
       showMarker(lat, lng, 0);
+      setRemoveVisible(true);
       setError('');
       setPlace('', '');
       scheduleReverse(token, lat, lng).then(function (hit) {
@@ -327,11 +331,43 @@
       });
     });
 
+    function clearUnsavedPin() {
+      cancelReverse();
+      draft = null;
+      pendingPinDraft = null;
+      if (marker && profileMap) {
+        profileMap.removeLayer(marker);
+        marker = null;
+      }
+      if (savedPinSnapshot) {
+        draft = {
+          latitude: savedPinSnapshot.latitude,
+          longitude: savedPinSnapshot.longitude,
+          city: savedPinSnapshot.city,
+          region: savedPinSnapshot.region,
+          country: savedPinSnapshot.country
+        };
+        pendingPinDraft = draft;
+        showMarker(draft.latitude, draft.longitude, 12);
+        setPlace(draft.city, draft.region);
+        setSaved(true);
+        setError('');
+        return;
+      }
+      savedPinKey = '';
+      setSaved(false);
+      setPlace('', '');
+      setError('');
+    }
     var removeBtn = el('pin-remove');
     if (removeBtn) removeBtn.addEventListener('click', function () {
       var auth = root.WBAuth;
       var mine = ++editSeq;
       touched = true;
+      if (!savedPinKey) {
+        clearUnsavedPin();
+        return;
+      }
       cancelReverse();
       var remove = auth && (clientPin() ? auth.removeClientLocation : auth.removeServiceLocation);
       if (!remove) {
@@ -348,6 +384,7 @@
         }
         pendingPinDraft = null;
         savedPinKey = '';
+        savedPinSnapshot = null;
         setSaved(false);
         setPlace('', '');
         setError('');
@@ -394,6 +431,7 @@
           country: clean(pin.country)
         };
         savedPinKey = pinKey(loaded);
+        savedPinSnapshot = loaded;
         if (!touched) {
           draft = loaded;
           pendingPinDraft = draft;
@@ -434,6 +472,7 @@
     reversePlace: reversePlace,
     bindProfilePin: bindProfilePin,
     savePendingProfilePin: function () {
+      var token = pinToken;
       var draft = pendingPinDraft;
       if (!draft || pinKey(draft) === '' || pinKey(draft) === savedPinKey) return Promise.resolve(null);
       var auth = root.WBAuth;
@@ -453,6 +492,7 @@
         country: draft.country
       };
       return Promise.resolve().then(function () { return save(saving); }).then(function (row) {
+        if (token !== pinToken) return row || saving;
         if (row && row.city) {
           draft.city = clean(row.city);
           draft.region = clean(row.region || draft.region);
@@ -461,6 +501,13 @@
           if (node) node.value = publicLabel(draft.city, draft.region);
         }
         savedPinKey = pinKey(draft);
+        savedPinSnapshot = {
+          latitude: draft.latitude,
+          longitude: draft.longitude,
+          city: draft.city,
+          region: draft.region,
+          country: draft.country
+        };
         profilePinSavedFlag = true;
         profilePinUnconfirmedFlag = false;
         var sectionNow = root.document && root.document.getElementById('profile-pin');
