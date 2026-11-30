@@ -187,34 +187,53 @@ const ART = '/opt/cursor/artifacts';
   await waiting.type('#confirm-pass', 'secret1234');
   await waiting.type('#invite-code', 'ABCD-2345');
   await waiting.click('[data-auth=up]');
-  await waiting.waitForSelector('#access-wait');
+  await waiting.waitForSelector('#profile-sheet[data-required="1"]');
+  assert.strictEqual(await waiting.$('#access-wait'), null);
   assert.strictEqual(await waiting.evaluate(function () { return window.__signupCode; }), 'ABCD2345');
   assert.strictEqual(await waiting.evaluate(function () { return window.__redeemed; }), 1);
   assert.strictEqual(await waiting.evaluate(function () { return sessionStorage.getItem('wb.invite'); }), null);
+  assert.strictEqual(await waiting.evaluate(function () { return document.getElementById('title').textContent; }), 'Profile');
+  assert.strictEqual(await waiting.$('#profile-prompt'), null);
+  assert.strictEqual(await waiting.$eval('label[for="profile-name"] .req-mark', function (el) { return el.textContent; }), 'Required');
+  await waiting.evaluate(function () { location.hash = '#/messages'; });
+  await waiting.waitForFunction(function () {
+    var sheet = document.getElementById('profile-sheet');
+    return location.hash === '#/account'
+      && sheet
+      && sheet.getAttribute('data-required') === '1'
+      && !document.getElementById('access-wait');
+  });
+  await waiting.evaluate(function () {
+    window.__profile.display_name = 'Late';
+    location.hash = '#/?named=1';
+  });
+  await waiting.waitForSelector('#access-wait');
   assert.strictEqual(await waiting.evaluate(function () { return document.getElementById('title').textContent; }), 'Waiting for access');
+  assert.strictEqual(await waiting.$('#profile-sheet'), null);
   await waiting.evaluate(function () {
     window.__profile.access_approved = true;
-    location.hash = '#/?approved=1';
+    location.hash = '#/account?approved=1';
   });
   await waiting.waitForFunction(function () {
-    return location.hash === '#/account'
+    return location.hash.indexOf('#/account') === 0
       && document.getElementById('title').textContent === 'Account'
       && document.getElementById('invite-code')
-      && document.getElementById('account-name-note')
+      && !document.getElementById('account-name-note')
       && !document.getElementById('profile-sheet')
       && !document.querySelector('[data-invite=end-self]');
   });
-  await waiting.evaluate(function () { location.hash = '#/subscriptions'; });
-  await waiting.waitForFunction(function () {
-    return location.hash === '#/account'
-      && document.getElementById('invite-code')
-      && document.body.innerText.indexOf('You are connected') === -1
-      && document.body.innerText.indexOf('End connection') === -1;
-  });
+  assert.strictEqual(await waiting.$('[data-invite=end-self]'), null);
+  assert.strictEqual(await waiting.evaluate(function () {
+    return document.body.innerText.indexOf('End connection') === -1;
+  }), true);
   await waiting.evaluate(function () { document.getElementById('invite-code').scrollIntoView({ block: 'center' }); });
   await waiting.screenshot({ path: ART + '/account_unlinked_invite.png' });
-  await waiting.evaluate(function () { location.hash = '#/messages'; });
-  await waiting.waitForFunction(function () { return location.hash === '#/account' && document.getElementById('invite-code'); });
+  await waiting.evaluate(function () { location.hash = '#/subscriptions'; });
+  await waiting.waitForFunction(function () {
+    return location.hash === '#/subscriptions'
+      && !document.getElementById('profile-sheet')
+      && !document.getElementById('access-wait');
+  });
   await waiting.close();
 
   const flaky = await page();

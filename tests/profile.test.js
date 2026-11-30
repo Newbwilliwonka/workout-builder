@@ -16,6 +16,15 @@ assert.strictEqual(P.locationRequired({ membership: 'master_trainer' }), true);
 assert.strictEqual(P.locationRequired({ membership: 'none', intended_plan: 'trainer' }), true);
 assert.strictEqual(P.locationRequired({ membership: 'enthusiast', intended_plan: 'trainer' }), false);
 assert.strictEqual(P.locationRequired({ membership: 'free_client' }), false);
+assert.strictEqual(P.pinRequired({ membership: 'trainer', listed: true, service_type: 'in_person' }), true);
+assert.strictEqual(P.pinRequired({ membership: 'master_trainer', listed: true, service_type: 'both' }), true);
+assert.strictEqual(P.pinRequired({ membership: 'trainer', listed: true, service_type: 'online' }), false);
+assert.strictEqual(P.pinRequired({ membership: 'trainer', listed: false, service_type: 'in_person' }), false);
+assert.strictEqual(P.pinRequired({ membership: 'trainer', listed: true, service_type: '' }), false);
+assert.strictEqual(P.pinRequired({ membership: 'free_client', listed: true, service_type: 'in_person' }), false);
+assert.strictEqual(P.pinRequired({ membership: 'enthusiast', listed: true, service_type: 'both' }), false);
+assert.strictEqual(P.PLACE_EMPTY, 'Pick a pin on the map');
+assert.strictEqual(P.PIN_NEED, 'Save a location pin before saving your profile.');
 
 const nick = P.validate({ display_name: '  J!  ', membership: 'enthusiast' });
 assert.strictEqual(nick.ok, true);
@@ -108,13 +117,17 @@ assert.strictEqual(P.safeName('ada'), 'ada');
 assert.strictEqual(P.safeName('ada@example.com'), '');
 
 const sheet = P.sheetHtml({ required: true, display_name: '', bio: 'hi' });
-assert.ok(sheet.indexOf(P.PROMPT) > 0);
+assert.ok(sheet.indexOf(P.PROMPT) === -1);
+assert.ok(sheet.indexOf('id="profile-prompt"') === -1);
+assert.ok(sheet.indexOf('>Required</span>') > 0);
 assert.ok(sheet.indexOf('id="profile-cancel"') === -1);
 assert.ok(sheet.indexOf('1/150') === -1);
 assert.ok(sheet.indexOf('>hi</textarea>') > 0);
 assert.ok(sheet.indexOf('2/150') > 0);
 const edit = P.sheetHtml({ required: false, display_name: 'Sam' });
 assert.ok(edit.indexOf(P.PROMPT) === -1);
+assert.ok(edit.indexOf('id="profile-prompt"') === -1);
+assert.ok(edit.indexOf('>Required</span>') > 0);
 assert.ok(edit.indexOf('id="profile-cancel"') > 0);
 assert.ok(edit.indexOf('Show me in trainer search') === -1);
 const coachSheet = P.sheetHtml({
@@ -147,9 +160,13 @@ assert.ok(coachOn.indexOf('id="profile-service-block" hidden') === -1);
 assert.ok(coachOn.indexOf('id="profile-pin" class="pin-block" hidden') > 0);
 assert.ok(edit.indexOf('id="profile-pin"') === -1);
 assert.ok(coachSheet.indexOf(P.PIN_NOTE) > 0);
-assert.ok(coachSheet.indexOf('id="pin-title"') < coachSheet.indexOf('id="pin-privacy"'));
-assert.ok(coachSheet.indexOf('id="pin-privacy"') < coachSheet.indexOf('id="pin-query"'));
+assert.ok(coachSheet.indexOf('id="pin-privacy"') < coachSheet.indexOf('id="pin-title"'));
+assert.ok(coachSheet.indexOf('id="pin-public"') === -1);
+assert.ok(coachSheet.indexOf('id="pin-title"') < coachSheet.indexOf('id="pin-place"'));
+assert.ok(coachSheet.indexOf('id="pin-place"') < coachSheet.indexOf('id="pin-query"'));
+assert.ok(coachSheet.indexOf('id="pin-required" hidden') > 0);
 assert.ok(coachSheet.indexOf(P.PIN_HINT) > 0);
+assert.ok(coachSheet.indexOf('placeholder="Pick a pin on the map"') > 0);
 assert.ok(coachSheet.indexOf('id="pin-map"') > 0);
 assert.ok(coachSheet.indexOf('id="pin-query"') > 0);
 assert.ok(coachSheet.indexOf('id="pin-city"') === -1);
@@ -158,7 +175,12 @@ assert.ok(coachSheet.indexOf('OpenStreetMap') > 0);
 const inPerson = P.sheetHtml({ canList: true, listed: true, service_type: 'in_person', display_name: 'Coach Kim' });
 assert.ok(inPerson.indexOf('id="profile-pin" class="pin-block" hidden') === -1);
 assert.ok(inPerson.indexOf('value="in_person" selected') > 0);
-assert.ok(inPerson.indexOf('id="pin-title"') < inPerson.indexOf('id="pin-privacy"'));
+assert.ok(inPerson.indexOf('id="pin-privacy"') < inPerson.indexOf('id="pin-title"'));
+assert.ok(inPerson.indexOf('id="pin-title"') < inPerson.indexOf('id="pin-place"'));
+assert.ok(inPerson.indexOf(P.PIN_NOTE) > 0);
+assert.ok(inPerson.indexOf('id="pin-required" hidden') === -1);
+assert.ok(inPerson.indexOf('id="pin-near-hint" hidden') > 0);
+assert.ok(inPerson.indexOf('id="pin-need"') > 0);
 const legacySheet = P.sheetHtml({ canList: true, listed: true, online_only: true, display_name: 'Pat' });
 assert.ok(legacySheet.indexOf('value="online" selected') > 0);
 assert.ok(legacySheet.indexOf('id="profile-pin" class="pin-block" hidden') > 0);
@@ -170,7 +192,8 @@ const pinned = P.sheetHtml({
   pin: { city: '<script>', region: 'Texas', latitude: 30.2672, longitude: -97.74 }
 });
 assert.ok(pinned.indexOf('<script>') === -1);
-assert.ok(pinned.indexOf('Public location: &lt;script&gt;, Texas') > 0);
+assert.ok(pinned.indexOf('value="&lt;script&gt;, Texas"') > 0);
+assert.ok(pinned.indexOf('Public location') === -1);
 assert.ok(pinned.indexOf('30.2672') === -1);
 assert.ok(pinned.indexOf('id="pin-remove" hidden') === -1);
 
@@ -183,7 +206,6 @@ function assertBefore(html, parts) {
   });
 }
 assertBefore(sheet, [
-  'id="profile-prompt"',
   'id="profile-title"',
   'id="profile-photo"',
   'id="profile-file"',
@@ -210,13 +232,15 @@ assertBefore(inPerson, [
   'id="profile-service-block"',
   'for="profile-service"',
   'id="profile-service"',
-  'id="pin-title"',
   'id="pin-privacy"',
+  'id="pin-title"',
+  'id="pin-required"',
+  'id="pin-place"',
   'id="pin-near-hint"',
+  'id="pin-need"',
   'id="pin-query"',
   'id="pin-map"',
   'OpenStreetMap',
-  'id="pin-public"',
   'id="pin-save"',
   'id="pin-remove"',
   'id="profile-error"',
@@ -257,6 +281,11 @@ assert.ok(clientSheet.indexOf('maxlength="150"') > 0);
 assert.ok(clientSheet.indexOf('2/150') > 0);
 assert.ok(clientSheet.indexOf(P.CLIENT_PIN_NOTE) > 0);
 assert.ok(clientSheet.indexOf(P.PIN_NOTE) === -1);
+assert.ok(clientSheet.indexOf('id="pin-privacy"') < clientSheet.indexOf('id="pin-title"'));
+assert.ok(clientSheet.indexOf('id="pin-title"') < clientSheet.indexOf('id="pin-place"'));
+assert.ok(clientSheet.indexOf('id="pin-place"') > 0);
+assert.ok(clientSheet.indexOf('readonly') > 0);
+assert.ok(clientSheet.indexOf('placeholder="Pick a pin on the map"') > 0);
 assert.ok(clientSheet.indexOf(P.PIN_HINT) === -1);
 assert.ok(clientSheet.indexOf('>Location</p>') > 0);
 assert.ok(clientSheet.indexOf('Service location') === -1);
@@ -271,7 +300,8 @@ assert.ok(clientSheet.indexOf('id="pin-map"') > 0);
 assert.ok(clientSheet.indexOf('>Save pin<') > 0);
 assert.ok(clientSheet.indexOf('>Remove pin<') > 0);
 assert.ok(clientSheet.indexOf('id="pin-remove" hidden') > 0);
-assert.ok(clientSheet.indexOf('No pin yet. Search or tap the map.') > 0);
+assert.ok(clientSheet.indexOf('No pin yet') === -1);
+assert.ok(clientSheet.indexOf('id="pin-public"') === -1);
 assert.ok(clientSheet.indexOf('@') === -1);
 assertBefore(clientSheet, [
   'id="profile-cancel"',
@@ -279,12 +309,13 @@ assertBefore(clientSheet, [
   'id="profile-name"',
   'id="profile-bio"',
   'id="profile-count"',
-  'id="pin-title"',
   'id="pin-privacy"',
+  'id="pin-title"',
+  'for="pin-place"',
+  'id="pin-place"',
   'id="pin-query"',
   'id="pin-go"',
   'id="pin-map"',
-  'id="pin-public"',
   'id="pin-save"',
   'id="pin-remove"',
   'id="profile-error"',
@@ -296,14 +327,17 @@ const enthusiastSheet = P.sheetHtml({
   pin: { city: '<script>', region: 'Texas' }
 });
 assert.ok(enthusiastSheet.indexOf(clientBio) > 0);
-assert.ok(enthusiastSheet.indexOf('&lt;script&gt;, Texas') > 0);
+assert.ok(enthusiastSheet.indexOf('value="&lt;script&gt;, Texas"') > 0);
 assert.ok(enthusiastSheet.indexOf('Public location') === -1);
 assert.ok(enthusiastSheet.indexOf('<script>') === -1);
 assert.ok(enthusiastSheet.indexOf('id="pin-remove" hidden') === -1);
 const intendedClient = P.sheetHtml({ membership: 'none', intended_plan: 'free_client', display_name: 'Pat' });
+assert.ok(intendedClient.indexOf('id="pin-place"') > 0);
 assert.ok(intendedClient.indexOf(P.CLIENT_PIN_NOTE) > 0);
+assert.ok(intendedClient.indexOf('id="pin-privacy"') < intendedClient.indexOf('id="pin-title"'));
 assert.ok(intendedClient.indexOf(clientBio) > 0);
 const intendedFan = P.sheetHtml({ membership: 'none', intended_plan: 'enthusiast', display_name: 'Pat' });
+assert.ok(intendedFan.indexOf('id="pin-place"') > 0);
 assert.ok(intendedFan.indexOf(P.CLIENT_PIN_NOTE) > 0);
 const trainerKept = P.sheetHtml({
   membership: 'trainer',
@@ -315,12 +349,17 @@ const trainerKept = P.sheetHtml({
 assert.ok(trainerKept.indexOf('placeholder="Specialties, service areas, certifications"') > 0);
 assert.ok(trainerKept.indexOf(clientBio) === -1);
 assert.ok(trainerKept.indexOf(P.PIN_NOTE) > 0);
+assert.ok(trainerKept.indexOf('id="pin-privacy"') < trainerKept.indexOf('id="pin-title"'));
+assert.ok(trainerKept.indexOf('id="pin-required" hidden') === -1);
 assert.ok(trainerKept.indexOf(P.CLIENT_PIN_NOTE) === -1);
 assert.ok(trainerKept.indexOf('data-pin-kind="service"') > 0);
-assert.ok(trainerKept.indexOf('>Service location</p>') > 0);
+assert.ok(trainerKept.indexOf('>Service location ') > 0);
+assert.ok(trainerKept.indexOf('>Required</span>') > 0);
 assert.ok(trainerKept.indexOf('aria-label="Service location map"') > 0);
 const masterKept = P.sheetHtml({ membership: 'master_trainer', canList: true, display_name: 'Coach Kim' });
 assert.ok(masterKept.indexOf('placeholder="Specialties, service areas, certifications"') > 0);
+assert.ok(masterKept.indexOf(P.PIN_NOTE) > 0);
 assert.ok(masterKept.indexOf(P.CLIENT_PIN_NOTE) === -1);
+assert.ok(masterKept.indexOf('id="pin-place"') > 0);
 
 console.log('profile rules ok');

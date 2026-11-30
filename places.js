@@ -17,6 +17,10 @@
   var pinToken = 0;
   var profileMap = null;
   var reverseTimer = null;
+  var profilePinSavedFlag = false;
+  var profilePinReadyFlag = true;
+  var profilePinWait = Promise.resolve();
+  var profilePinSettle = null;
 
   function clean(s) {
     return String(s == null ? '' : s).replace(/^\s+|\s+$/g, '').replace(/\s+/g, ' ');
@@ -115,6 +119,14 @@
       }, REVERSE_WAIT);
     });
   }
+  function finishPinLoad() {
+    profilePinReadyFlag = true;
+    if (profilePinSettle) {
+      var done = profilePinSettle;
+      profilePinSettle = null;
+      done();
+    }
+  }
   function invalidateProfilePin() {
     function kick() {
       if (!profileMap) return;
@@ -131,6 +143,8 @@
       try { profileMap.remove(); } catch (e) {}
       profileMap = null;
     }
+    profilePinSavedFlag = false;
+    finishPinLoad();
   }
   function bindProfilePin() {
     destroyProfilePin();
@@ -138,6 +152,9 @@
     var mapEl = root.document && root.document.getElementById('pin-map');
     var form = root.document && root.document.getElementById('pin-search');
     if (!mapEl) return;
+    profilePinSavedFlag = false;
+    profilePinReadyFlag = false;
+    profilePinWait = new Promise(function (resolve) { profilePinSettle = resolve; });
     var L = root.L;
     var draft = null;
     var marker = null;
@@ -154,19 +171,30 @@
         ? 'Location is not available yet. Apply the client pin SQL in the Supabase SQL editor.'
         : 'Service location is not available yet. Apply the near-me SQL in the Supabase SQL editor.';
     }
-    function setPublic(city, region, status) {
-      var node = el('pin-public');
+    function setPlace(city, region) {
+      var node = el('pin-place');
       if (!node) return;
-      if (status) {
-        node.textContent = status;
-        return;
+      node.value = publicLabel(city, region);
+    }
+    function setSaved(on) {
+      profilePinSavedFlag = !!on;
+      var section = el('profile-pin');
+      if (section) section.setAttribute('data-pin-saved', on ? '1' : '0');
+      setRemoveVisible(!!on);
+      if (on) {
+        var need = el('pin-need');
+        if (need) need.hidden = true;
       }
-      var label = publicLabel(city, region);
-      if (!label) {
-        node.textContent = 'No pin yet. Search or tap the map.';
-        return;
-      }
-      node.textContent = clientPin() ? label : ('Public location: ' + label);
+    }
+    var placeInput = el('pin-place');
+    if (placeInput) {
+      placeInput.readOnly = true;
+      placeInput.tabIndex = -1;
+      placeInput.addEventListener('focus', function () {
+        try { placeInput.blur(); } catch (err) {}
+      });
+      placeInput.addEventListener('keydown', function (e) { e.preventDefault(); });
+      placeInput.addEventListener('beforeinput', function (e) { e.preventDefault(); });
     }
     function setError(msg) {
       var node = el('pin-error');
@@ -190,6 +218,7 @@
     }
     if (!L || !L.map) {
       setError('The map could not load.');
+      finishPinLoad();
       return;
     }
     var map = L.map(mapEl, { scrollWheelZoom: false, attributionControl: true }).setView([39.8, -98.6], 4);
@@ -225,12 +254,12 @@
       };
       showMarker(hit.latitude, hit.longitude, zoom || 0);
       if (!hit.ok) {
-        setPublic('', '', '');
+        setPlace('', '');
         setSaveEnabled(false);
         setError('That spot has no city and state. Try another.');
         return;
       }
-      setPublic(hit.city, hit.region, '');
+      setPlace(hit.city, hit.region);
       setError('');
       setSaveEnabled(true);
     }
@@ -244,7 +273,7 @@
       showMarker(lat, lng, 0);
       setSaveEnabled(false);
       setError('');
-      setPublic('', '', 'Finding city and state…');
+      setPlace('', '');
       scheduleReverse(token, lat, lng).then(function (hit) {
         if (token !== pinToken || mine !== editSeq) return;
         applyHit(hit, 0);
@@ -309,9 +338,9 @@
           draft.city = row.city;
           draft.region = row.region || draft.region;
           draft.country = row.country || draft.country;
-          setPublic(draft.city, draft.region, '');
+          setPlace(draft.city, draft.region);
         }
-        setRemoveVisible(true);
+        setSaved(true);
         setSaveEnabled(false);
         setError('');
       }, function (err) {
@@ -340,9 +369,9 @@
           profileMap.removeLayer(marker);
           marker = null;
         }
-        setRemoveVisible(false);
+        setSaved(false);
         setSaveEnabled(false);
-        setPublic('', '', '');
+        setPlace('', '');
         setError('');
       }, function (err) {
         if (token !== pinToken || mine !== editSeq) return;
@@ -362,6 +391,7 @@
     var load = auth && (clientPin() ? auth.myClientLocation : auth.myServiceLocations);
     if (!load) {
       setError(missingPinMessage());
+      finishPinLoad();
       return;
     }
     load().then(function (rows) {
@@ -387,8 +417,8 @@
         country: clean(pin.country)
       };
       showMarker(lat, lng, 12);
-      setPublic(draft.city, draft.region, '');
-      setRemoveVisible(true);
+      setPlace(draft.city, draft.region);
+      setSaved(true);
       setSaveEnabled(false);
       setTimeout(function () {
         if (profileMap && token === pinToken) profileMap.invalidateSize();
@@ -397,6 +427,10 @@
       if (token !== pinToken || touched) return;
       var msg = (err && err.message) || '';
       if (/not available yet/i.test(msg)) setError(msg);
+    }).then(function () {
+      if (token === pinToken) finishPinLoad();
+    }, function () {
+      if (token === pinToken) finishPinLoad();
     });
   }
 
@@ -413,6 +447,9 @@
     searchPlace: searchPlace,
     reversePlace: reversePlace,
     bindProfilePin: bindProfilePin,
+    hasSavedProfilePin: function () { return profilePinSavedFlag; },
+    profilePinReady: function () { return profilePinReadyFlag; },
+    whenProfilePin: function () { return profilePinWait; },
     invalidateProfilePin: invalidateProfilePin,
     destroyProfilePin: destroyProfilePin
   };

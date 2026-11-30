@@ -228,10 +228,12 @@
       history.replaceState(null, '', u.pathname + u.search + next);
     } catch (e) {}
   }
+  var pendingCheckoutSuccess = false;
   function checkoutNotice(page) {
     var value = hashParam('checkout');
     if ((page === 'account' || page === 'subscriptions') && value === 'success') {
       clearPlanPick();
+      pendingCheckoutSuccess = false;
       return 'Payment received, your plan is activating.';
     }
     if (page === 'subscriptions' && value === 'cancel') return "Checkout was canceled. You can subscribe whenever you're ready.";
@@ -1853,11 +1855,9 @@
     app.oninput = null;
     app.onchange = null;
   }
-  function clientNeedsName(profile) {
-    if (!window.WBProfile || !WBProfile.needsName(profile)) return false;
-    if (!WBMembership.hasDesignated(profile)) return false;
-    if (window.WBInvites && WBInvites.trainerRole(profile)) return false;
-    return true;
+  function nameGateHash() {
+    if (hashParam('checkout') === 'success' || pendingCheckoutSuccess) return '#/account?checkout=success';
+    return '#/account';
   }
   function openSignedIn(token, requested, page) {
     var sessionP = WBAuth.session ? WBAuth.session() : Promise.resolve(null);
@@ -1869,22 +1869,19 @@
       return loadGateProfile().then(function (gate) {
         if (token !== routeToken || location.hash !== requested) return;
         setNavGateReady();
-        // Approval still blocks the app. Linking already ran above.
+        var profile = cachedProfile || gate.profile;
+        // A missing name is locked before approval, plan choice, and checkout return.
+        if (window.WBProfile && WBProfile.needsName(profile)) {
+          if (!ownAccountPage()) return go(nameGateHash());
+          return showProfileGate(profile);
+        }
+        profileGateOn = false;
+        closeProfileSheet(true);
         if (!accessApproved(gate.profile, session)) return renderAccessWait();
         accessWaitOn = false;
-        var profile = cachedProfile || gate.profile;
         if (page === 'admin') return renderAdmin();
         var checkoutReturn = hashParam('checkout') === 'success' && (page === 'account' || page === 'subscriptions');
         if (gate.known && !WBMembership.hasDesignated(profile) && !checkoutReturn) return go('#/subscriptions');
-        if (clientNeedsName(profile)) {
-          profileGateOn = false;
-          closeProfileSheet(true);
-          if (!ownAccountPage()) return go('#/account');
-          return renderSimpleAccount();
-        }
-        if (window.WBProfile && WBProfile.needsName(profile) && !checkoutReturn) return showProfileGate(profile);
-        profileGateOn = false;
-        closeProfileSheet(true);
         syncHeaderSignOut();
         levelNoteOn = false;
         noteNavSection();
@@ -2442,7 +2439,7 @@
     );
     var links = document.getElementById('nav-links');
     var me = document.getElementById('account-me');
-    var showMe = !bare && !player && !live && !gate && !profileGateOn && !!signedInNow;
+    var showMe = !bare && !player && !live && !gate && !!signedInNow;
     var showLinks = showMe;
     if (links) {
       links.hidden = !showLinks;
@@ -2462,6 +2459,24 @@
       me.classList.toggle('on', ownAccountPage());
       paintAccountMe(cachedProfile);
     }
+    var nameLocked = !!(profileSheetRequired && document.getElementById('profile-sheet'));
+    document.documentElement.classList.toggle('name-locked', nameLocked);
+    function lockControl(el) {
+      if (!el) return;
+      if (nameLocked) {
+        el.setAttribute('aria-disabled', 'true');
+        el.setAttribute('tabindex', '-1');
+      } else {
+        el.removeAttribute('aria-disabled');
+        if (el.getAttribute('tabindex') === '-1') el.removeAttribute('tabindex');
+      }
+    }
+    if (links) {
+      if (nameLocked) links.setAttribute('aria-disabled', 'true');
+      else links.removeAttribute('aria-disabled');
+      Array.prototype.forEach.call(links.querySelectorAll('a'), lockControl);
+    }
+    lockControl(me);
     syncHeaderSignOut();
     paintReceivedDot();
     refreshRequestBadges();
@@ -2721,7 +2736,13 @@
     signOutFromAccount();
   };
   var accountMe = document.getElementById('account-me');
-  if (accountMe) accountMe.onclick = function () { openAccount(); };
+  if (accountMe) accountMe.onclick = function (e) {
+    if (profileSheetRequired) {
+      if (e && e.preventDefault) e.preventDefault();
+      return;
+    }
+    openAccount();
+  };
   function paintAccountAvatar(profile) {
     var el = document.getElementById('profile-open');
     if (!el) return;
@@ -2770,12 +2791,11 @@
   }
   function showProfileGate(profile) {
     profileGateOn = true;
-    titleEl.textContent = 'Account';
-    backBtn.hidden = true;
-    syncChrome();
+    if (titleEl) titleEl.textContent = 'Profile';
+    if (backBtn) backBtn.hidden = true;
     var open = document.getElementById('profile-sheet');
-    if (open && open.getAttribute('data-required') === '1') return;
-    openProfileSheet(profile, { required: true });
+    if (!(open && open.getAttribute('data-required') === '1')) openProfileSheet(profile, { required: true });
+    syncChrome();
   }
   function openProfileSheet(profile, opts) {
     opts = opts || {};
@@ -2859,6 +2879,20 @@
       var pin = document.getElementById('profile-pin');
       var listed = !!(listedEl && listedEl.getAttribute('aria-checked') === 'true');
       var service = serviceEl ? serviceEl.value : '';
+      var needPin = !!(window.WBProfile && WBProfile.pinRequired({
+        membership: profile.membership,
+        intended_plan: profile.intended_plan,
+        listed: listed,
+        service_type: service
+      }));
+      var mark = document.getElementById('pin-required');
+      var hint = document.getElementById('pin-near-hint');
+      if (mark) mark.hidden = !needPin;
+      if (hint) hint.hidden = needPin;
+      if (!needPin) {
+        var pinNeed = document.getElementById('pin-need');
+        if (pinNeed) pinNeed.hidden = true;
+      }
       if (serviceBlock) serviceBlock.hidden = !listed;
       if (!pin) return;
       if (pin.getAttribute('data-pin-kind') === 'client') {
@@ -2950,7 +2984,7 @@
     }
     if (document.getElementById('profile-pin') && window.WBPlaces && WBPlaces.bindProfilePin) WBPlaces.bindProfilePin();
     syncListingSections();
-    syncHeaderSignOut();
+    syncChrome();
   }
   function paintVerification(profile, extra) {
     var slot = document.getElementById('verify-slot');
@@ -3051,17 +3085,67 @@
       showErr(result.message || (window.WBProfile ? WBProfile.EMPTY : 'Fill in the highlighted fields.'));
       return;
     }
-    if (!profile.profileReady || !WBAuth.saveProfile) {
-      showErr('Profile details are not available yet. Apply the profile SQL in the Supabase SQL editor.');
-      return;
+    var needPin = !!(window.WBProfile && WBProfile.pinRequired({
+      membership: profile.membership,
+      intended_plan: profile.intended_plan,
+      listed: result.fields.listed,
+      service_type: result.fields.service_type
+    }));
+    function pinSavedNow() {
+      if (window.WBPlaces && WBPlaces.hasSavedProfilePin) return !!WBPlaces.hasSavedProfilePin();
+      var remove = document.getElementById('pin-remove');
+      return !!(remove && !remove.hidden);
     }
-    if (profilePhotoBlob && !WBAuth.uploadAvatar) {
-      showErr('Photos are not available yet. Apply the profile SQL in the Supabase SQL editor.');
-      return;
+    function blockPin() {
+      var msg = document.getElementById('pin-need');
+      if (!msg) return;
+      msg.hidden = false;
+      if (msg.scrollIntoView) msg.scrollIntoView({ block: 'nearest' });
     }
     var btn = document.getElementById('profile-save');
-    if (btn) btn.disabled = true;
-    var fields = result.fields;
+    if (btn && btn.getAttribute('data-saving') === '1') return;
+    function commit() {
+      if (!document.getElementById('profile-sheet')) return;
+      if (needPin && !pinSavedNow()) {
+        if (btn) {
+          btn.disabled = false;
+          btn.removeAttribute('data-saving');
+        }
+        blockPin();
+        return;
+      }
+      var pinNeed = document.getElementById('pin-need');
+      if (pinNeed) pinNeed.hidden = true;
+      if (!profile.profileReady || !WBAuth.saveProfile) {
+        if (btn) {
+          btn.disabled = false;
+          btn.removeAttribute('data-saving');
+        }
+        showErr('Profile details are not available yet. Apply the profile SQL in the Supabase SQL editor.');
+        return;
+      }
+      if (profilePhotoBlob && !WBAuth.uploadAvatar) {
+        if (btn) {
+          btn.disabled = false;
+          btn.removeAttribute('data-saving');
+        }
+        showErr('Photos are not available yet. Apply the profile SQL in the Supabase SQL editor.');
+        return;
+      }
+      if (btn) {
+        btn.disabled = true;
+        btn.setAttribute('data-saving', '1');
+      }
+      finishProfileSave(profile, result.fields, btn, showErr);
+    }
+    if (needPin && window.WBPlaces && WBPlaces.whenProfilePin && WBPlaces.profilePinReady && !WBPlaces.profilePinReady()) {
+      if (btn) btn.setAttribute('data-saving', '1');
+      WBPlaces.whenProfilePin().then(function () { commit(); }, function () { commit(); });
+      return;
+    }
+    commit();
+  }
+  function finishProfileSave(profile, fields, btn, showErr) {
     var pending = profilePhotoBlob
       ? WBAuth.uploadAvatar(profilePhotoBlob).then(function (path) { fields.avatar_path = path; })
       : Promise.resolve();
@@ -3075,7 +3159,10 @@
       if (wasRequired) return route();
       if (hashPage() === 'account') return renderSimpleAccount();
     }, function (err) {
-      if (btn) btn.disabled = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.removeAttribute('data-saving');
+      }
       showErr((err && err.message) || 'Could not save your profile.');
     });
   }
@@ -3198,13 +3285,9 @@
           cachedProfile = profile;
           setNavGateReady();
         }
-        if (!accessApproved(profile, session)) return renderAccessWait();
         var shown = profile || cachedProfile;
-        if (clientNeedsName(shown)) return go('#/account');
-        if (window.WBProfile && WBMembership.hasDesignated(shown) && WBProfile.needsName(shown)) {
-          showProfileGate(shown);
-          return;
-        }
+        if (window.WBProfile && WBProfile.needsName(shown)) return go(nameGateHash());
+        if (!accessApproved(profile, session)) return renderAccessWait();
         var locked = !WBMembership.hasDesignated(shown);
         backBtn.hidden = locked;
         var connP = WBAuth.myConnection ? WBAuth.myConnection() : Promise.resolve(null);
@@ -4713,9 +4796,6 @@
     if (window.WBProfile && session && WBProfile.isAdminEmail(session.user && session.user.email)) {
       h += '<button type="button" class="link-row" id="admin-open" data-go="admin"><span class="grow"><span class="name">Admin</span><div class="mute">Access, verifications, Hub reports</div></span><span class="admin-count" id="admin-count" hidden></span><span class="chev" aria-hidden="true">›</span></button>';
     }
-    if (window.WBProfile && WBProfile.needsName(profile)) {
-      h += '<p class="lede" id="account-name-note">' + esc(WBProfile.PROMPT) + '</p>';
-    }
     h += redeemCard(conn, profile);
     var shareHere = !!(window.WBInvites && window.WBSharing && WBInvites.isEnthusiast(profile) && conn && conn.trainerId);
     if (shareHere) h += '<div id="share-slot"></div>';
@@ -5686,9 +5766,13 @@
     // A bare visit with no invite keeps the public landing.
     // Any other signed-out visit, including #/subscriptions, opens the landing page.
     // Recovery links are claimed above. A failed session check still opens sign-in.
+    if (hashParam('checkout') === 'success') pendingCheckoutSuccess = true;
+    if (profileSheetRequired && signedInNow && !ownAccountPage()) return go(nameGateHash());
     if (page === 'signin' || page === 'join' || page === 'forgot' || page === 'reset') {
-      profileGateOn = false;
-      closeProfileSheet(true);
+      if (!(profileSheetRequired && signedInNow)) {
+        profileGateOn = false;
+        closeProfileSheet(true);
+      }
     } else closeProfileSheet(false);
     syncHeaderSignOut();
     showHeaderSignIn(false);
@@ -5734,6 +5818,12 @@
     try { URL.revokeObjectURL(draft.pendingUrl); } catch (e) {}
     draft.pendingUrl = '';
   }
+  var navLinksEl = document.getElementById('nav-links');
+  if (navLinksEl) navLinksEl.addEventListener('click', function (e) {
+    if (!profileSheetRequired) return;
+    if (e.preventDefault) e.preventDefault();
+    if (e.stopPropagation) e.stopPropagation();
+  }, true);
   var workoutsNav = document.getElementById('workouts-nav');
   if (workoutsNav) workoutsNav.addEventListener('click', function () {
     var ids = [];

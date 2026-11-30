@@ -10,7 +10,6 @@ const RILEY = 'a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1';
 const PIN = { latitude: 30.2672, longitude: -97.7431, city: 'Hidden Harbor', region: 'Minnesota', country: 'United States' };
 const CLIENT_BIO = 'Tell people a little about yourself: your goals, what you enjoy, or what you\'re training for.';
 const CLIENT_NOTE = 'Your exact pin is private. It is only used to find trainers near you in the Trainer Hub search.';
-
 (async () => {
   fs.mkdirSync(ART, { recursive: true });
   const chrome = process.env.CHROME || (fs.existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : '/usr/local/bin/google-chrome');
@@ -115,7 +114,13 @@ const CLIENT_NOTE = 'Your exact pin is private. It is only used to find trainers
       max: bio.maxLength,
       count: document.getElementById('profile-count').textContent,
       title: document.getElementById('pin-title').textContent,
+      place: document.getElementById('pin-place').value,
+      placeHolder: document.getElementById('pin-place').placeholder,
+      readOnly: document.getElementById('pin-place').readOnly,
+      tab: document.getElementById('pin-place').tabIndex,
       note: document.getElementById('pin-privacy').textContent,
+      noteBeforeTitle: !!(document.getElementById('pin-privacy').compareDocumentPosition(document.getElementById('pin-title')) & Node.DOCUMENT_POSITION_FOLLOWING),
+      publicLine: !!document.getElementById('pin-public'),
       kind: document.getElementById('profile-pin').getAttribute('data-pin-kind'),
       hidden: document.getElementById('profile-pin').hidden,
       service: !!document.getElementById('profile-service'),
@@ -130,7 +135,13 @@ const CLIENT_NOTE = 'Your exact pin is private. It is only used to find trainers
   assert.strictEqual(sheet.max, 150);
   assert.strictEqual(sheet.count, '0/150');
   assert.strictEqual(sheet.title, 'Location');
+  assert.strictEqual(sheet.place, '');
+  assert.strictEqual(sheet.placeHolder, 'Pick a pin on the map');
+  assert.strictEqual(sheet.readOnly, true);
+  assert.strictEqual(sheet.tab, -1);
   assert.strictEqual(sheet.note, CLIENT_NOTE);
+  assert.strictEqual(sheet.noteBeforeTitle, true);
+  assert.strictEqual(sheet.publicLine, false);
   assert.strictEqual(sheet.kind, 'client');
   assert.strictEqual(sheet.hidden, false);
   assert.strictEqual(sheet.service, false);
@@ -169,7 +180,7 @@ const CLIENT_NOTE = 'Your exact pin is private. It is only used to find trainers
   await p.click('#pin-go');
   await p.waitForFunction(function () { return !document.getElementById('pin-save').disabled; });
   const drafted = await p.evaluate(function () {
-    return document.getElementById('pin-public').textContent;
+    return document.getElementById('pin-place').value;
   });
   assert.strictEqual(drafted, 'Austin, Texas');
   assert.ok(drafted.indexOf('Public') === -1);

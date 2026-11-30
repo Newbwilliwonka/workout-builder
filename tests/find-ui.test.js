@@ -524,7 +524,7 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
     var service = document.getElementById('profile-service');
     var pin = document.getElementById('profile-pin');
     var title = document.getElementById('pin-title');
-    var note = document.getElementById('pin-privacy');
+    var place = document.getElementById('pin-place');
     return {
       labels: Array.prototype.map.call(service.options, function (opt) { return opt.textContent; }),
       city: !!document.getElementById('profile-city'),
@@ -532,7 +532,10 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
       onlineBox: !!document.getElementById('profile-online'),
       serviceHidden: document.getElementById('profile-service-block').hidden,
       placeHidden: pin.hidden,
-      noteAfterTitle: !!(title && note && title.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING)
+      placeAfterTitle: !!(title && place && title.compareDocumentPosition(place) & Node.DOCUMENT_POSITION_FOLLOWING),
+      note: document.getElementById('pin-privacy').textContent,
+      noteBeforeTitle: !!(document.getElementById('pin-privacy').compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING),
+      publicLine: !!document.getElementById('pin-public')
     };
   });
   assert.deepStrictEqual(onlineService.labels, ['Choose', 'In person', 'Online', 'In Person and Online']);
@@ -541,7 +544,10 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
   assert.strictEqual(onlineService.onlineBox, false);
   assert.strictEqual(onlineService.serviceHidden, false);
   assert.strictEqual(onlineService.placeHidden, true);
-  assert.strictEqual(onlineService.noteAfterTitle, true);
+  assert.strictEqual(onlineService.placeAfterTitle, true);
+  assert.strictEqual(onlineService.note, 'Your exact pin is private. It is only used so clients can find you in the Trainer Hub search. Only your city and state are shown publicly.');
+  assert.strictEqual(onlineService.noteBeforeTitle, true);
+  assert.strictEqual(onlineService.publicLine, false);
   await p.evaluate(function () {
     var el = document.getElementById('profile-service');
     if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' });
@@ -569,25 +575,33 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
   const inPerson = await p.evaluate(function () {
     var pin = document.getElementById('profile-pin');
     var title = document.getElementById('pin-title');
-    var note = document.getElementById('pin-privacy');
+    var place = document.getElementById('pin-place');
     var map = document.getElementById('pin-map');
+    var required = document.getElementById('pin-required');
+    var hint = document.getElementById('pin-near-hint');
     return {
       serviceHidden: document.getElementById('profile-service-block').hidden,
       placeHidden: pin.hidden,
       title: title.textContent,
-      note: note.textContent,
-      noteAfterTitle: !!(title.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING),
-      hint: document.getElementById('pin-near-hint').textContent,
+      note: document.getElementById('pin-privacy').textContent,
+      noteBeforeTitle: !!(document.getElementById('pin-privacy').compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING),
+      required: required && !required.hidden && required.textContent,
+      hintHidden: hint.hidden,
+      placeHolder: place.placeholder,
+      readOnly: place.readOnly,
       mapW: map.getBoundingClientRect().width,
       mapH: map.getBoundingClientRect().height
     };
   });
   assert.strictEqual(inPerson.serviceHidden, false);
   assert.strictEqual(inPerson.placeHidden, false);
-  assert.strictEqual(inPerson.title, 'Service location');
+  assert.ok(inPerson.title.indexOf('Service location') === 0);
   assert.strictEqual(inPerson.note, 'Your exact pin is private. It is only used so clients can find you in the Trainer Hub search. Only your city and state are shown publicly.');
-  assert.strictEqual(inPerson.noteAfterTitle, true);
-  assert.ok(inPerson.hint.indexOf('Near me') !== -1);
+  assert.strictEqual(inPerson.noteBeforeTitle, true);
+  assert.strictEqual(inPerson.required, 'Required');
+  assert.strictEqual(inPerson.hintHidden, true);
+  assert.strictEqual(inPerson.placeHolder, 'Pick a pin on the map');
+  assert.strictEqual(inPerson.readOnly, true);
   assert.ok(inPerson.mapW > 100, 'map has no width after it is shown');
   assert.ok(inPerson.mapH > 100, 'map has no height after it is shown');
   await p.evaluate(function () {
@@ -601,23 +615,26 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
   });
   await p.screenshot({ path: ART + '/profile-service-in-person.png' });
   await p.waitForFunction(function () {
-    var el = document.getElementById('pin-public');
+    var el = document.getElementById('pin-place');
     var map = document.querySelector('#pin-map.leaflet-container');
     var box = map && map.getBoundingClientRect();
-    return el && map && box.width > 100 && el.textContent.indexOf('Austin, Texas') !== -1;
+    return el && map && box.width > 100 && el.value.indexOf('Austin, Texas') !== -1;
   });
   const pin = await p.evaluate(function () {
     var root = document.getElementById('profile-pin');
+    var place = document.getElementById('pin-place');
     return {
-      note: document.getElementById('pin-privacy').textContent,
+      place: place.value,
       text: root.innerText,
       html: root.innerHTML,
       inputs: Array.prototype.map.call(root.querySelectorAll('input'), function (el) { return el.id; }),
-      attr: root.innerText.indexOf('OpenStreetMap') !== -1
+      attr: root.innerText.indexOf('OpenStreetMap') !== -1,
+      publicLine: !!document.getElementById('pin-public')
     };
   });
-  assert.strictEqual(pin.note, 'Your exact pin is private. It is only used so clients can find you in the Trainer Hub search. Only your city and state are shown publicly.');
-  assert.ok(pin.text.indexOf('Public location: Austin, Texas') !== -1);
+  assert.strictEqual(pin.place, 'Austin, Texas');
+  assert.strictEqual(pin.publicLine, false);
+  assert.ok(pin.text.indexOf('Public location') === -1);
   assert.ok(pin.inputs.indexOf('pin-query') !== -1);
   assert.ok(pin.inputs.indexOf('pin-city') === -1);
   assert.ok(pin.inputs.indexOf('pin-state') === -1);
@@ -666,7 +683,7 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
     }]);
   });
   await p.waitForFunction(function () {
-    return document.getElementById('pin-public').textContent.indexOf('Dallas, Texas') !== -1;
+    return document.getElementById('pin-place').value.indexOf('Dallas, Texas') !== -1;
   });
   await p.evaluate(function () {
     window.__geoReply('/reverse', {
@@ -678,7 +695,7 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
   await new Promise(function (resolve) { setTimeout(resolve, 400); });
   const afterSearch = await p.evaluate(function () {
     return {
-      text: document.getElementById('pin-public').textContent,
+      text: document.getElementById('pin-place').value,
       save: document.getElementById('pin-save').disabled
     };
   });
@@ -692,7 +709,8 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
   }, { timeout: 5000 });
   await p.click('#pin-remove');
   await p.waitForFunction(function () {
-    return document.getElementById('pin-public').textContent.indexOf('No pin yet') !== -1;
+    var place = document.getElementById('pin-place');
+    return place && place.value === '' && document.getElementById('pin-remove').hidden;
   });
   await p.evaluate(function () {
     window.__geoReply('/reverse', {
@@ -704,12 +722,14 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
   await new Promise(function (resolve) { setTimeout(resolve, 400); });
   const afterRemove = await p.evaluate(function () {
     return {
-      text: document.getElementById('pin-public').textContent,
+      text: document.getElementById('pin-place').value,
+      holder: document.getElementById('pin-place').placeholder,
       save: document.getElementById('pin-save').disabled,
       removed: window.__removedPin === true
     };
   });
-  assert.ok(afterRemove.text.indexOf('No pin yet') !== -1);
+  assert.strictEqual(afterRemove.text, '');
+  assert.strictEqual(afterRemove.holder, 'Pick a pin on the map');
   assert.ok(afterRemove.text.indexOf('Backtown') === -1);
   assert.strictEqual(afterRemove.save, true);
   assert.strictEqual(afterRemove.removed, true);
@@ -736,7 +756,7 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
     return document.getElementById('pin-go').disabled === false;
   });
   const afterSupersededSearch = await p.evaluate(function () {
-    return document.getElementById('pin-public').textContent;
+    return document.getElementById('pin-place').value;
   });
   assert.ok(afterSupersededSearch.indexOf('Waco') === -1);
 

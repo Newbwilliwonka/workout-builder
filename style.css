@@ -395,9 +395,19 @@ button.client-fold-h[aria-expanded="true"] .chev{transform:rotate(-135deg)}
 #account-signout[hidden],#header-signin[hidden]{display:none !important}
 body:has(#profile-sheet) .bar{z-index:50}
 body:has(#profile-sheet) .bar h1{padding-right:8px}
-body:has(#profile-sheet) #nav-links{display:none !important}
-body:has(#profile-sheet) #account-me{visibility:hidden}
+body:has(#profile-sheet:not([data-required="1"])) #nav-links{display:none !important}
+body:has(#profile-sheet:not([data-required="1"])) #account-me{visibility:hidden}
+html.name-locked #nav-links,
+html.name-locked #account-me{opacity:.4;pointer-events:none}
+body:has(#profile-sheet[data-required="1"]) .bar{z-index:70}
+body:has(#profile-sheet[data-required="1"]) #profile-sheet{top:96px}
 #profile-sheet{top:52px;background:#fff;align-items:stretch;padding:0;z-index:60}
+.req-mark{display:inline;margin-left:6px;color:var(--danger);font-size:11px;font-weight:700;letter-spacing:0;text-transform:none}
+.req-mark[hidden]{display:none !important}
+#pin-place{background:#f3f4f6;color:var(--ink);cursor:default}
+#pin-place:focus{outline:none;box-shadow:none;border-color:#d1d5db}
+#pin-need{margin:0}
+#pin-need[hidden]{display:none !important}
 #profile-sheet .pv-sheet-card{max-height:none;height:100%;width:100%;max-width:640px;margin:0 auto;border-radius:0;box-shadow:none;background:#fff;padding:16px}
 #profile-sheet .pv-sheet-card::before{display:none}
 #app-bar #profile-cancel.profile-bar-cancel{position:static;height:auto;min-height:0;margin:0 4px 0 0;padding:8px;background:transparent;color:#fff;font-weight:600;font-size:16px;border-radius:0}
@@ -489,8 +499,8 @@ button.find-linked{width:100%;text-align:left;background:var(--card);color:var(-
 .find-near-box .mute{margin:0}
 .find-near-box label{margin:4px 0 0}
 .pin-block{display:flex;flex-direction:column;gap:8px;margin-top:4px}
-.pin-title{margin:14px 0 0;font-weight:600;font-size:14px}
-.pin-note{margin:0;padding:10px 12px;border-radius:12px;background:#eff6ff;color:#1e3a8a;font-size:14px;line-height:1.45}
+.pin-title{margin:0;font-weight:600;font-size:14px}
+.pin-note{margin:14px 0 0;padding:10px 12px;border-radius:12px;background:#eff6ff;color:#1e3a8a;font-size:14px;line-height:1.45}
 #pin-near-hint{margin:0}
 #profile-pin[hidden],#profile-service-block[hidden],#pin-near-hint[hidden]{display:none !important}
 .pin-map{height:200px;width:100%;border-radius:12px;background:#dbe4ee;position:relative;z-index:0;isolation:isolate;touch-action:none}
@@ -1022,6 +1032,8 @@ body.circuit-on .circuit-sum-row.is-total{border-top:1px solid var(--line);margi
   html.wb-landing body::after{content:none;filter:none}
 }
 button#feedback-open{position:fixed;z-index:34;right:max(16px,env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom));width:48px;height:48px;min-width:48px;min-height:48px;padding:0;border:0;border-radius:50%;background:#2563eb;color:#fff;box-shadow:0 6px 16px rgba(37,99,235,.28);display:inline-flex;align-items:center;justify-content:center}
+body:has(#profile-sheet) button#feedback-open{z-index:80}
+body:has(#profile-sheet) .fb-sheet{z-index:90}
 button#feedback-open[hidden]{display:none !important}
 button#feedback-open svg{display:block;width:22px;height:22px}
 body:has(.dock) button#feedback-open{bottom:calc(84px + env(safe-area-inset-bottom))}
