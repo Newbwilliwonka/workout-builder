@@ -81,6 +81,17 @@ function badge(page, id) {
         }
         return Promise.resolve(snap);
       };
+      api.watchHub = function (handler) {
+        window.__hubWatch = handler;
+        return Promise.resolve(function () {
+          var n = 0;
+          try { n = Number(sessionStorage.getItem('wb.testHubWatchStops') || '0') || 0; } catch (e) {}
+          n += 1;
+          window.__hubWatchStops = n;
+          try { sessionStorage.setItem('wb.testHubWatchStops', String(n)); } catch (e2) {}
+          if (window.__hubWatch === handler) window.__hubWatch = null;
+        });
+      };
       api.navMarkSeen = function (section) {
         window.__marks.push(section);
         function done() {
@@ -266,6 +277,26 @@ function badge(page, id) {
 
   await page.evaluate(function () {
     window.__badgeFail = false;
+    window.__badgeDelay = false;
+    window.__markDelay = false;
+    window.__counts = { messages: 0, hub: 0, tracking: 0 };
+    location.hash = '#/';
+  });
+  await page.waitForFunction(function () {
+    var home = location.hash === '' || location.hash === '#' || location.hash === '#/';
+    return home && !document.querySelector('#hub-nav .request-count') && typeof window.__hubWatch === 'function';
+  });
+  await page.evaluate(function () {
+    window.__counts.hub = 1;
+    window.__hubWatch();
+  });
+  await page.waitForFunction(function () {
+    var home = location.hash === '' || location.hash === '#' || location.hash === '#/';
+    var hub = document.querySelector('#hub-nav .request-count');
+    return home && hub && hub.textContent === '1' && hub.getAttribute('aria-label') === '1 new reply';
+  });
+  await page.evaluate(function () {
+    window.__badgeFail = false;
     window.__badgeDelay = true;
     window.__counts.messages = 9;
     location.hash = '#/account';
@@ -279,6 +310,11 @@ function badge(page, id) {
   });
   await new Promise(function (r) { setTimeout(r, 400); });
   assert.strictEqual(await page.$('#messages-nav .request-count'), null);
+  assert.ok(await page.evaluate(function () {
+    var n = 0;
+    try { n = Number(sessionStorage.getItem('wb.testHubWatchStops') || '0') || 0; } catch (e) {}
+    return n >= 1;
+  }));
   assert.strictEqual(errors.length, 0, errors.join('\n'));
   await browser.close();
   console.log('NAV BADGES UI OK');

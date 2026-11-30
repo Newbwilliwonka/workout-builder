@@ -25,6 +25,10 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
   await p.setGeolocation({ latitude: 30.2672, longitude: -97.7431 });
   await p.evaluateOnNewDocument(function (ids) {
     window.__mode = 'client';
+    try {
+      var storedMode = sessionStorage.getItem('wb.testMode') || '';
+      if (storedMode) window.__mode = storedMode;
+    } catch (e) {}
     window.__expired = false;
     window.__sent = {};
     window.__requests = [{
@@ -42,7 +46,7 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
     ];
     function me() {
       var mode = window.__mode || '';
-      try { if (!mode) mode = sessionStorage.getItem('wb.testMode') || ''; } catch (e) {}
+      try { mode = sessionStorage.getItem('wb.testMode') || mode; } catch (e) {}
       if (mode === 'trainer') {
         return { id: ids.QUINN, email: 'quinn@example.com', membership: 'trainer', name: 'Quinn Coach' };
       }
@@ -77,6 +81,37 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
         });
       };
       api.signOut = function () { return Promise.resolve(); };
+      api.navBadges = function () {
+        var all = {};
+        try { all = JSON.parse(sessionStorage.getItem('wb.testNavSeen') || '{}'); } catch (e) {}
+        var who = me();
+        var seen = all[who.id] || {};
+        var trainer = who.membership === 'trainer' || who.membership === 'master_trainer';
+        var hub = Number(window.__hubExtra) || 0;
+        if (!seen.hub && trainer) hub += (window.__requests || []).length;
+        return Promise.resolve({ messages: 0, hub: hub, tracking: 0 });
+      };
+      api.navMarkSeen = function (section) {
+        var all = {};
+        try { all = JSON.parse(sessionStorage.getItem('wb.testNavSeen') || '{}'); } catch (e) {}
+        var who = me();
+        var row = all[who.id] || {};
+        row[section] = 1;
+        all[who.id] = row;
+        try { sessionStorage.setItem('wb.testNavSeen', JSON.stringify(all)); } catch (e2) {}
+        return Promise.resolve('2026-11-30T00:00:00.000Z');
+      };
+      api.watchHub = function (handler) {
+        window.__hubWatch = handler;
+        return Promise.resolve(function () {
+          var n = 0;
+          try { n = Number(sessionStorage.getItem('wb.testHubWatchStops') || '0') || 0; } catch (e) {}
+          n += 1;
+          window.__hubWatchStops = n;
+          try { sessionStorage.setItem('wb.testHubWatchStops', String(n)); } catch (e2) {}
+          if (window.__hubWatch === handler) window.__hubWatch = null;
+        });
+      };
       api.myConnection = function () { return Promise.resolve(null); };
       api.roster = function () { return Promise.resolve({ role: null, clients: [], invites: [] }); };
       api.workoutCopies = function () { return Promise.resolve([]); };
@@ -356,9 +391,43 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
   await p.click('#back');
   await p.waitForSelector('#find-near');
 
-  await p.evaluate(function () { window.__mode = 'trainer'; });
+  await p.evaluate(function () {
+    window.__mode = 'trainer';
+    try { sessionStorage.setItem('wb.testMode', 'trainer'); } catch (e) {}
+  });
+  await p.goto(URL + '#/', { waitUntil: 'domcontentloaded' });
+  await p.waitForSelector('#hub-nav .request-count');
+  const unseenHub = await p.evaluate(function () {
+    var hub = document.querySelector('#hub-nav .request-count');
+    var messages = document.querySelector('#messages-nav .request-count');
+    var style = hub ? getComputedStyle(hub) : null;
+    return {
+      hub: hub ? hub.textContent : '',
+      label: hub ? hub.getAttribute('aria-label') : '',
+      messages: messages ? messages.textContent : '',
+      background: style ? style.backgroundColor : '',
+      color: style ? style.color : '',
+      width: style ? style.width : '',
+      height: style ? style.height : '',
+      fontSize: style ? style.fontSize : '',
+      red: document.querySelector('#hub-requests .request-count') ? '1' : ''
+    };
+  });
+  assert.strictEqual(unseenHub.hub, '1');
+  assert.strictEqual(unseenHub.label, '1 new reply');
+  assert.strictEqual(unseenHub.messages, '');
+  assert.strictEqual(unseenHub.red, '');
+  assert.strictEqual(unseenHub.background, 'rgb(59, 130, 246)');
+  assert.strictEqual(unseenHub.color, 'rgba(0, 0, 0, 0)');
+  assert.strictEqual(unseenHub.width, '8px');
+  assert.strictEqual(unseenHub.height, '8px');
+  assert.strictEqual(unseenHub.fontSize, '0px');
+  await p.screenshot({ path: ART + '/trainer-hub-request-dot.png' });
   await p.goto(URL + '#/hub', { waitUntil: 'domcontentloaded' });
-  await p.waitForSelector('#hub-requests .request-count');
+  await p.waitForFunction(function () {
+    var red = document.querySelector('#hub-requests .request-count');
+    return red && red.textContent === '1' && !document.querySelector('#hub-nav .request-count');
+  });
   await p.click('#hub-requests');
   await p.waitForSelector('[data-request-approve]');
   const inbox = await p.evaluate(function () {
@@ -398,6 +467,24 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
   assert.strictEqual(navBadge.hub, '');
   assert.strictEqual(navBadge.messages, '');
   await p.screenshot({ path: ART + '/trainer-request-badges.png' });
+  await p.waitForFunction(function () { return typeof window.__hubWatch === 'function'; });
+  await p.evaluate(function () {
+    window.__hubExtra = 1;
+    window.__hubWatch();
+  });
+  await p.waitForFunction(function () {
+    var home = location.hash === '' || location.hash === '#' || location.hash === '#/';
+    var hub = document.querySelector('#hub-nav .request-count');
+    return home && hub && hub.textContent === '1';
+  });
+  await p.evaluate(function () {
+    window.__hubExtra = 0;
+    if (window.__hubWatch) window.__hubWatch();
+  });
+  await p.waitForFunction(function () {
+    var home = location.hash === '' || location.hash === '#' || location.hash === '#/';
+    return home && !document.querySelector('#hub-nav .request-count');
+  });
   await p.evaluate(function () { location.hash = '#/messages'; });
   await p.waitForFunction(function () {
     return location.hash.indexOf('#/messages') === 0 && !document.querySelector('#messages-nav .request-count');
@@ -427,6 +514,11 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
   await p.waitForFunction(function () {
     return window.WBAuth && location.hash === '#/signin' && !document.querySelector('#messages-nav .request-count');
   });
+  assert.ok(await p.evaluate(function () {
+    var n = 0;
+    try { n = Number(sessionStorage.getItem('wb.testHubWatchStops') || '0') || 0; } catch (e) {}
+    return n >= 1 && !window.__hubWatch;
+  }));
   await p.evaluate(function () {
     sessionStorage.removeItem('wb.testSignedOut');
     sessionStorage.setItem('wb.testMode', 'trainer');

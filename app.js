@@ -4986,6 +4986,9 @@
   var navBadgeUser = '';
   var navCounts = { messages: 0, hub: 0, tracking: 0 };
   var navSeenFlight = { messages: 0, hub: 0, tracking: 0 };
+  var navWatchGen = 0;
+  var navWatchOff = null;
+  var navWatchPending = false;
   function navSectionOf(page) {
     if (page === 'messages') return 'messages';
     if (page === 'hub') return 'hub';
@@ -5019,6 +5022,37 @@
     badge.textContent = String(count);
     badge.setAttribute('aria-label', count === 1 ? ('1 ' + one) : (count + ' ' + many));
   }
+  function stopNavWatch() {
+    navWatchGen++;
+    navWatchPending = false;
+    var off = navWatchOff;
+    navWatchOff = null;
+    if (typeof off === 'function') {
+      try { off(); } catch (e) {}
+    }
+  }
+  function ensureNavWatch() {
+    if (!signedInNow || navWatchOff || navWatchPending || !window.WBAuth || !WBAuth.watchHub) return;
+    navWatchPending = true;
+    var gen = navWatchGen;
+    Promise.resolve().then(function () {
+      return WBAuth.watchHub(function () {
+        if (gen !== navWatchGen || !signedInNow) return;
+        refreshNavBadges();
+      });
+    }).then(function (off) {
+      if (gen !== navWatchGen || !signedInNow) {
+        if (typeof off === 'function') {
+          try { off(); } catch (e) {}
+        }
+        return;
+      }
+      navWatchPending = false;
+      navWatchOff = typeof off === 'function' ? off : null;
+    }, function () {
+      if (gen === navWatchGen) navWatchPending = false;
+    });
+  }
   function clearNavBadges() {
     navWriteGen++;
     navBadgeGen++;
@@ -5028,6 +5062,7 @@
     navSection = '';
     navBadgeUser = '';
     navSeenFlight = { messages: 0, hub: 0, tracking: 0 };
+    stopNavWatch();
     paintNavBadges({ messages: 0, hub: 0, tracking: 0 });
   }
   function countsWithHold(counts, started) {
@@ -5048,6 +5083,7 @@
   function refreshNavBadges() {
     if (!signedInNow) {
       navBadgePending = false;
+      stopNavWatch();
       return;
     }
     if (!navGateReady) {
@@ -5060,11 +5096,13 @@
       var switched = !!navBadgeUser && user !== navBadgeUser;
       navBadgeUser = user;
       if (switched) {
+        stopNavWatch();
         navSection = '';
         navSeenFlight = { messages: 0, hub: 0, tracking: 0 };
         paintNavBadges({ messages: 0, hub: 0, tracking: 0 });
       }
     }
+    ensureNavWatch();
     var write = navWriteGen;
     var seq = navSeenSeq;
     var started = {

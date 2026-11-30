@@ -1220,6 +1220,27 @@
         return function () { try { c.removeChannel(channel); } catch (e2) {} };
       });
     },
+    // New Hub replies and incoming requests. The row is not used. The caller
+    // re-reads nav_badges() for the signed-in person. No session means no
+    // subscription, so a signed-out page does not listen.
+    watchHub: function (handler) {
+      return db().then(function (c) {
+        if (!c.auth || !c.auth.getSession) return function () {};
+        return c.auth.getSession().then(function (res) {
+          var session = res && res.data && res.data.session;
+          var uid = session && session.user && session.user.id;
+          if (!uid) return function () {};
+          var channel = c.channel('wb-hub-' + Math.random().toString(36).slice(2));
+          function ping() {
+            try { handler(); } catch (e) {}
+          }
+          channel.on('postgres_changes', { event: '*', schema: 'public', table: 'hub_replies' }, ping);
+          channel.on('postgres_changes', { event: '*', schema: 'public', table: 'trainer_requests' }, ping);
+          channel.subscribe();
+          return function () { try { c.removeChannel(channel); } catch (e2) {} };
+        });
+      });
+    },
     myConnection: function () {
       return rpc('invite_mine').then(function (row) { return row && row.trainerId ? row : null; });
     },
