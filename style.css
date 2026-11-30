@@ -503,7 +503,20 @@ button.find-linked{width:100%;text-align:left;background:var(--card);color:var(-
 .pin-note{margin:14px 0 0;padding:10px 12px;border-radius:12px;background:#eff6ff;color:#1e3a8a;font-size:14px;line-height:1.45}
 #pin-near-hint{margin:0}
 #profile-pin[hidden],#profile-service-block[hidden],#pin-near-hint[hidden]{display:none !important}
+.pin-map-wrap{position:relative}
 .pin-map{height:200px;width:100%;border-radius:12px;background:#dbe4ee;position:relative;z-index:0;isolation:isolate;touch-action:none}
+.pin-loading{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;background:rgba(219,228,238,.55);border-radius:12px}
+.pin-spin,#profile-save.is-busy .save-spin{width:32px;height:32px;border-radius:50%;border:3px solid #cbd5e1;border-top-color:#2563eb;animation:pinspin .8s linear infinite;box-sizing:border-box}
+#pin-loading[hidden]{display:none !important}
+#profile-pin.is-loading #pin-search,
+#profile-pin.is-loading #pin-remove,
+#profile-pin.is-loading #pin-map{pointer-events:none}
+@keyframes pinspin{to{transform:rotate(360deg)}}
+#profile-sheet.is-saving .pv-sheet-card{pointer-events:none}
+#profile-save.is-busy{position:relative;color:transparent}
+#profile-save.is-busy,
+#profile-save.is-busy:disabled{opacity:1;cursor:wait}
+#profile-save.is-busy .save-spin{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-color:rgba(255,255,255,.45);border-top-color:#fff}
 .pin-public{margin:0;font-weight:600}
 .pin-attr{margin:0}
 .pin-attr a{color:var(--pri)}

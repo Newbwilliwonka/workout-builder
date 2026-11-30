@@ -329,7 +329,10 @@
     h += '<label for="pin-query">Address or city</label>';
     h += '<div class="pin-search-row"><input id="pin-query" maxlength="120" autocomplete="off" placeholder="Address or city" enterkeyhint="search">';
     h += '<button type="submit" id="pin-go">Search</button></div></form>';
+    h += '<div class="pin-map-wrap">';
     h += '<div id="pin-map" class="pin-map" role="application" aria-label="' + (client ? 'Location map' : 'Service location map') + '"></div>';
+    h += '<div id="pin-loading" class="pin-loading" hidden><span class="pin-spin" role="status" aria-label="Loading location"></span></div>';
+    h += '</div>';
     h += '<p class="mute pin-attr">Maps and place names © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors</p>';
     h += '<p class="errs" id="pin-error" hidden></p>';
     h += '<div class="actions">';

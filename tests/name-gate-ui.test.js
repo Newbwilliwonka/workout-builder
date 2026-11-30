@@ -428,11 +428,7 @@ const TIERS = ['free_client', 'enthusiast', 'trainer', 'master_trainer'];
   await raced.goto(URL + '#/account', { waitUntil: 'domcontentloaded' });
   await raced.waitForSelector('#profile-edit');
   await raced.click('#profile-edit');
-  await raced.waitForSelector('#pin-query');
-  await stubSearch(raced, 'Dallas', 'Texas');
-  await raced.type('#pin-query', 'Dallas');
-  await raced.evaluate(function () { document.getElementById('pin-search').requestSubmit(); });
-  await raced.waitForFunction(function () { return document.getElementById('pin-place').value === 'Dallas, Texas'; });
+  await raced.waitForSelector('#pin-loading');
   await raced.evaluate(function () {
     window.__releaseServiceLoad([{
       latitude: 30.2672,
@@ -442,8 +438,15 @@ const TIERS = ['free_client', 'enthusiast', 'trainer', 'master_trainer'];
       country: 'United States'
     }]);
   });
-  await raced.waitForFunction(function () { return window.WBPlaces.hasSavedProfilePin() === true; });
-  assert.strictEqual(await raced.$eval('#pin-place', function (el) { return el.value; }), 'Dallas, Texas');
+  await raced.waitForFunction(function () {
+    return window.WBPlaces.hasSavedProfilePin() === true
+      && document.getElementById('pin-place').value === 'Austin, Texas'
+      && document.getElementById('pin-loading').hidden;
+  });
+  await stubSearch(raced, 'Dallas', 'Texas');
+  await raced.type('#pin-query', 'Dallas');
+  await raced.evaluate(function () { document.getElementById('pin-search').requestSubmit(); });
+  await raced.waitForFunction(function () { return document.getElementById('pin-place').value === 'Dallas, Texas'; });
   await raced.click('#profile-save');
   await raced.waitForFunction(function () { return !document.getElementById('profile-sheet'); });
   assert.strictEqual(await raced.evaluate(function () { return window.__saved.display_name; }), 'Ace');
@@ -522,6 +525,87 @@ const TIERS = ['free_client', 'enthusiast', 'trainer', 'master_trainer'];
   });
   assert.strictEqual(await requiredFail.evaluate(function () { return window.__saved; }), undefined);
   await requiredFail.close();
+
+  const spin = await boot(base('trainer', {
+    display_name: 'Ace',
+    listed: true,
+    service_type: 'in_person',
+    holdService: true
+  }));
+  await spin.goto(URL + '#/account', { waitUntil: 'domcontentloaded' });
+  await spin.waitForSelector('#profile-edit');
+  await spin.click('#profile-edit');
+  await spin.waitForSelector('#pin-loading');
+  const loading = await spin.evaluate(function () {
+    var map = document.getElementById('pin-map');
+    var section = document.getElementById('profile-pin');
+    return {
+      shown: !document.getElementById('pin-loading').hidden,
+      spin: !!document.querySelector('#pin-loading .pin-spin'),
+      query: document.getElementById('pin-query').disabled,
+      go: document.getElementById('pin-go').disabled,
+      remove: document.getElementById('pin-remove').disabled,
+      map: getComputedStyle(map).pointerEvents,
+      section: section.classList.contains('is-loading')
+    };
+  });
+  assert.strictEqual(loading.shown, true);
+  assert.strictEqual(loading.spin, true);
+  assert.strictEqual(loading.query, true);
+  assert.strictEqual(loading.go, true);
+  assert.strictEqual(loading.remove, true);
+  assert.strictEqual(loading.map, 'none');
+  assert.strictEqual(loading.section, true);
+  await spin.evaluate(function () { document.getElementById('pin-map').scrollIntoView({ block: 'center' }); });
+  await spin.screenshot({ path: ART + '/pin-loading-spinner.png' });
+  await spin.evaluate(function () { document.getElementById('pin-remove').click(); });
+  await spin.evaluate(function () {
+    window.__releaseServiceLoad([{
+      latitude: 30.2672,
+      longitude: -97.7431,
+      city: 'Austin',
+      region: 'Texas',
+      country: 'United States'
+    }]);
+  });
+  await spin.waitForFunction(function () {
+    var loading = document.getElementById('pin-loading');
+    var place = document.getElementById('pin-place');
+    var remove = document.getElementById('pin-remove');
+    return loading && loading.hidden && place.value === 'Austin, Texas' && remove && !remove.hidden && !remove.disabled;
+  });
+  await spin.evaluate(function () {
+    var orig = window.WBAuth.saveProfile;
+    window.WBAuth.saveProfile = function (fields) {
+      return new Promise(function (resolve) {
+        setTimeout(function () { resolve(orig(fields)); }, 1200);
+      });
+    };
+  });
+  var saveStarted = Date.now();
+  await spin.click('#profile-save');
+  await spin.waitForSelector('#profile-save .save-spin');
+  const saving = await spin.evaluate(function () {
+    var sheet = document.getElementById('profile-sheet');
+    var save = document.getElementById('profile-save');
+    return {
+      busy: sheet.classList.contains('is-saving'),
+      sheetPointer: getComputedStyle(sheet.querySelector('.pv-sheet-card')).pointerEvents,
+      inert: sheet.querySelector('.pv-sheet-card').inert,
+      button: save.classList.contains('is-busy'),
+      spin: !!save.querySelector('.save-spin')
+    };
+  });
+  assert.strictEqual(saving.busy, true);
+  assert.strictEqual(saving.sheetPointer, 'none');
+  assert.strictEqual(saving.inert, true);
+  assert.strictEqual(saving.button, true);
+  assert.strictEqual(saving.spin, true);
+  await spin.evaluate(function () { document.getElementById('profile-save').scrollIntoView({ block: 'end' }); });
+  await spin.screenshot({ path: ART + '/profile-save-spinner.png' });
+  await spin.waitForFunction(function () { return !document.getElementById('profile-sheet'); });
+  assert.ok(Date.now() - saveStarted >= 900);
+  await spin.close();
 
   const master = await boot(base('master_trainer'));
   await locked(master);

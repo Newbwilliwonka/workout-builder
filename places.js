@@ -282,7 +282,24 @@
       setError('');
     }
 
+    function pinStillLoading() {
+      var node = el('pin-loading');
+      return !!(node && !node.hidden);
+    }
+    function setPinBusy(on) {
+      var section = el('profile-pin');
+      if (section) section.classList.toggle('is-loading', !!on);
+      var loading = el('pin-loading');
+      if (loading) loading.hidden = !on;
+      var query = el('pin-query');
+      var go = el('pin-go');
+      var remove = el('pin-remove');
+      if (query) query.disabled = !!on;
+      if (go) go.disabled = !!on;
+      if (remove) remove.disabled = !!on;
+    }
     map.on('click', function (e) {
+      if (pinStillLoading()) return;
       if (!e || !e.latlng || token !== pinToken) return;
       var mine = ++editSeq;
       touched = true;
@@ -303,6 +320,7 @@
 
     if (form) form.addEventListener('submit', function (e) {
       e.preventDefault();
+      if (pinStillLoading()) return;
       var mine = ++editSeq;
       touched = true;
       cancelReverse();
@@ -361,6 +379,7 @@
     }
     var removeBtn = el('pin-remove');
     if (removeBtn) removeBtn.addEventListener('click', function () {
+      if (pinStillLoading()) return;
       var auth = root.WBAuth;
       var mine = ++editSeq;
       touched = true;
@@ -409,6 +428,7 @@
       finishPinLoad();
       return;
     }
+    setPinBusy(true);
     load().then(function (rows) {
       if (token !== pinToken) return;
       var pin = null;
@@ -452,9 +472,13 @@
       var msg = (err && err.message) || '';
       if (/not available yet/i.test(msg)) setError(msg);
     }).then(function () {
-      if (token === pinToken) finishPinLoad();
+      if (token !== pinToken) return;
+      setPinBusy(false);
+      finishPinLoad();
     }, function () {
-      if (token === pinToken) finishPinLoad();
+      if (token !== pinToken) return;
+      setPinBusy(false);
+      finishPinLoad();
     });
   }
 
