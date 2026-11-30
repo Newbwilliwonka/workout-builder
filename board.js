@@ -43,22 +43,43 @@
     apply(view);
     if (view.onChange) view.onChange(view);
   }
+  function clampAxis(pos, viewSize, contentSize, margin, anchor, keepAnchor) {
+    if (contentSize <= viewSize + 0.5) {
+      if (keepAnchor && anchor != null && isFinite(anchor) && Math.abs(pos - anchor) < 0.5) return anchor;
+      return (viewSize - contentSize) / 2;
+    }
+    var min = viewSize - contentSize - margin;
+    var max = margin;
+    if (anchor != null && isFinite(anchor)) {
+      if (anchor < min) min = anchor;
+      if (anchor > max) max = anchor;
+    }
+    if (pos > max) pos = max;
+    if (pos < min) pos = min;
+    return pos;
+  }
   function clamp(view) {
     var sw = view.stage.offsetWidth * view.scale;
     var sh = view.stage.offsetHeight * view.scale;
     var vw = view.viewport.clientWidth;
     var vh = view.viewport.clientHeight;
     var m = 80;
-    if (!view.floor && sw <= vw) view.x = (vw - sw) / 2;
-    else {
-      if (view.x > m) view.x = m;
-      if (view.x < vw - sw - m) view.x = vw - sw - m;
+    if (!view.floor) {
+      if (sw <= vw) view.x = (vw - sw) / 2;
+      else {
+        if (view.x > m) view.x = m;
+        if (view.x < vw - sw - m) view.x = vw - sw - m;
+      }
+      if (sh <= vh) view.y = (vh - sh) / 2;
+      else {
+        if (view.y > m) view.y = m;
+        if (view.y < vh - sh - m) view.y = vh - sh - m;
+      }
+      return;
     }
-    if (!view.floor && sh <= vh) view.y = (vh - sh) / 2;
-    else {
-      if (view.y > m) view.y = m;
-      if (view.y < vh - sh - m) view.y = vh - sh - m;
-    }
+    var keep = view.fitScale != null && Math.abs(view.scale - view.fitScale) < 0.0001;
+    view.x = clampAxis(view.x, vw, sw, m, view.fitX, keep);
+    view.y = clampAxis(view.y, vh, sh, m, view.fitY, keep);
   }
   function zoomAt(viewport, scale, clientX, clientY) {
     var view = viewOf(viewport);
@@ -118,6 +139,11 @@
     view.scale = clampScale(view, scale);
     view.x = (viewport.clientWidth - sw * view.scale) / 2;
     view.y = (viewport.clientHeight - sh * view.scale) / 2;
+    if (view.floor) {
+      view.fitX = view.x;
+      view.fitY = view.y;
+      view.fitScale = view.scale;
+    }
     clamp(view);
     changed(view);
   }

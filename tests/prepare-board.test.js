@@ -61,7 +61,13 @@ function stations() {
       api.navBadges = function () { return Promise.resolve({ messages: 0, hub: 0, tracking: 0 }); };
       api.trainerRequestCount = function () { return Promise.resolve(0); };
       api.roster = function () { return Promise.resolve({ role: 'trainer', clients: [] }); };
-      api.circuits = function () { return Promise.resolve([JSON.parse(JSON.stringify(circuit))]); };
+      api.circuits = function () {
+        try {
+          var raw = sessionStorage.getItem('wb.prepCircuit');
+          if (raw) return Promise.resolve([JSON.parse(raw)]);
+        } catch (e) {}
+        return Promise.resolve([JSON.parse(JSON.stringify(circuit))]);
+      };
       api.shareSetting = function () { return Promise.resolve({ on: false, enthusiast: false }); };
       api.myConnection = function () { return Promise.resolve(null); };
       api.programEntries = function () { return Promise.resolve([]); };
@@ -308,6 +314,8 @@ function stations() {
     var padL = parseFloat(cs.paddingLeft) || 0;
     window.WBBoard.fit(board);
     var fitted = view.scale;
+    var fitX = view.x;
+    var fitY = view.y;
     var gw = Math.min(board.clientWidth, stage.offsetWidth);
     var gh = padT + grid.offsetHeight + padB;
     var expect = Math.min(board.clientWidth / gw, board.clientHeight / gh);
@@ -328,6 +336,15 @@ function stations() {
     window.WBBoard.zoomAt(board, 0.01, cx, cy);
     var minScale = view.scale;
     var floorFit = Math.min(board.clientWidth / stage.offsetWidth, board.clientHeight / stage.offsetHeight);
+    var sheet = stage.getBoundingClientRect();
+    var minBox = board.getBoundingClientRect();
+    var minView = {
+      dx: ((sheet.left + sheet.right) / 2) - ((minBox.left + minBox.right) / 2),
+      dy: ((sheet.top + sheet.bottom) / 2) - ((minBox.top + minBox.bottom) / 2),
+      inside: sheet.left >= minBox.left - 1 && sheet.right <= minBox.right + 1 && sheet.top >= minBox.top - 1 && sheet.bottom <= minBox.bottom + 1,
+      board: getComputedStyle(board).backgroundColor,
+      floor: getComputedStyle(stage).backgroundColor
+    };
     window.WBBoard.zoomAt(board, 10, cx, cy);
     var maxScale = view.scale;
     window.WBBoard.fit(board);
@@ -347,6 +364,9 @@ function stations() {
       padL: padL,
       far: far,
       near: near,
+      fitX: fitX,
+      fitY: fitY,
+      minView: minView,
       sw: sw,
       sh: sh,
       vw: board.clientWidth,
@@ -368,11 +388,15 @@ function stations() {
   assert.ok(Math.abs(floor.far.x - (floor.vw - floor.sw - 80)) < 2, 'cannot pan to the floor right edge ' + floor.far.x);
   assert.ok(Math.abs(floor.far.y - (floor.vh - floor.sh - 80)) < 2, 'cannot pan to the floor bottom edge ' + floor.far.y);
   assert.ok(floor.far.scale === floor.fitted, 'pan changed the fit scale');
-  assert.ok(Math.abs(floor.near.x - 80) < 2, 'pan locked away from the floor origin ' + floor.near.x);
-  assert.ok(Math.abs(floor.near.y - 80) < 2, 'pan locked away from the floor origin ' + floor.near.y);
+  assert.ok(Math.abs(floor.near.x - Math.max(80, floor.fitX)) < 2, 'pan locked away from the floor origin ' + floor.near.x);
+  assert.ok(Math.abs(floor.near.y - Math.max(80, floor.fitY)) < 2, 'pan locked away from the floor origin ' + floor.near.y);
   assert.ok(floor.minScale <= floor.floorFit + 0.001, 'min zoom hides the floor ' + floor.minScale + ' vs ' + floor.floorFit);
   assert.ok(floor.minScale * floor.w <= floor.vw + 1, 'min zoom wider than the viewport');
   assert.ok(floor.minScale * floor.h <= floor.vh + 1, 'min zoom taller than the viewport');
+  assert.ok(Math.abs(floor.minView.dx) < 2 && Math.abs(floor.minView.dy) < 2, 'min zoom is not centered ' + JSON.stringify(floor.minView));
+  assert.strictEqual(floor.minView.inside, true, 'min zoom clips the floor');
+  assert.strictEqual(floor.minView.board, 'rgb(241, 245, 249)');
+  assert.strictEqual(floor.minView.floor, 'rgb(255, 255, 255)');
   assert.strictEqual(floor.maxScale, 2.6);
 
   const toFirst = await page.evaluate(function () {
@@ -560,6 +584,99 @@ function stations() {
     assert.ok(rate > 60 && rate < 200, 'edge pace ' + rate + ' from ' + JSON.stringify(pace));
   });
   assert.ok(Math.abs(rates[0] - rates[1]) < 40, 'pace was not steady ' + rates.join(','));
+
+  function buildCircuit(names) {
+    var list = names.map(function (name, i) {
+      var row = Math.floor(i / 3);
+      var col = i % 3;
+      if (row % 2 === 1) col = 2 - col;
+      return {
+        id: 'st_cell' + String(i + 1).padStart(2, '0') + 'ab',
+        col: col,
+        row: row,
+        exercise: { source: 'manual', name: name }
+      };
+    });
+    return {
+      id: ID,
+      name: 'Saturday class',
+      data: {
+        stations: list,
+        order: list.map(function (s) { return s.id; }),
+        clock: { workSec: 45, moveSec: 15, rounds: 3 }
+      }
+    };
+  }
+  async function framed(names, width, height) {
+    await page.setViewport({ width: width, height: height, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+    await page.evaluate(function (data) {
+      sessionStorage.setItem('wb.prepCircuit', JSON.stringify(data));
+    }, buildCircuit(names));
+    await page.goto(URL + '?frame=' + names.length + '-' + width + '#/circuits/' + ID + '/prepare', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(function (n) {
+      return document.querySelectorAll('#circuit-board .wb-tile').length === n;
+    }, {}, names.length);
+    await page.evaluate(function () {
+      return new Promise(function (resolve) {
+        requestAnimationFrame(function () { requestAnimationFrame(resolve); });
+      });
+    });
+    return page.evaluate(function () {
+      var board = document.getElementById('circuit-board');
+      window.WBBoard.fit(board);
+      var stage = board.querySelector('[data-board-stage]');
+      var grid = stage.querySelector('.wb-grid');
+      var view = window.WBBoard.view(board);
+      var cs = getComputedStyle(stage);
+      var gw = Math.min(board.clientWidth, stage.offsetWidth);
+      var gh = (parseFloat(cs.paddingTop) || 0) + grid.offsetHeight + (parseFloat(cs.paddingBottom) || 0);
+      var scale = Math.min(board.clientWidth / gw, board.clientHeight / gh);
+      var x = (board.clientWidth - gw * scale) / 2;
+      var y = (board.clientHeight - gh * scale) / 2;
+      var m = 80;
+      var sw = gw * scale;
+      var sh = gh * scale;
+      var vw = board.clientWidth;
+      var vh = board.clientHeight;
+      if (sw <= vw) x = (vw - sw) / 2;
+      else {
+        if (x > m) x = m;
+        if (x < vw - sw - m) x = vw - sw - m;
+      }
+      if (sh <= vh) y = (vh - sh) / 2;
+      else {
+        if (y > m) y = m;
+        if (y < vh - sh - m) y = vh - sh - m;
+      }
+      var fitted = { x: view.x, y: view.y, scale: view.scale };
+      var box = board.getBoundingClientRect();
+      window.WBBoard.zoomAt(board, 0.01, box.left + box.width / 2, box.top + box.height / 2);
+      var sheet = stage.getBoundingClientRect();
+      var minBox = board.getBoundingClientRect();
+      return {
+        x: fitted.x,
+        y: fitted.y,
+        scale: fitted.scale,
+        expectX: x,
+        expectY: y,
+        expectScale: scale,
+        minDx: ((sheet.left + sheet.right) / 2) - ((minBox.left + minBox.right) / 2),
+        minDy: ((sheet.top + sheet.bottom) / 2) - ((minBox.top + minBox.bottom) / 2),
+        inside: sheet.left >= minBox.left - 1 && sheet.right <= minBox.right + 1 && sheet.top >= minBox.top - 1 && sheet.bottom <= minBox.bottom + 1
+      };
+    });
+  }
+  const twelve = await framed(NAMES, 390, 844);
+  const short = await framed(NAMES.slice(0, 3), 390, 844);
+  const wide = await framed(NAMES, 900, 420);
+  [twelve, short, wide].forEach(function (frame, index) {
+    var label = ['12-station', '3-station', 'landscape'][index];
+    assert.ok(Math.abs(frame.scale - frame.expectScale) < 0.02, label + ' scale ' + frame.scale + ' vs ' + frame.expectScale);
+    assert.ok(Math.abs(frame.x - frame.expectX) < 1.5, label + ' x ' + frame.x + ' vs ' + frame.expectX);
+    assert.ok(Math.abs(frame.y - frame.expectY) < 1.5, label + ' y ' + frame.y + ' vs ' + frame.expectY);
+    assert.ok(Math.abs(frame.minDx) < 2 && Math.abs(frame.minDy) < 2, label + ' min zoom off center');
+    assert.strictEqual(frame.inside, true, label + ' min zoom clips the floor');
+  });
 
   assert.deepStrictEqual(errors, []);
   console.log('PREPARE BOARD OK');
