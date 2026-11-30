@@ -2889,10 +2889,7 @@
       var hint = document.getElementById('pin-near-hint');
       if (mark) mark.hidden = !needPin;
       if (hint) hint.hidden = needPin;
-      if (!needPin) {
-        var pinNeed = document.getElementById('pin-need');
-        if (pinNeed) pinNeed.hidden = true;
-      }
+      if (!needPin) markPinField(false);
       if (serviceBlock) serviceBlock.hidden = !listed;
       if (!pin) return;
       if (pin.getAttribute('data-pin-kind') === 'client') {
@@ -2906,6 +2903,59 @@
         WBPlaces.invalidateProfilePin();
       }
     }
+    var REQUIRED_MSG = window.WBProfile && WBProfile.REQUIRED_FIELDS ? WBProfile.REQUIRED_FIELDS : 'Please fill in all required fields.';
+    function pinRequiredNow() {
+      var listedEl = document.getElementById('profile-listed');
+      var serviceNow = document.getElementById('profile-service');
+      return !!(window.WBProfile && WBProfile.pinRequired({
+        membership: profile.membership,
+        intended_plan: profile.intended_plan,
+        listed: !!(listedEl && listedEl.getAttribute('aria-checked') === 'true'),
+        service_type: serviceNow ? serviceNow.value : ''
+      }));
+    }
+    function pinSatisfied() {
+      if (!pinRequiredNow()) return true;
+      var place = document.getElementById('pin-place');
+      if (place && String(place.value || '').replace(/^\s+|\s+$/g, '')) return true;
+      if (window.WBPlaces && WBPlaces.hasSavedProfilePin && WBPlaces.hasSavedProfilePin()) return true;
+      if (window.WBPlaces && WBPlaces.profilePinUnconfirmed && WBPlaces.profilePinUnconfirmed()) return true;
+      return false;
+    }
+    function markPinField(empty) {
+      var place = document.getElementById('pin-place');
+      if (!place) return;
+      if (empty) {
+        place.classList.add('is-empty');
+        place.setAttribute('aria-invalid', 'true');
+      } else {
+        place.classList.remove('is-empty');
+        place.removeAttribute('aria-invalid');
+      }
+    }
+    function syncRequiredMessage() {
+      var result = readFields();
+      var nameBad = !!result.empty.name;
+      var pinBad = !pinSatisfied();
+      if (!nameBad && nameEl) {
+        nameEl.classList.remove('is-empty');
+        nameEl.removeAttribute('aria-invalid');
+      }
+      if (!pinBad) markPinField(false);
+      var err = document.getElementById('profile-error');
+      if (!err || err.hidden) return;
+      if (nameBad || pinBad) {
+        err.hidden = false;
+        err.textContent = REQUIRED_MSG;
+        return;
+      }
+      if (result.empty.service) {
+        err.hidden = false;
+        err.textContent = WBProfile.SERVICE_CHOICE;
+        return;
+      }
+      showErr('');
+    }
     function watch(el, key) {
       if (!el) return;
       el.addEventListener('input', function () {
@@ -2913,18 +2963,20 @@
           el.classList.remove('is-empty');
           el.removeAttribute('aria-invalid');
         }
+        syncRequiredMessage();
       });
     }
     watch(nameEl, 'name');
+    var placeEl = document.getElementById('pin-place');
+    if (placeEl) placeEl.addEventListener('wb-pin-filled', syncRequiredMessage);
     if (bioEl && countEl) bioEl.addEventListener('input', function () {
       countEl.textContent = bioEl.value.length + '/' + WBProfile.BIO_MAX;
     });
     var serviceEl = document.getElementById('profile-service');
     if (serviceEl) serviceEl.addEventListener('change', function () {
       syncListingSections();
-      var result = readFields();
-      mark(result.empty);
-      if (result.ok) showErr('');
+      mark(readFields().empty);
+      syncRequiredMessage();
     });
     if (fileEl) fileEl.addEventListener('change', function () {
       var file = fileEl.files && fileEl.files[0];
@@ -2951,9 +3003,8 @@
         toggle.setAttribute('aria-checked', on ? 'true' : 'false');
         toggle.classList.toggle('on', on);
         syncListingSections();
-        var toggled = readFields();
-        mark(toggled.empty);
-        if (toggled.ok) showErr('');
+        mark(readFields().empty);
+        syncRequiredMessage();
         return;
       }
       if (e.target && e.target.id === 'profile-sheet' && !profileSheetRequired) closeProfileSheet(true);
@@ -3079,60 +3130,66 @@
     });
   }
   function saveProfileFromSheet(profile, readFields, mark, showErr) {
-    var result = readFields();
-    mark(result.empty);
-    if (!result.ok) {
-      showErr(result.message || (window.WBProfile ? WBProfile.EMPTY : 'Fill in the highlighted fields.'));
-      return;
+    var REQUIRED_MSG = window.WBProfile && WBProfile.REQUIRED_FIELDS ? WBProfile.REQUIRED_FIELDS : 'Please fill in all required fields.';
+    function pinRequiredFor(fields) {
+      return !!(window.WBProfile && WBProfile.pinRequired({
+        membership: profile.membership,
+        intended_plan: profile.intended_plan,
+        listed: fields.listed,
+        service_type: fields.service_type
+      }));
     }
-    var needPin = !!(window.WBProfile && WBProfile.pinRequired({
-      membership: profile.membership,
-      intended_plan: profile.intended_plan,
-      listed: result.fields.listed,
-      service_type: result.fields.service_type
-    }));
-    function pinSavedNow() {
-      if (window.WBPlaces && WBPlaces.hasSavedProfilePin) {
-        if (WBPlaces.hasSavedProfilePin()) return true;
-        if (WBPlaces.profilePinUnconfirmed && WBPlaces.profilePinUnconfirmed()) return true;
-        return false;
+    function pinSatisfiedFor(fields) {
+      if (!pinRequiredFor(fields)) return true;
+      var place = document.getElementById('pin-place');
+      if (place && String(place.value || '').replace(/^\s+|\s+$/g, '')) return true;
+      if (window.WBPlaces && WBPlaces.hasSavedProfilePin && WBPlaces.hasSavedProfilePin()) return true;
+      if (window.WBPlaces && WBPlaces.profilePinUnconfirmed && WBPlaces.profilePinUnconfirmed()) return true;
+      return false;
+    }
+    function markPin(empty) {
+      var place = document.getElementById('pin-place');
+      if (!place) return;
+      if (empty) {
+        place.classList.add('is-empty');
+        place.setAttribute('aria-invalid', 'true');
+      } else {
+        place.classList.remove('is-empty');
+        place.removeAttribute('aria-invalid');
       }
-      var remove = document.getElementById('pin-remove');
-      return !!(remove && !remove.hidden);
     }
-    function blockPin() {
-      var msg = document.getElementById('pin-need');
-      if (!msg) return;
-      msg.hidden = false;
-      if (msg.scrollIntoView) msg.scrollIntoView({ block: 'nearest' });
+    function release(btn) {
+      if (!btn) return;
+      btn.disabled = false;
+      btn.removeAttribute('data-saving');
     }
     var btn = document.getElementById('profile-save');
     if (btn && btn.getAttribute('data-saving') === '1') return;
     function commit() {
       if (!document.getElementById('profile-sheet')) return;
-      if (needPin && !pinSavedNow()) {
-        if (btn) {
-          btn.disabled = false;
-          btn.removeAttribute('data-saving');
-        }
-        blockPin();
+      var result = readFields();
+      var pinBad = !pinSatisfiedFor(result.fields);
+      mark(result.empty);
+      markPin(pinBad);
+      if (result.empty.name || pinBad) {
+        release(btn);
+        showErr(REQUIRED_MSG);
+        var errEl = document.getElementById('profile-error');
+        if (errEl && errEl.scrollIntoView) errEl.scrollIntoView({ block: 'nearest' });
         return;
       }
-      var pinNeed = document.getElementById('pin-need');
-      if (pinNeed) pinNeed.hidden = true;
+      if (!result.ok) {
+        release(btn);
+        showErr(result.message || (window.WBProfile ? WBProfile.EMPTY : 'Fill in the highlighted fields.'));
+        return;
+      }
       if (!profile.profileReady || !WBAuth.saveProfile) {
-        if (btn) {
-          btn.disabled = false;
-          btn.removeAttribute('data-saving');
-        }
+        release(btn);
         showErr('Profile details are not available yet. Apply the profile SQL in the Supabase SQL editor.');
         return;
       }
       if (profilePhotoBlob && !WBAuth.uploadAvatar) {
-        if (btn) {
-          btn.disabled = false;
-          btn.removeAttribute('data-saving');
-        }
+        release(btn);
         showErr('Photos are not available yet. Apply the profile SQL in the Supabase SQL editor.');
         return;
       }
@@ -3142,7 +3199,15 @@
       }
       finishProfileSave(profile, result.fields, btn, showErr);
     }
-    if (needPin && window.WBPlaces && WBPlaces.whenProfilePin && WBPlaces.profilePinReady && !WBPlaces.profilePinReady()) {
+    var listedEl = document.getElementById('profile-listed');
+    var serviceEl = document.getElementById('profile-service');
+    var waitingOnPin = !!(window.WBProfile && WBProfile.pinRequired({
+      membership: profile.membership,
+      intended_plan: profile.intended_plan,
+      listed: !!(listedEl && listedEl.getAttribute('aria-checked') === 'true'),
+      service_type: serviceEl ? serviceEl.value : ''
+    })) && window.WBPlaces && WBPlaces.whenProfilePin && WBPlaces.profilePinReady && !WBPlaces.profilePinReady();
+    if (waitingOnPin) {
       if (btn) btn.setAttribute('data-saving', '1');
       WBPlaces.whenProfilePin().then(function () { commit(); }, function () { commit(); });
       return;
@@ -3150,10 +3215,13 @@
     commit();
   }
   function finishProfileSave(profile, fields, btn, showErr) {
-    var pending = profilePhotoBlob
-      ? WBAuth.uploadAvatar(profilePhotoBlob).then(function (path) { fields.avatar_path = path; })
-      : Promise.resolve();
-    pending.then(function () { return WBAuth.saveProfile(fields); }).then(function (saved) {
+    var pinSave = window.WBPlaces && WBPlaces.savePendingProfilePin ? WBPlaces.savePendingProfilePin() : Promise.resolve();
+    pinSave.then(function () {
+      var pending = profilePhotoBlob
+        ? WBAuth.uploadAvatar(profilePhotoBlob).then(function (path) { fields.avatar_path = path; })
+        : Promise.resolve();
+      return pending.then(function () { return WBAuth.saveProfile(fields); });
+    }).then(function (saved) {
       if (!saved || typeof saved !== 'object') saved = Object.assign({}, fields, { profileReady: true });
       cachedProfile = Object.assign({}, profile, saved);
       var wasRequired = profileSheetRequired;

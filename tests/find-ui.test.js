@@ -696,12 +696,12 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
   const afterSearch = await p.evaluate(function () {
     return {
       text: document.getElementById('pin-place').value,
-      save: document.getElementById('pin-save').disabled
+      pinSave: !!document.getElementById('pin-save')
     };
   });
   assert.ok(afterSearch.text.indexOf('Dallas, Texas') !== -1);
   assert.ok(afterSearch.text.indexOf('Clicktown') === -1);
-  assert.strictEqual(afterSearch.save, false);
+  assert.strictEqual(afterSearch.pinSave, false);
 
   await p.mouse.click(mapBox.x, mapBox.y);
   await p.waitForFunction(function () {
@@ -724,14 +724,14 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
     return {
       text: document.getElementById('pin-place').value,
       holder: document.getElementById('pin-place').placeholder,
-      save: document.getElementById('pin-save').disabled,
+      pinSave: !!document.getElementById('pin-save'),
       removed: window.__removedPin === true
     };
   });
   assert.strictEqual(afterRemove.text, '');
   assert.strictEqual(afterRemove.holder, 'Pick a pin on the map');
   assert.ok(afterRemove.text.indexOf('Backtown') === -1);
-  assert.strictEqual(afterRemove.save, true);
+  assert.strictEqual(afterRemove.pinSave, false);
   assert.strictEqual(afterRemove.removed, true);
 
   await p.evaluate(function () {

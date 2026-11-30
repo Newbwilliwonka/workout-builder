@@ -210,10 +210,11 @@ const ART = '/opt/cursor/artifacts';
       service: !!document.getElementById('profile-service'),
       listing: !!document.getElementById('profile-listing'),
       hint: !!document.getElementById('pin-near-hint'),
+      pinSave: !!document.getElementById('pin-save'),
       note: document.getElementById('pin-privacy').textContent,
       noteBeforeTitle: !!(document.getElementById('pin-privacy').compareDocumentPosition(document.getElementById('pin-title')) & Node.DOCUMENT_POSITION_FOLLOWING),
       publicLine: !!document.getElementById('pin-public'),
-      save: document.getElementById('pin-save').textContent,
+      save: document.getElementById('profile-save').textContent,
       remove: document.getElementById('pin-remove').textContent,
       html: sheet.innerHTML
     };
@@ -231,10 +232,11 @@ const ART = '/opt/cursor/artifacts';
   assert.strictEqual(clientPlace.service, false);
   assert.strictEqual(clientPlace.listing, false);
   assert.strictEqual(clientPlace.hint, false);
+  assert.strictEqual(clientPlace.pinSave, false);
   assert.strictEqual(clientPlace.note, 'Your exact pin is private. It is only used to find trainers near you in the Trainer Hub search.');
   assert.strictEqual(clientPlace.noteBeforeTitle, true);
   assert.strictEqual(clientPlace.publicLine, false);
-  assert.strictEqual(clientPlace.save, 'Save pin');
+  assert.strictEqual(clientPlace.save, 'Save');
   assert.strictEqual(clientPlace.remove, 'Remove pin');
   assert.ok(clientPlace.html.indexOf('Public location') === -1);
   assert.ok(clientPlace.html.indexOf('Service location') === -1);
@@ -257,7 +259,7 @@ const ART = '/opt/cursor/artifacts';
       viewH: window.innerHeight
     };
   });
-  assert.strictEqual(blocked.text, 'Fill in the highlighted fields.');
+  assert.strictEqual(blocked.text, 'Please fill in all required fields.');
   assert.strictEqual(blocked.name, true);
   assert.strictEqual(blocked.city, false);
   assert.strictEqual(blocked.shown, true);
@@ -393,7 +395,7 @@ const ART = '/opt/cursor/artifacts';
       clientNote: document.getElementById('profile-sheet').innerHTML.indexOf('find trainers near you')
     };
   });
-  assert.strictEqual(trainerBlock.text, 'Fill in the highlighted fields.');
+  assert.strictEqual(trainerBlock.text, 'Please fill in all required fields.');
   assert.strictEqual(trainerBlock.placeholder, 'Specialties, service areas, certifications');
   assert.strictEqual(trainerBlock.kind, 'service');
   assert.strictEqual(trainerBlock.clientNote, -1);

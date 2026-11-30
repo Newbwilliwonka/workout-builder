@@ -56,6 +56,10 @@ const CLIENT_NOTE = 'Your exact pin is private. It is only used to find trainers
       api.accountImport = function () { return Promise.resolve({}); };
       api.accountPush = function () { return Promise.resolve({}); };
       api.avatarUrl = function () { return Promise.resolve(''); };
+      api.saveProfile = function (fields) {
+        window.__savedProfile = fields;
+        return Promise.resolve(Object.assign({ profileReady: true, display_name: 'Casey Nguyen' }, fields));
+      };
       api.hubPosts = function () { return Promise.resolve([]); };
       api.trainerRequestCount = function () { return Promise.resolve(0); };
       api.myClientLocation = function () { return Promise.resolve(window.__clientPin); };
@@ -147,7 +151,8 @@ const CLIENT_NOTE = 'Your exact pin is private. It is only used to find trainers
   assert.strictEqual(sheet.service, false);
   assert.strictEqual(sheet.listing, false);
   assert.strictEqual(sheet.hint, false);
-  assert.ok(sheet.text.indexOf('Save pin') !== -1);
+  assert.ok(sheet.text.indexOf('Save pin') === -1);
+  assert.strictEqual(await p.$('#pin-save'), null);
   assert.strictEqual(sheet.remove, 'Remove pin');
   assert.ok(sheet.text.indexOf('Search') !== -1);
   assert.ok(sheet.text.indexOf('Public location') === -1);
@@ -178,15 +183,19 @@ const CLIENT_NOTE = 'Your exact pin is private. It is only used to find trainers
   });
   await p.type('#pin-query', 'Austin');
   await p.click('#pin-go');
-  await p.waitForFunction(function () { return !document.getElementById('pin-save').disabled; });
+  await p.waitForFunction(function () { return document.getElementById('pin-place').value === 'Austin, Texas'; });
   const drafted = await p.evaluate(function () {
     return document.getElementById('pin-place').value;
   });
   assert.strictEqual(drafted, 'Austin, Texas');
   assert.ok(drafted.indexOf('Public') === -1);
-  await p.click('#pin-save');
+  await p.click('#profile-save');
   await p.waitForFunction(function () {
-    return window.__savedClientPin && window.__savedClientPin.city === 'Austin' && !document.getElementById('pin-remove').hidden;
+    return window.__savedClientPin && window.__savedClientPin.city === 'Austin' && !document.getElementById('profile-sheet');
+  });
+  await p.click('#profile-edit');
+  await p.waitForFunction(function () {
+    return document.getElementById('pin-place').value === 'Austin, Texas' && !document.getElementById('pin-remove').hidden;
   });
   await p.setViewport({ width: 390, height: 1700, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   await p.evaluate(function () {

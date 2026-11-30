@@ -242,11 +242,14 @@ const TIERS = ['free_client', 'enthusiast', 'trainer', 'master_trainer'];
   await stubSearch(clearer, 'Austin', 'Texas');
   await clearer.type('#pin-query', 'Austin');
   await clearer.click('#pin-go');
-  await clearer.waitForFunction(function () { return document.getElementById('pin-save').disabled === false; });
-  await clearer.click('#pin-save');
+  await clearer.waitForFunction(function () { return document.getElementById('pin-place').value === 'Austin, Texas'; });
+  assert.strictEqual(await clearer.$('#pin-save'), null);
+  await clearer.click('#profile-save');
   await clearer.waitForFunction(function () {
-    return window.__clientPin && window.__clientPin.city === 'Austin' && document.getElementById('pin-remove').hidden === false;
+    return window.__clientPin && window.__clientPin.city === 'Austin' && !document.getElementById('profile-sheet');
   });
+  await clearer.click('#profile-edit');
+  await clearer.waitForFunction(function () { return document.getElementById('pin-remove') && !document.getElementById('pin-remove').hidden; });
   await clearer.click('#pin-remove');
   await clearer.waitForFunction(function () {
     return window.__clientPin === null && document.getElementById('pin-place').value === '' && document.getElementById('pin-remove').hidden;
@@ -328,10 +331,42 @@ const TIERS = ['free_client', 'enthusiast', 'trainer', 'master_trainer'];
   assert.strictEqual(await coach.$eval('#pin-near-hint', function (el) { return el.hidden; }), true);
   await coach.select('#profile-service', 'in_person');
 
+  await coach.click('#profile-save');
+  await coach.waitForSelector('#profile-error');
+  await coach.evaluate(function () {
+    var save = document.getElementById('profile-save');
+    if (save && save.scrollIntoView) save.scrollIntoView({ block: 'end' });
+  });
+  await coach.screenshot({ path: ART + '/trainer-required-empty.png' });
+  const emptySave = await coach.evaluate(function () {
+    var err = document.getElementById('profile-error');
+    return {
+      text: err.textContent,
+      name: document.getElementById('profile-name').classList.contains('is-empty'),
+      place: document.getElementById('pin-place').classList.contains('is-empty')
+    };
+  });
+  assert.strictEqual(emptySave.text, 'Please fill in all required fields.');
+  assert.strictEqual(emptySave.name, true);
+  assert.strictEqual(emptySave.place, true);
+
   await coach.type('#profile-name', 'Ace');
   await coach.click('#profile-save');
-  await coach.waitForSelector('#pin-need:not([hidden])');
-  assert.strictEqual(await coach.$eval('#pin-need', function (el) { return el.textContent; }), 'Save a location pin before saving your profile.');
+  await coach.waitForSelector('#profile-error');
+  const blockedPin = await coach.evaluate(function () {
+    var err = document.getElementById('profile-error');
+    var place = document.getElementById('pin-place');
+    return {
+      text: err.textContent,
+      shown: !err.hidden,
+      place: place.classList.contains('is-empty'),
+      name: document.getElementById('profile-name').classList.contains('is-empty')
+    };
+  });
+  assert.strictEqual(blockedPin.text, 'Please fill in all required fields.');
+  assert.strictEqual(blockedPin.shown, true);
+  assert.strictEqual(blockedPin.place, true);
+  assert.strictEqual(blockedPin.name, false);
   assert.ok(await coach.$('#profile-sheet'));
   const hintGone = await coach.evaluate(function () {
     return document.body.innerText.indexOf('You can still save your profile without one');
@@ -343,19 +378,38 @@ const TIERS = ['free_client', 'enthusiast', 'trainer', 'master_trainer'];
   await coach.click('#pin-go');
   await coach.waitForFunction(function () { return document.getElementById('pin-place').value === 'Austin, Texas'; });
   await coach.click('#profile-save');
-  await coach.waitForFunction(function () { return document.getElementById('pin-need') && document.getElementById('pin-need').hidden === false; });
-  await coach.click('#pin-save');
   await coach.waitForFunction(function () {
-    return window.__servicePin && window.__servicePin.region === 'Texas' && document.getElementById('pin-remove').hidden === false;
+    return window.__servicePin && window.__servicePin.region === 'Texas' && !document.getElementById('profile-sheet');
+  });
+  await coach.click('#profile-edit');
+  await coach.waitForFunction(function () {
+    var place = document.getElementById('pin-place');
+    var remove = document.getElementById('pin-remove');
+    return place && place.value === 'Austin, Texas' && remove && !remove.hidden && !document.getElementById('pin-save');
   });
   const filled = await coach.evaluate(function () {
     var place = document.getElementById('pin-place');
-    return { value: place.value, readOnly: place.readOnly, abbr: place.value.indexOf('TX') };
+    var remove = document.getElementById('pin-remove');
+    var save = document.getElementById('profile-save');
+    var feedback = document.getElementById('feedback-open');
+    remove.scrollIntoView({ block: 'end' });
+    save.scrollIntoView({ block: 'end' });
+    var saveBox = save.getBoundingClientRect();
+    var fbBox = feedback.getBoundingClientRect();
+    return {
+      value: place.value,
+      readOnly: place.readOnly,
+      abbr: place.value.indexOf('TX'),
+      removeWidth: Math.round(remove.getBoundingClientRect().width),
+      sheetWidth: Math.round(document.getElementById('profile-sheet').getBoundingClientRect().width),
+      feedbackBelow: fbBox.top >= saveBox.bottom - 1
+    };
   });
   assert.strictEqual(filled.value, 'Austin, Texas');
   assert.strictEqual(filled.readOnly, true);
   assert.strictEqual(filled.abbr, -1);
-  await coach.evaluate(function () { document.getElementById('pin-title').scrollIntoView({ block: 'start' }); });
+  assert.ok(filled.removeWidth > filled.sheetWidth * 0.7);
+  assert.strictEqual(filled.feedbackBelow, true);
   await coach.screenshot({ path: ART + '/trainer-pin-filled.png' });
   await coach.click('#profile-save');
   await coach.waitForFunction(function () {

@@ -510,7 +510,10 @@ button.find-linked{width:100%;text-align:left;background:var(--card);color:var(-
 .pin-search-row{display:flex;gap:8px;align-items:center}
 .pin-search-row input{flex:1 1 auto;min-width:0}
 .pin-search-row button,#profile-sheet .pin-search-row button{flex:none;width:auto}
-#profile-pin .actions{margin-top:0}
+#profile-pin .actions{display:block;margin-top:0}
+#pin-remove{width:100%}
+#profile-sheet .profile-scroll{padding-bottom:112px}
+#profile-save{scroll-margin-bottom:112px}
 #pin-error[hidden],#find-near-error[hidden],#pin-remove[hidden]{display:none}
 #days-left{margin:0 0 8px;font-weight:700}
 #thread-readonly{text-align:center;margin:8px 0 0}

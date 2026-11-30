@@ -4,6 +4,7 @@ const P = require('../profile.js');
 
 assert.strictEqual(P.PROMPT, 'To protect your email account from spammers, please enter a name in your profile before proceeding.');
 assert.strictEqual(P.EMPTY, 'Fill in the highlighted fields.');
+assert.strictEqual(P.REQUIRED_FIELDS, 'Please fill in all required fields.');
 assert.strictEqual(P.BIO_MAX, 150);
 
 assert.strictEqual(P.needsName({ profileReady: true, display_name: '' }), true);
@@ -180,7 +181,9 @@ assert.ok(inPerson.indexOf('id="pin-title"') < inPerson.indexOf('id="pin-place"'
 assert.ok(inPerson.indexOf(P.PIN_NOTE) > 0);
 assert.ok(inPerson.indexOf('id="pin-required" hidden') === -1);
 assert.ok(inPerson.indexOf('id="pin-near-hint" hidden') > 0);
-assert.ok(inPerson.indexOf('id="pin-need"') > 0);
+assert.ok(inPerson.indexOf('id="pin-save"') === -1);
+assert.ok(inPerson.indexOf('>Save pin<') === -1);
+assert.ok(inPerson.indexOf('>Remove pin<') > 0);
 const legacySheet = P.sheetHtml({ canList: true, listed: true, online_only: true, display_name: 'Pat' });
 assert.ok(legacySheet.indexOf('value="online" selected') > 0);
 assert.ok(legacySheet.indexOf('id="profile-pin" class="pin-block" hidden') > 0);
@@ -237,11 +240,9 @@ assertBefore(inPerson, [
   'id="pin-required"',
   'id="pin-place"',
   'id="pin-near-hint"',
-  'id="pin-need"',
   'id="pin-query"',
   'id="pin-map"',
   'OpenStreetMap',
-  'id="pin-save"',
   'id="pin-remove"',
   'id="profile-error"',
   'id="profile-save"'
@@ -297,7 +298,9 @@ assert.ok(clientSheet.indexOf('data-pin-kind="client"') > 0);
 assert.ok(clientSheet.indexOf('aria-label="Location map"') > 0);
 assert.ok(clientSheet.indexOf('id="pin-query"') > 0);
 assert.ok(clientSheet.indexOf('id="pin-map"') > 0);
-assert.ok(clientSheet.indexOf('>Save pin<') > 0);
+assert.ok(clientSheet.indexOf('>Save pin<') === -1);
+assert.ok(clientSheet.indexOf('id="pin-save"') === -1);
+assert.ok(clientSheet.indexOf(P.REQUIRED_FIELDS) > 0);
 assert.ok(clientSheet.indexOf('>Remove pin<') > 0);
 assert.ok(clientSheet.indexOf('id="pin-remove" hidden') > 0);
 assert.ok(clientSheet.indexOf('No pin yet') === -1);
@@ -316,7 +319,6 @@ assertBefore(clientSheet, [
   'id="pin-query"',
   'id="pin-go"',
   'id="pin-map"',
-  'id="pin-save"',
   'id="pin-remove"',
   'id="profile-error"',
   'id="profile-save"'

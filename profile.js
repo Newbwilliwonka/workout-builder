@@ -12,6 +12,7 @@
   var SERVICE_CHOICE = 'Choose Online, In person, or In Person and Online.';
   var PROMPT = 'To protect your email account from spammers, please enter a name in your profile before proceeding.';
   var EMPTY = 'Fill in the highlighted fields.';
+  var REQUIRED_FIELDS = 'Please fill in all required fields.';
 
   function clean(s) {
     return String(s == null ? '' : s).replace(/^\s+|\s+$/g, '');
@@ -324,7 +325,6 @@
     h += '<label for="pin-place">City, State</label>';
     h += '<input id="pin-place" readonly tabindex="-1" aria-readonly="true" autocomplete="off" placeholder="' + esc(PLACE_EMPTY) + '" value="' + esc(place) + '">';
     if (!client) h += '<p class="mute" id="pin-near-hint"' + (required ? ' hidden' : '') + '>' + esc(PIN_HINT) + '</p>';
-    if (!client) h += '<p class="errs" id="pin-need" hidden>' + esc(PIN_NEED) + '</p>';
     h += '<form id="pin-search" autocomplete="off">';
     h += '<label for="pin-query">Address or city</label>';
     h += '<div class="pin-search-row"><input id="pin-query" maxlength="120" autocomplete="off" placeholder="Address or city" enterkeyhint="search">';
@@ -333,7 +333,6 @@
     h += '<p class="mute pin-attr">Maps and place names © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors</p>';
     h += '<p class="errs" id="pin-error" hidden></p>';
     h += '<div class="actions">';
-    h += '<button type="button" class="pri" id="pin-save" disabled>Save pin</button>';
     h += '<button type="button" id="pin-remove"' + (place ? '' : ' hidden') + '>Remove pin</button>';
     h += '</div></section>';
     return h;
@@ -389,7 +388,7 @@
     } else if (clientPlace) {
       h += pinHtml(opts.pin, { client: true });
     }
-    h += '<p class="errs" id="profile-error" hidden>Fill in the highlighted fields.</p>';
+    h += '<p class="errs" id="profile-error" hidden>' + esc(REQUIRED_FIELDS) + '</p>';
     h += '<button type="button" class="pri" id="profile-save"' + (opts.unavailable ? ' disabled' : '') + '>Save</button>';
     h += '</div></div></div>';
     return h;
@@ -461,6 +460,7 @@
     NOTE_MAX: NOTE_MAX,
     PROMPT: PROMPT,
     EMPTY: EMPTY,
+    REQUIRED_FIELDS: REQUIRED_FIELDS,
     SERVICE_CHOICE: SERVICE_CHOICE,
     PIN_HINT: PIN_HINT,
     PIN_NEED: PIN_NEED,
