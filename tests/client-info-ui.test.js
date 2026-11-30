@@ -274,8 +274,14 @@ function birthdayIso() {
   });
   var deletes = await page.evaluate(function () { return window.__infoDeletes || 0; });
   await page.click('#client-goals-save');
-  await page.waitForFunction(function (n) { return (window.__infoDeletes || 0) === n + 1; }, {}, deletes);
-  assert.strictEqual(await page.evaluate(function () { return window.__infoSaves || 0; }), 3);
+  await page.waitForFunction(function () { return (window.__infoSaves || 0) === 4; });
+  const goalsCleared = await page.evaluate(function () {
+    return window.__infoByUser['22222222-2222-4222-8222-222222222222'];
+  });
+  assert.strictEqual(await page.evaluate(function () { return window.__infoDeletes || 0; }), deletes);
+  assert.deepStrictEqual(goalsCleared.goals, []);
+  assert.strictEqual(goalsCleared.goals_other, null);
+  assert.strictEqual(goalsCleared.birthday, null);
   assert.strictEqual(await page.$eval('#client-birthday', function (el) { return el.value; }), '');
 
   await page.$eval('#client-ft', function (el) { el.value = '0'; });
@@ -314,7 +320,7 @@ function birthdayIso() {
     var err = document.getElementById('client-info-err');
     return err && !err.hidden && err.textContent === 'Weight must be between 3 and 1100 lb.';
   });
-  assert.strictEqual(await page.evaluate(function () { return window.__infoSaves || 0; }), 3);
+  assert.strictEqual(await page.evaluate(function () { return window.__infoSaves || 0; }), 4);
 
   await page.$eval('#client-lb', function (el) { el.value = ''; });
   await page.$eval('#client-birthday', function (el, value) { el.value = value; }, born);
@@ -327,12 +333,12 @@ function birthdayIso() {
   });
   await waitSex(true);
   await page.click('#client-metrics-save');
-  await page.waitForFunction(function () { return (window.__infoSaves || 0) === 4; });
+  await page.waitForFunction(function () { return (window.__infoSaves || 0) === 5; });
   await openFold('goals');
   await page.click('#client-goals input[value="Other"]');
   await page.$eval('#client-other', function (el) { el.value = 'Track a 10k'; });
   await page.click('#client-goals-save');
-  await page.waitForFunction(function () { return (window.__infoSaves || 0) === 5; });
+  await page.waitForFunction(function () { return (window.__infoSaves || 0) === 6; });
 
   await page.evaluate(function () { window.__infoFail = true; location.hash = '#/'; });
   await page.waitForFunction(function () { return location.hash === '#/' || location.hash === ''; });
@@ -355,7 +361,7 @@ function birthdayIso() {
     el.dispatchEvent(new Event('input', { bubbles: true }));
   });
   await page.click('#client-metrics-save');
-  await page.waitForFunction(function () { return (window.__infoSaves || 0) === 6; });
+  await page.waitForFunction(function () { return (window.__infoSaves || 0) === 7; });
   await new Promise(function (resolve) { setTimeout(resolve, 500); });
   assert.strictEqual(await page.$eval('#client-lb', function (el) { return el.value; }), '161');
   await page.evaluate(function () { window.__infoLag = false; });
@@ -425,6 +431,44 @@ function birthdayIso() {
     }, function (err) { return err.message; });
   });
   assert.strictEqual(mapped, 'Height must be between 1 ft and 9 ft 2 in.');
+
+  await page.goto(URL + '?plan=free_client#/');
+  await page.waitForFunction(function () { return location.hash === '#/' || location.hash === ''; });
+  await page.evaluate(function (id) {
+    window.__userId = id;
+    window.__infoByUser = {};
+    window.__infoByUser[id] = {
+      birthday: '1991-04-02',
+      sex: 'male',
+      height_cm: 180,
+      weight_kg: 80,
+      goals: ['Athletic performance'],
+      goals_other: 'Keep me'
+    };
+    window.__infoHold = true;
+    window.__infoSaves = 0;
+    window.__infoDeletes = 0;
+  }, USER);
+  await page.evaluate(function () { location.hash = '#/account?before-load=1'; });
+  await page.waitForSelector('#client-metrics');
+  await openFold('metrics');
+  await page.click('#client-metrics-save');
+  await openFold('goals');
+  await page.click('#client-goals-save');
+  await new Promise(function (resolve) { setTimeout(resolve, 200); });
+  const beforeLoad = await page.evaluate(function (id) {
+    return {
+      saves: window.__infoSaves || 0,
+      deletes: window.__infoDeletes || 0,
+      row: window.__infoByUser[id]
+    };
+  }, USER);
+  assert.strictEqual(beforeLoad.saves, 0);
+  assert.strictEqual(beforeLoad.deletes, 0);
+  assert.strictEqual(beforeLoad.row.goals_other, 'Keep me');
+  assert.strictEqual(beforeLoad.row.birthday, '1991-04-02');
+  assert.strictEqual(beforeLoad.row.sex, 'male');
+  await page.evaluate(function () { window.__infoHold = false; });
 
   await page.evaluate(function (id) {
     window.__infoFail = false;

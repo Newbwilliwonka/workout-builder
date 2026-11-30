@@ -3578,6 +3578,7 @@
   ];
   var clientInfoUser = '';
   var clientInfoRow = null;
+  var clientInfoReady = false;
   var clientBioRow = null;
   var accountProfile = null;
   var clientInfoEditing = false;
@@ -3599,6 +3600,7 @@
   function clearClientInfo() {
     clientInfoUser = '';
     clientInfoRow = null;
+    clientInfoReady = false;
     clientBioRow = null;
     clientInfoEditing = false;
     clearCardDirty();
@@ -4345,6 +4347,7 @@
     if (saveGen !== clientInfoSaveGen || uid !== clientInfoUser) return;
     dropClientInfoLoads();
     clientInfoRow = row;
+    clientInfoReady = true;
     clientInfoEditing = false;
     if (which) cardDirty[which] = false;
     syncCardDirty();
@@ -4368,10 +4371,10 @@
     if (which === 'goals') return !(fields.goals && fields.goals.length) && !fields.goalsOther;
     return !fields.birthday && !fields.sex && fields.heightCm == null && fields.weightKg == null;
   }
-  function otherSideBlank(which, row) {
+  function cardStoredBlank(which, row) {
     if (!row) return true;
-    if (which === 'goals') return !row.birthday && !row.sex && row.height_cm == null && row.weight_kg == null;
-    return !(row.goals && row.goals.length) && !row.goals_other;
+    if (which === 'goals') return !(row.goals && row.goals.length) && !row.goals_other;
+    return !row.birthday && !row.sex && row.height_cm == null && row.weight_kg == null;
   }
   function writeCard(which, fields, errId) {
     if (!window.WBAuth || !WBAuth.saveClientInfo) return showClientInfoError('Could not save client info.', errId);
@@ -4387,37 +4390,11 @@
     });
   }
   function saveBlankCard(which, errId) {
-    var uid = clientInfoUser;
-    function removeRow(saveGen) {
-      WBAuth.deleteClientInfo().then(function () {
-        finishClientInfoWrite(saveGen, uid, null, which);
-      }, function (err) {
-        if (saveGen !== clientInfoSaveGen || uid !== clientInfoUser || hashPage() !== 'account') return;
-        showClientInfoError((err && err.message) || 'Could not save client info.', errId);
-      });
-    }
-    function decide(fresh) {
-      if (uid !== clientInfoUser || hashPage() !== 'account') return;
-      if (otherSideBlank(which, fresh)) {
-        if (!fresh) return;
-        if (!window.WBAuth || !WBAuth.deleteClientInfo) return showClientInfoError('Could not save client info.', errId);
-        var saveGen = ++clientInfoSaveGen;
-        dropClientInfoLoads();
-        openFolds[which] = true;
-        removeRow(saveGen);
-        return;
-      }
-      var empty = which === 'goals'
-        ? { goals: [], goalsOther: null }
-        : { birthday: null, sex: null, heightCm: null, weightKg: null };
-      writeCard(which, empty, errId);
-    }
-    if (clientInfoRow && !otherSideBlank(which, clientInfoRow)) return decide(clientInfoRow);
-    if (!window.WBAuth || !WBAuth.clientInfo) return showClientInfoError('Could not save client info.', errId);
-    WBAuth.clientInfo().then(decide, function () {
-      if (uid !== clientInfoUser || hashPage() !== 'account') return;
-      showClientInfoError('Could not save client info.', errId);
-    });
+    if (!clientInfoReady || !clientInfoRow || cardStoredBlank(which, clientInfoRow)) return;
+    var empty = which === 'goals'
+      ? { goals: [], goalsOther: null }
+      : { birthday: null, sex: null, heightCm: null, weightKg: null };
+    writeCard(which, empty, errId);
   }
   function saveClientCard(which) {
     var parsed = which === 'goals' ? goalsPayload() : metricsPayload();
@@ -4480,7 +4457,10 @@
         showClientInfoError('Could not load client info.');
         return;
       }
-      if (infoFresh) clientInfoRow = info.row ? Object.assign({ userId: uid }, info.row) : null;
+      if (infoFresh) {
+        clientInfoRow = info.row ? Object.assign({ userId: uid }, info.row) : null;
+        clientInfoReady = true;
+      }
       if (bioFresh) clientBioRow = pair[1];
       clientInfoEditing = false;
       if (infoFresh && bioFresh) clearCardDirty();
@@ -4555,6 +4535,7 @@
     if (uid !== clientInfoUser) {
       clientInfoUser = uid;
       clientInfoRow = null;
+      clientInfoReady = false;
       clientBioRow = null;
       clientInfoLoadGen++;
     }
