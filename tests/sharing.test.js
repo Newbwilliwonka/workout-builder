@@ -99,6 +99,14 @@ assert.strictEqual(S.shouldPush(off), false);
 var offCard = S.accountCard(off);
 assert.ok(offCard.includes('aria-checked="false"'));
 assert.ok(!offCard.includes('class="switch on"'));
+var lockedOn = S.accountCard({ confirmed: true, phase: 'ready', busy: false }, { locked: true });
+assert.ok(lockedOn.includes('class="switch on"'));
+assert.ok(lockedOn.includes(' disabled'));
+assert.ok(lockedOn.includes(S.NOTE));
+var lockedOff = S.accountCard({ confirmed: false, phase: 'ready', busy: false }, { locked: true });
+assert.ok(lockedOff.includes('aria-checked="false"'));
+assert.ok(lockedOff.includes(' disabled'));
+assert.ok(!lockedOff.includes('class="switch on"'));
 
 var kept = S.reduce(off, { type: 'redeemed' });
 assert.strictEqual(kept.confirmed, false);

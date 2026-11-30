@@ -324,6 +324,14 @@
   function isUuid(id) {
     return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(id || ''));
   }
+  // Empty clientId is the signed-in person. A real id is that client, and
+  // row level security still decides whether this person can read or write it.
+  function explicitOwner(user, clientId) {
+    if (!user) return '';
+    if (clientId == null || clientId === '') return user.id;
+    if (!isUuid(clientId)) return '';
+    return String(clientId);
+  }
   function shareTableMissing(err) {
     var msg = String((err && (err.message || err.code || err.details || err.hint)) || '');
     return /shared_dashboards|42P01|PGRST205|schema cache|does not exist/i.test(msg);
@@ -628,14 +636,16 @@
         });
       }).then(function (path) { return path; }, function (err) { throw profileSaveError(err); });
     },
-    clientInfo: function () {
+    clientInfo: function (clientId) {
       var cols = 'birthday,sex,height_cm,weight_kg,goals,goals_other';
       return db().then(function (c) {
         return c.auth.getSession().then(function (res) {
           if (res.error) throw res.error;
           var user = userOf(res.data.session);
           if (!user) return null;
-          return c.from('client_info').select(cols).eq('user_id', user.id).limit(1);
+          var owner = explicitOwner(user, clientId);
+          if (!owner) throw new Error('Could not load client info.');
+          return c.from('client_info').select(cols).eq('user_id', owner).limit(1);
         });
       }).then(function (res) {
         if (!res) return null;
@@ -684,14 +694,16 @@
         return null;
       });
     },
-    biometrics: function () {
+    biometrics: function (clientId) {
       var cols = 'saved_at,resting_hr,resting_position,recovery_hr,recovery_method,recovery_other,hrv,hrv_unit,hrv_lfhf,vo2,vo2_unit,vo2_note,body_fat,body_fat_method,lean_mass,lean_unit,goal_mass,goal_unit,goal_direction,goal_kind,waist,hip,girth_unit,systolic,diastolic,snapshot_weight,snapshot_weight_unit';
       return db().then(function (c) {
         return c.auth.getSession().then(function (res) {
           if (res.error) throw res.error;
           var user = userOf(res.data.session);
           if (!user) return null;
-          return c.from('biometrics_entries').select(cols).eq('user_id', user.id).order('saved_at', { ascending: false }).limit(1);
+          var owner = explicitOwner(user, clientId);
+          if (!owner) throw new Error('Could not load client info.');
+          return c.from('biometrics_entries').select(cols).eq('user_id', owner).order('saved_at', { ascending: false }).limit(1);
         });
       }).then(function (res) {
         if (!res) return null;
@@ -700,7 +712,7 @@
         return rows.length ? rows[0] : null;
       });
     },
-    saveBiometrics: function (fields) {
+    saveBiometrics: function (fields, clientId) {
       fields = fields || {};
       var cols = 'saved_at,resting_hr,resting_position,recovery_hr,recovery_method,recovery_other,hrv,hrv_unit,hrv_lfhf,vo2,vo2_unit,vo2_note,body_fat,body_fat_method,lean_mass,lean_unit,goal_mass,goal_unit,goal_direction,goal_kind,waist,hip,girth_unit,systolic,diastolic,snapshot_weight,snapshot_weight_unit';
       return db().then(function (c) {
@@ -708,8 +720,10 @@
           if (res.error) throw res.error;
           var user = userOf(res.data.session);
           if (!user) throw new Error('Sign in first.');
+          var owner = explicitOwner(user, clientId);
+          if (!owner) throw new Error('Could not save biometrics.');
           return c.from('biometrics_entries').insert({
-            user_id: user.id,
+            user_id: owner,
             saved_by: user.id,
             resting_hr: fields.restingHr == null ? null : fields.restingHr,
             resting_position: fields.restingPosition || null,

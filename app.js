@@ -1,4 +1,4 @@
-/* Workout Builder UI (Stage 2). Hash routes: #/  |  #/w/<id>  |  #/w/<id>/ex/<exId or new>  |  #/view/<id>  |  #/tracking  |  #/tracking/client/<id>  |  #/tracking/dashboard  |  #/tracking/dashboard/client/<id>  |  #/history  |  #/history/<key>  |  #/history/session/<id>  |  #/history/client/<id>/<key>  |  #/history/client/<id>/session/<id>  |  #/hub  |  #/hub/new  |  #/hub/<id>  |  #/circuits  |  #/circuits/new  |  #/circuits/<id>  |  #/circuits/<id>/run
+/* Workout Builder UI (Stage 2). Hash routes: #/  |  #/w/<id>  |  #/w/<id>/ex/<exId or new>  |  #/view/<id>  |  #/tracking  |  #/tracking/client/<id>  |  #/tracking/dashboard  |  #/tracking/dashboard/client/<id>  |  #/history  |  #/history/<key>  |  #/history/session/<id>  |  #/history/client/<id>/<key>  |  #/history/client/<id>/session/<id>  |  #/hub  |  #/hub/new  |  #/hub/<id>  |  #/circuits  |  #/circuits/new  |  #/circuits/<id>  |  #/circuits/<id>/run  |  #/account/client/<id>
    A signed-out visit with no hash shows the public landing page. */
 (function () {
   'use strict';
@@ -166,6 +166,15 @@
   function go(h) { location.hash = h; }
   function hashBody() { return location.hash.replace(/^#\/?/, '').split('?')[0]; }
   function hashPage() { return hashBody().split('/')[0]; }
+  // #/account/client/<id> is a linked trainer's view of that client's Account page.
+  function accountClientId() {
+    var parts = hashBody().split('/');
+    if (parts[0] !== 'account' || parts[1] !== 'client' || !parts[2]) return '';
+    try { return decodeURIComponent(parts[2]); } catch (e) { return parts[2]; }
+  }
+  function ownAccountPage() {
+    return hashPage() === 'account' && !accountClientId();
+  }
   function hashParam(name) {
     var hash = '';
     try { hash = location.hash || ''; } catch (e) { return ''; }
@@ -271,6 +280,7 @@
     if (page === 'send') return go('#/');
     if (page === 'received') return go(hashBody().split('/')[1] ? '#/received' : '#/');
     if (page === 'client') return go('#/account');
+    if (accountClientId()) return go('#/account');
     if (page === 'admin') return go('#/account');
     if (page === 'w') {
       var segs = hashBody().split('/');
@@ -1869,7 +1879,7 @@
         if (clientNeedsName(profile)) {
           profileGateOn = false;
           closeProfileSheet(true);
-          if (page !== 'account') return go('#/account');
+          if (!ownAccountPage()) return go('#/account');
           return renderSimpleAccount();
         }
         if (window.WBProfile && WBProfile.needsName(profile) && !checkoutReturn) return showProfileGate(profile);
@@ -1999,7 +2009,7 @@
   }
   // Your trainer stays for a linked person. The code field is only for an
   // unlinked Free Client or Enthusiast. Create account keeps its own field.
-  function redeemCard(conn, profile) {
+  function redeemCard(conn, profile, locked) {
     var linked = !!(conn && conn.trainerId);
     var enter = !linked && inviteEntry(profile);
     if (!linked && !enter) return '';
@@ -2025,7 +2035,7 @@
       if (subBits.length) h += '<p class="mute" id="trainer-meta">' + esc(subBits.join(' · ')) + '</p>';
       h += '</div></div>';
       h += '<div class="row" id="trainer-link-row">';
-      h += '<button type="button" class="switch on" id="trainer-connected" role="switch" aria-checked="true" aria-label="Connected to my trainer"><i></i></button>';
+      h += '<button type="button" class="switch on" id="trainer-connected" role="switch" aria-checked="true" aria-label="Connected to my trainer"' + (locked ? ' disabled' : '') + '><i></i></button>';
       h += '<div class="grow"><div class="name" style="font-size:16px">Connected to my trainer</div></div></div>';
     } else {
       h += '<label for="invite-code">Invite code</label><input id="invite-code" autocomplete="off" value="' + esc(WBInvites.formatCode(pendingCode())) + '">';
@@ -2397,7 +2407,7 @@
     var link = document.getElementById('account-signout');
     if (!link) return;
     var bare = document.documentElement.classList.contains('wb-bare');
-    link.hidden = bare || !(hashPage() === 'account' || profileGateOn);
+    link.hidden = bare || !(ownAccountPage() || profileGateOn);
   }
   // Signed-out pages have no header Sign in. The landing page carries that link.
   function showHeaderSignIn() {
@@ -2449,7 +2459,7 @@
     }
     if (me) {
       me.hidden = !showMe;
-      me.classList.toggle('on', page === 'account');
+      me.classList.toggle('on', ownAccountPage());
       paintAccountMe(cachedProfile);
     }
     syncHeaderSignOut();
@@ -3362,14 +3372,14 @@
         drawSubscriptions(session, shown, '', false, conn, nowLocked);
         return;
       }
-      if (page !== 'account') return;
+      if (page !== 'account' || accountClientId()) return;
       var rosterP = WBAuth.roster ? WBAuth.roster() : Promise.resolve({ role: null });
       var connP = WBAuth.myConnection ? WBAuth.myConnection() : Promise.resolve(conn);
       Promise.all([
         rosterP.then(function (v) { return v; }, function () { return { role: null }; }),
         connP.then(function (v) { return v; }, function () { return conn; })
       ]).then(function (pair) {
-        if (hashPage() !== 'account') return;
+        if (hashPage() !== 'account' || accountClientId()) return;
         noteProfile(shown);
         drawAccount(session, shown, pair[0], pair[1]);
       });
@@ -3533,14 +3543,16 @@
     }
   }
   function renderSimpleAccount() {
+    if (accountClientId()) return renderClientAccount();
+    clientAccountView = false;
     var watchGen = ++checkoutWatchGen;
     titleEl.textContent = 'Account'; backBtn.hidden = true;
     app.innerHTML = '<p class="mute">Loading account…</p>';
     WBAuth.session().then(function (session) {
-      if (hashPage() !== 'account') return;
+      if (!ownAccountPage()) return;
       if (!session) return goSignedOutHome();
       WBAuth.profile().then(function (profile) {
-        if (hashPage() !== 'account') return;
+        if (!ownAccountPage()) return;
         if (!WBMembership.hasDesignated(profile) && hashParam('checkout') !== 'success') return go('#/subscriptions');
         var rosterP = WBAuth.roster ? WBAuth.roster() : Promise.resolve({ role: null });
         var connP = WBAuth.myConnection ? WBAuth.myConnection() : Promise.resolve(null);
@@ -3555,18 +3567,150 @@
           }
           syncTrainerWorkouts(conn, session.user && session.user.id);
           noteProfile(profile);
-          if (watchGen !== checkoutWatchGen || hashPage() !== 'account') return;
+          if (watchGen !== checkoutWatchGen || !ownAccountPage()) return;
           drawAccount(session, profile, roster, conn);
         });
       }).catch(function () {
-        if (hashPage() !== 'account' || watchGen !== checkoutWatchGen) return;
+        if (!ownAccountPage() || watchGen !== checkoutWatchGen) return;
         if (hashParam('checkout') === 'success') {
           drawAccount(session, { membership: 'none' }, { role: null }, null);
           return;
         }
         go('#/subscriptions');
       });
-    }).catch(function () { if (hashPage() === 'account') go('#/signin'); });
+    }).catch(function () { if (ownAccountPage()) go('#/signin'); });
+  }
+  function trainerConnFrom(profile) {
+    if (!profile || !profile.id) return null;
+    var verified = false;
+    if (window.WBProfile && WBProfile.isVerified) verified = !!WBProfile.isVerified(profile.verified_until, WBProfile.todayISO());
+    return {
+      trainerId: profile.id,
+      trainerName: profile.display_name || '',
+      avatarPath: profile.avatar_path || '',
+      verified: verified,
+      membership: profile.membership || profile.intended_plan || '',
+      service_type: profile.service_type || profile.serviceType || ''
+    };
+  }
+  function paintClientAccountAvatar(status) {
+    var el = document.getElementById('client-account-avatar');
+    if (!el) return;
+    var path = status && (status.avatarPath || status.avatar_path);
+    if (!path || !window.WBAuth || !WBAuth.avatarUrl) return;
+    WBAuth.avatarUrl(path).then(function (url) {
+      if (!url || !el.isConnected) return;
+      el.innerHTML = '<img alt="" src="' + esc(url) + '">';
+    }).catch(function () {});
+  }
+  function drawClientAccount(session, profile, status, clientId) {
+    clientAccountView = true;
+    accountProfile = profile;
+    clientInfoEditing = false;
+    clearCardDirty();
+    openFolds.metrics = false;
+    openFolds.goals = false;
+    openFolds.bio = false;
+    if (clientId !== clientInfoUser) {
+      clientInfoUser = clientId;
+      clientInfoRow = null;
+      clientInfoReady = false;
+      clientBioRow = null;
+      clientInfoLoadGen++;
+    }
+    var who = personLabel(status) || 'Client';
+    titleEl.textContent = who;
+    backBtn.hidden = false;
+    var h = '<div class="account-page" id="client-account">';
+    h += '<div class="card" id="account-card"><div class="account-id">';
+    h += '<span class="avatar av-lg" id="client-account-avatar">' + esc(initialsOf(who)) + '</span>';
+    h += '<div class="grow"><div class="name" id="account-label">' + esc(who) + '</div>';
+    if (status.plan) h += '<p class="mute" id="client-account-plan">' + esc(status.plan) + '</p>';
+    h += '</div></div></div>';
+    h += clientCardsHtml();
+    var conn = trainerConnFrom(profile);
+    h += redeemCard(conn, profile, true);
+    if (status.enthusiast && window.WBSharing) {
+      h += WBSharing.accountCard({
+        confirmed: status.shared === true,
+        phase: 'ready',
+        busy: false
+      }, { locked: true });
+    }
+    h += '</div>';
+    app.innerHTML = h;
+    watchClientInfo();
+    paintClientAccountAvatar(status);
+    paintTrainerAvatar(conn);
+    noteProfile(profile);
+    syncChrome();
+    loadClientInfo();
+    app.oninput = null;
+    app.onchange = null;
+    app.onclick = function (e) {
+      if (accountClientId() !== clientId) return;
+      var foldBtn = e.target.closest && e.target.closest('[data-fold]');
+      if (foldBtn) {
+        setFold(foldBtn.getAttribute('data-fold'), !openFolds[foldBtn.getAttribute('data-fold')]);
+        return;
+      }
+      if (e.target.closest('#client-bio-save')) return saveBiometricsFromForm();
+    };
+  }
+  function renderClientAccount() {
+    var id = accountClientId();
+    var requested = location.hash;
+    var token = routeToken;
+    clientAccountView = false;
+    titleEl.textContent = 'Client';
+    backBtn.hidden = false;
+    app.onclick = null;
+    app.oninput = null;
+    app.onchange = null;
+    app.innerHTML = '<p class="mute" id="client-account-loading">Loading…</p>';
+    syncChrome();
+    function showWait(err) {
+      if (token !== routeToken || location.hash !== requested) return;
+      if (!window.WBSharing) return;
+      app.innerHTML = WBSharing.unavailableHtml(err && err.message);
+      syncChrome();
+    }
+    function showError(message) {
+      if (token !== routeToken || location.hash !== requested) return;
+      if (!window.WBSharing) return;
+      app.innerHTML = WBSharing.errorHtml(message);
+      syncChrome();
+    }
+    var pending;
+    try { pending = WBAuth.session(); } catch (e) { return go('#/signin'); }
+    if (!pending || !pending.then) return go('#/signin');
+    pending.then(function (session) {
+      if (token !== routeToken || location.hash !== requested) return;
+      if (!session) return goSignedOutHome();
+      return WBAuth.profile().then(function (profile) {
+        if (token !== routeToken || location.hash !== requested) return;
+        noteProfile(profile);
+        syncChrome();
+        if (!window.WBPrograms || !WBPrograms.isTrainer(WBPrograms.roleOf(profile))) return renderLevelNote(profile);
+        if (!id || !WBAuth.clientStatus || !window.WBSharing) return showWait();
+        return WBAuth.clientStatus(id).then(function (row) {
+          if (token !== routeToken || location.hash !== requested) return;
+          var status = WBSharing.parseStatus(row);
+          if (!status.ok || !status.linked) return showError('Could not load this client.');
+          drawClientAccount(session, profile, status, id);
+        }, function (err) {
+          if (token !== routeToken || location.hash !== requested) return;
+          if (WBSharing.isUnavailable(err)) return showWait(err);
+          showError((err && err.message) || 'Could not load this client.');
+        });
+      }, function () {
+        if (token !== routeToken || location.hash !== requested) return;
+        go('#/account');
+      });
+    }).catch(function () {
+      if (token !== routeToken || location.hash !== requested) return;
+      go('#/signin');
+    });
   }
   var CLIENT_GOALS = [
     'Weight or fat loss',
@@ -3583,6 +3727,7 @@
   var accountProfile = null;
   var clientInfoEditing = false;
   var clientInfoDirty = false;
+  var clientAccountView = false;
   var cardDirty = { metrics: false, goals: false, bio: false };
   var clientInfoLoadGen = 0;
   var clientInfoSaveGen = 0;
@@ -3660,6 +3805,7 @@
   function touchCard(node) {
     var which = cardOf(node);
     if (!which) return;
+    if (clientAccountView && which !== 'bio') return;
     cardDirty[which] = true;
     clientInfoDirty = true;
   }
@@ -3850,12 +3996,12 @@
     }
     return h + '</div>';
   }
-  function radioRow(name, label, options, current, showLabel, lines) {
+  function radioRow(name, label, options, current, showLabel, lines, locked) {
     var stacked = !!(lines && lines.length);
     var h = '<div class="client-sex' + (stacked ? ' bio-label-above' : '') + '" role="group" aria-label="' + esc(label) + '">';
     if (showLabel !== false) h += '<span class="client-k">' + esc(label) + '</span>';
     function one(opt) {
-      return '<label><input type="radio" name="' + name + '" value="' + esc(opt[0]) + '"' + (current === opt[0] ? ' checked' : '') + '> ' + esc(opt[1]) + '</label>';
+      return '<label><input type="radio" name="' + name + '" value="' + esc(opt[0]) + '"' + (current === opt[0] ? ' checked' : '') + (locked ? ' disabled' : '') + '> ' + esc(opt[1]) + '</label>';
     }
     if (!stacked) {
       for (var i = 0; i < options.length; i++) h += one(options[i]);
@@ -3881,6 +4027,7 @@
     return clientInfoStat('Age', bits.age) + clientInfoStat('Sex', bits.sex) + clientInfoStat('Height', bits.height) + clientInfoStat('Weight', bits.weight);
   }
   function canEditBiometrics(profile) {
+    if (clientAccountView) return true;
     if (window.WBProfile && profile && WBProfile.isAdminEmail(profile.email)) return true;
     var id = profile && profile.membership;
     return id === 'enthusiast' || id === 'trainer' || id === 'master_trainer';
@@ -4012,41 +4159,44 @@
     }
     return h;
   }
-  function metricsFormHtml(row) {
+  function metricsFormHtml(row, locked) {
     row = row || {};
     var bits = ftInFromCm(row.height_cm);
     var pounds = lbFromKg(row.weight_kg);
+    var dis = locked ? ' disabled' : '';
     var h = '<p class="mute" id="client-info-private"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>Private to you and your trainer</span></p>';
     h += '<label for="client-birthday">Birthday</label>';
-    h += '<input id="client-birthday" type="date" value="' + esc(row.birthday || '') + '">';
-    h += radioRow('client-sex', 'Sex', [['male', 'Male'], ['female', 'Female']], row.sex || '');
+    h += '<input id="client-birthday" type="date" value="' + esc(row.birthday || '') + '"' + dis + '>';
+    h += radioRow('client-sex', 'Sex', [['male', 'Male'], ['female', 'Female']], row.sex || '', true, null, locked);
     h += '<span class="client-k">Height</span><div class="client-measures">';
-    h += '<input id="client-ft" inputmode="numeric" aria-label="Feet" value="' + esc(bits.ft) + '"><span>ft</span>';
-    h += '<input id="client-in" inputmode="numeric" aria-label="Inches" value="' + esc(bits.inches) + '"><span>in</span></div>';
+    h += '<input id="client-ft" inputmode="numeric" aria-label="Feet" value="' + esc(bits.ft) + '"' + dis + '><span>ft</span>';
+    h += '<input id="client-in" inputmode="numeric" aria-label="Inches" value="' + esc(bits.inches) + '"' + dis + '><span>in</span></div>';
     h += '<label for="client-lb">Weight</label><div class="client-measures">';
-    h += '<input id="client-lb" inputmode="decimal" value="' + esc(pounds) + '"><span>lb</span></div>';
-    h += '<button type="button" class="pri" id="client-metrics-save">Save</button>';
+    h += '<input id="client-lb" inputmode="decimal" value="' + esc(pounds) + '"' + dis + '><span>lb</span></div>';
+    if (!locked) h += '<button type="button" class="pri" id="client-metrics-save">Save</button>';
     return h;
   }
-  function goalsFormHtml(row) {
+  function goalsFormHtml(row, locked) {
     row = row || {};
     var chosen = {};
+    var dis = locked ? ' disabled' : '';
     (row.goals || []).forEach(function (goal) { chosen[goal] = 1; });
     var h = '';
     CLIENT_GOALS.forEach(function (goal) {
-      h += '<label class="client-goal"><input type="checkbox" name="client-goal" value="' + esc(goal) + '"' + (chosen[goal] ? ' checked' : '') + '> ' + esc(goal) + '</label>';
+      h += '<label class="client-goal"><input type="checkbox" name="client-goal" value="' + esc(goal) + '"' + (chosen[goal] ? ' checked' : '') + dis + '> ' + esc(goal) + '</label>';
     });
-    h += '<input id="client-other" maxlength="120" aria-label="Other goal" value="' + esc(row.goals_other || '') + '">';
-    h += '<button type="button" class="pri" id="client-goals-save">Save</button>';
+    h += '<input id="client-other" maxlength="120" aria-label="Other goal" value="' + esc(row.goals_other || '') + '"' + dis + '>';
+    if (!locked) h += '<button type="button" class="pri" id="client-goals-save">Save</button>';
     return h;
   }
   function clientCardsHtml() {
     var row = clientInfoRow || {};
+    var locked = !!clientAccountView;
     var h = '<div id="client-info">';
     h += '<div class="card client-fold" id="client-metrics">' + foldHead('metrics', 'Basic metrics');
-    h += '<div class="client-fold-body"' + (openFolds.metrics ? '' : ' hidden') + '>' + metricsFormHtml(row) + '</div></div>';
+    h += '<div class="client-fold-body"' + (openFolds.metrics ? '' : ' hidden') + '>' + metricsFormHtml(row, locked) + '</div></div>';
     h += '<div class="card client-fold" id="client-goals">' + foldHead('goals', 'Goals');
-    h += '<div class="client-fold-body"' + (openFolds.goals ? '' : ' hidden') + '>' + goalsFormHtml(row) + '</div></div>';
+    h += '<div class="client-fold-body"' + (openFolds.goals ? '' : ' hidden') + '>' + goalsFormHtml(row, locked) + '</div></div>';
     h += '<div class="card client-fold" id="client-biometrics">' + foldHead('bio', 'Biometrics');
     h += '<div class="client-fold-body"' + (openFolds.bio ? '' : ' hidden') + '>';
     h += canEditBiometrics(accountProfile) ? bioFormHtml(clientBioRow) : bioReadHtml(clientBioRow);
@@ -4397,6 +4547,7 @@
     writeCard(which, empty, errId);
   }
   function saveClientCard(which) {
+    if (clientAccountView) return;
     var parsed = which === 'goals' ? goalsPayload() : metricsPayload();
     var errId = which === 'goals' ? 'client-goals-err' : 'client-info-err';
     if (parsed.error) return showClientInfoError(parsed.error, errId);
@@ -4406,11 +4557,14 @@
   function saveBiometricsFromForm() {
     if (!canEditBiometrics(accountProfile)) return;
     if (!window.WBAuth || !WBAuth.saveBiometrics) return showClientInfoError('Could not save biometrics.', 'client-bio-err');
+    var owner = clientAccountView ? accountClientId() : '';
+    if (clientAccountView && !owner) return showClientInfoError('Could not save biometrics.', 'client-bio-err');
     var fields = biometricsPayload();
     var saveGen = ++clientBioSaveGen;
     var uid = clientInfoUser;
     openFolds.bio = true;
-    WBAuth.saveBiometrics(fields).then(function (row) {
+    var write = owner ? WBAuth.saveBiometrics(fields, owner) : WBAuth.saveBiometrics(fields);
+    write.then(function (row) {
       if (saveGen !== clientBioSaveGen || uid !== clientInfoUser) return;
       clientBioRow = row || null;
       cardDirty.bio = false;
@@ -4429,8 +4583,8 @@
     var gen = ++clientInfoLoadGen;
     var saveAt = clientInfoSaveGen;
     var bioAt = clientBioSaveGen;
-    var infoP = Promise.resolve().then(function () { return WBAuth.clientInfo(); });
-    var bioP = WBAuth.biometrics ? Promise.resolve().then(function () { return WBAuth.biometrics(); }) : Promise.resolve(null);
+    var infoP = Promise.resolve().then(function () { return WBAuth.clientInfo(accountClientId() || undefined); });
+    var bioP = WBAuth.biometrics ? Promise.resolve().then(function () { return WBAuth.biometrics(accountClientId() || undefined); }) : Promise.resolve(null);
     Promise.all([
       infoP.then(function (row) { return { ok: true, row: row }; }, function () { return { ok: false }; }),
       bioP.then(function (row) { return row || null; }, function () { return clientBioRow; })
@@ -4526,6 +4680,7 @@
   }
   function drawAccount(session, profile, roster, conn) {
     var uid = (session && session.user && session.user.id) || '';
+    clientAccountView = false;
     accountProfile = profile;
     clientInfoEditing = false;
     clearCardDirty();
@@ -4601,7 +4756,7 @@
       if (nav && nav.dataset.go === 'received') return go('#/received');
       if (nav && nav.dataset.go === 'admin') return go('#/admin');
       var viewBtn = e.target.closest('[data-client-view]');
-      if (viewBtn) return go('#/client/' + viewBtn.getAttribute('data-client-view'));
+      if (viewBtn) return go('#/account/client/' + encodeURIComponent(viewBtn.getAttribute('data-client-view')));
       if (e.target.closest('#account-billing')) return openAccountBilling(e);
       if (e.target.closest('#profile-open') || e.target.closest('#profile-edit')) return openProfileSheet(profile, { required: false });
       if (e.target.closest('#share-account')) { toggleShare(); return; }
@@ -5488,6 +5643,7 @@
   }
   function route() {
     navGateReady = false;
+    if (!accountClientId()) clientAccountView = false;
     if (hashPage() !== 'account') {
       clientInfoEditing = false;
       clearCardDirty();

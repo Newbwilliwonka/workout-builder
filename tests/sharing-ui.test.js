@@ -568,7 +568,12 @@ const E = '33333333-3333-4333-8333-333333333333';
   assert.ok(rosterText.indexOf('Enthusiast') !== -1);
   assert.ok(rosterText.indexOf('Free Client') !== -1);
   await page.click('[data-client-view="' + E + '"]');
-  await page.waitForSelector('#client-view');
+  await page.waitForFunction(function (id) {
+    return location.hash === '#/account/client/' + id
+      && document.getElementById('client-account')
+      && !document.getElementById('client-view')
+      && !document.getElementById('your-plan');
+  }, {}, E);
   await page.click('#back');
   await page.waitForSelector('#invites');
 
