@@ -12,6 +12,7 @@
   var SERVICE_CHOICE = 'Choose Online, In person, or In Person and Online.';
   var PROMPT = 'To protect your email account from spammers, please enter a name in your profile before proceeding.';
   var EMPTY = 'Fill in the highlighted fields.';
+  var REQUIRED_FIELDS = 'Please fill in all required fields.';
 
   function clean(s) {
     return String(s == null ? '' : s).replace(/^\s+|\s+$/g, '');
@@ -52,6 +53,14 @@
     if (membership === 'trainer' || membership === 'master_trainer') return true;
     if (membership === 'free_client' || membership === 'enthusiast') return false;
     return profile.intended_plan === 'trainer' || profile.intended_plan === 'master_trainer';
+  }
+  // A saved map pin is required only when a trainer is listed for in-person work.
+  function pinRequired(input) {
+    input = input || {};
+    if (!canListInSearch(input)) return false;
+    if (!input.listed) return false;
+    var service = serviceType(input.service_type != null ? input.service_type : input.serviceType);
+    return service === 'in_person' || service === 'both';
   }
   // A name is any non-empty text, including a nickname. Nothing else is checked.
   // The saved flag matches the service. Online replaces the old Online only box.
@@ -292,6 +301,8 @@
   var PIN_NOTE = 'Your exact pin is private. It is only used so clients can find you in the Trainer Hub search. Only your city and state are shown publicly.';
   var CLIENT_PIN_NOTE = 'Your exact pin is private. It is only used to find trainers near you in the Trainer Hub search.';
   var PIN_HINT = 'Add a pin to appear in Near me. You can still save your profile without one.';
+  var PIN_NEED = 'Save a location pin before saving your profile.';
+  var PLACE_EMPTY = 'Pick a pin on the map';
   function placeText(city, region) {
     var c = clean(city);
     var r = clean(region);
@@ -305,20 +316,26 @@
     opts = opts || {};
     var client = !!opts.client;
     var place = placeText(pin.city, pin.region || pin.state);
-    var h = '<section id="profile-pin" class="pin-block"' + (opts.hidden ? ' hidden' : '') + ' data-pin-kind="' + (client ? 'client' : 'service') + '">';
-    h += '<p class="pin-title" id="pin-title">' + (client ? 'Location' : 'Service location') + '</p>';
+    var required = !client && !!opts.required;
+    var h = '<section id="profile-pin" class="pin-block"' + (opts.hidden ? ' hidden' : '') + ' data-pin-kind="' + (client ? 'client' : 'service') + '" data-pin-saved="' + (place ? '1' : '0') + '">';
     h += '<p class="pin-note" id="pin-privacy">' + esc(client ? CLIENT_PIN_NOTE : PIN_NOTE) + '</p>';
-    if (!client) h += '<p class="mute" id="pin-near-hint">' + esc(PIN_HINT) + '</p>';
+    h += '<p class="pin-title" id="pin-title">' + (client ? 'Location' : 'Service location');
+    if (!client) h += ' <span class="req-mark" id="pin-required"' + (required ? '' : ' hidden') + '>Required</span>';
+    h += '</p>';
+    h += '<label for="pin-place">City, State</label>';
+    h += '<input id="pin-place" readonly tabindex="-1" aria-readonly="true" autocomplete="off" placeholder="' + esc(PLACE_EMPTY) + '" value="' + esc(place) + '">';
+    if (!client) h += '<p class="mute" id="pin-near-hint"' + (required ? ' hidden' : '') + '>' + esc(PIN_HINT) + '</p>';
     h += '<form id="pin-search" autocomplete="off">';
     h += '<label for="pin-query">Address or city</label>';
     h += '<div class="pin-search-row"><input id="pin-query" maxlength="120" autocomplete="off" placeholder="Address or city" enterkeyhint="search">';
     h += '<button type="submit" id="pin-go">Search</button></div></form>';
+    h += '<div class="pin-map-wrap">';
     h += '<div id="pin-map" class="pin-map" role="application" aria-label="' + (client ? 'Location map' : 'Service location map') + '"></div>';
+    h += '<div id="pin-loading" class="pin-loading" hidden><span class="pin-spin" role="status" aria-label="Loading location"></span></div>';
+    h += '</div>';
     h += '<p class="mute pin-attr">Maps and place names © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors</p>';
-    h += '<p class="pin-public" id="pin-public">' + (place ? ((client ? '' : 'Public location: ') + esc(place)) : 'No pin yet. Search or tap the map.') + '</p>';
     h += '<p class="errs" id="pin-error" hidden></p>';
     h += '<div class="actions">';
-    h += '<button type="button" class="pri" id="pin-save" disabled>Save pin</button>';
     h += '<button type="button" id="pin-remove"' + (place ? '' : ' hidden') + '>Remove pin</button>';
     h += '</div></section>';
     return h;
@@ -330,14 +347,13 @@
     var h = '<div class="pv-sheet" id="profile-sheet" data-required="' + (opts.required ? '1' : '0') + '">';
     h += '<div class="pv-sheet-card" role="dialog" aria-modal="true" aria-labelledby="profile-title">';
     if (!opts.required) h += '<button type="button" id="profile-cancel" class="profile-bar-cancel">Cancel</button>';
-    if (opts.required) h += '<p class="profile-note" id="profile-prompt">' + esc(PROMPT) + '</p>';
     h += '<div class="profile-scroll">';
     if (opts.verified && clean(opts.display_name)) h += '<h3 class="name" id="profile-title">' + nameHtml(opts.display_name, true) + '</h3>';
     else h += '<h3 class="name" id="profile-title">Profile</h3>';
     if (opts.unavailable) h += '<p class="errs" id="profile-unavailable">Profile details are not available yet. Apply the profile SQL in the Supabase SQL editor.</p>';
     h += '<div class="profile-id"><div class="avatar" id="profile-photo" aria-hidden="true">' + (opts.photoUrl ? '<img alt="" src="' + esc(opts.photoUrl) + '">' : personIcon()) + '</div>';
     h += '<label class="file-btn">Upload photo<input id="profile-file" type="file" accept="image/*"></label></div>';
-    h += '<label for="profile-name">Name</label><input id="profile-name" maxlength="' + NAME_MAX + '" autocomplete="nickname" value="' + esc(opts.display_name || '') + '">';
+    h += '<label for="profile-name">Name <span class="req-mark">Required</span></label><input id="profile-name" maxlength="' + NAME_MAX + '" autocomplete="nickname" value="' + esc(opts.display_name || '') + '">';
     if (opts.master) {
       h += '<div id="verify-slot">';
       if (opts.verified) {
@@ -359,6 +375,7 @@
       var selected = chosenService(opts);
       var showService = listedOn;
       var showPlace = listedOn && selected !== 'online';
+      var pinNeeded = listedOn && (selected === 'in_person' || selected === 'both');
       h += '<div class="switch-row" id="profile-listing">';
       h += '<button type="button" class="switch' + (listedOn ? ' on' : '') + '" id="profile-listed" role="switch" aria-checked="' + (listedOn ? 'true' : 'false') + '" aria-label="Show me in trainer search"><i></i></button>';
       h += '<div class="grow"><div class="name">Show me in trainer search</div>';
@@ -370,11 +387,11 @@
       h += '<option value="online"' + (selected === 'online' ? ' selected' : '') + '>Online</option>';
       h += '<option value="both"' + (selected === 'both' ? ' selected' : '') + '>In Person and Online</option>';
       h += '</select></div>';
-      h += pinHtml(opts.pin, { hidden: !showPlace });
+      h += pinHtml(opts.pin, { hidden: !showPlace, required: pinNeeded });
     } else if (clientPlace) {
       h += pinHtml(opts.pin, { client: true });
     }
-    h += '<p class="errs" id="profile-error" hidden>Fill in the highlighted fields.</p>';
+    h += '<p class="errs" id="profile-error" hidden>' + esc(REQUIRED_FIELDS) + '</p>';
     h += '<button type="button" class="pri" id="profile-save"' + (opts.unavailable ? ' disabled' : '') + '>Save</button>';
     h += '</div></div></div>';
     return h;
@@ -446,8 +463,11 @@
     NOTE_MAX: NOTE_MAX,
     PROMPT: PROMPT,
     EMPTY: EMPTY,
+    REQUIRED_FIELDS: REQUIRED_FIELDS,
     SERVICE_CHOICE: SERVICE_CHOICE,
     PIN_HINT: PIN_HINT,
+    PIN_NEED: PIN_NEED,
+    PLACE_EMPTY: PLACE_EMPTY,
     TRAINER_BIO: TRAINER_BIO,
     CLIENT_BIO: CLIENT_BIO,
     CLIENT_PIN_NOTE: CLIENT_PIN_NOTE,
@@ -458,6 +478,7 @@
     serviceLabel: serviceLabel,
     chosenService: chosenService,
     locationRequired: locationRequired,
+    pinRequired: pinRequired,
     validate: validate,
     isAdminEmail: isAdminEmail,
     todayISO: todayISO,

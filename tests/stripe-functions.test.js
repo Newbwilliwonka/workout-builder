@@ -209,6 +209,10 @@ async function main() {
   assert.strictEqual(params.line_items[0].price, 'price_from_enthusiast_beta_monthly');
   assert.strictEqual(params.line_items[0].quantity, 1);
   assert.strictEqual(params.success_url, 'https://coachtrainerapp.com/#/account?checkout=success');
+  const appSrc = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+  assert.strictEqual(appSrc.indexOf('needsName(profile) && !checkoutReturn'), -1);
+  assert.ok(appSrc.indexOf('WBProfile.needsName(profile)') !== -1);
+  assert.ok(appSrc.indexOf('needsName(profile)') < appSrc.indexOf('accessApproved(gate.profile, session)'));
   assert.strictEqual(params.cancel_url, 'https://coachtrainerapp.com/#/subscriptions?checkout=cancel');
   assert.strictEqual(params.integration_identifier, plans.INTEGRATION_ID);
   assert.strictEqual(params.metadata.user_id, USER);

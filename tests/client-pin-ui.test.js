@@ -10,7 +10,6 @@ const RILEY = 'a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1';
 const PIN = { latitude: 30.2672, longitude: -97.7431, city: 'Hidden Harbor', region: 'Minnesota', country: 'United States' };
 const CLIENT_BIO = 'Tell people a little about yourself: your goals, what you enjoy, or what you\'re training for.';
 const CLIENT_NOTE = 'Your exact pin is private. It is only used to find trainers near you in the Trainer Hub search.';
-
 (async () => {
   fs.mkdirSync(ART, { recursive: true });
   const chrome = process.env.CHROME || (fs.existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : '/usr/local/bin/google-chrome');
@@ -57,6 +56,10 @@ const CLIENT_NOTE = 'Your exact pin is private. It is only used to find trainers
       api.accountImport = function () { return Promise.resolve({}); };
       api.accountPush = function () { return Promise.resolve({}); };
       api.avatarUrl = function () { return Promise.resolve(''); };
+      api.saveProfile = function (fields) {
+        window.__savedProfile = fields;
+        return Promise.resolve(Object.assign({ profileReady: true, display_name: 'Casey Nguyen' }, fields));
+      };
       api.hubPosts = function () { return Promise.resolve([]); };
       api.trainerRequestCount = function () { return Promise.resolve(0); };
       api.myClientLocation = function () { return Promise.resolve(window.__clientPin); };
@@ -115,7 +118,13 @@ const CLIENT_NOTE = 'Your exact pin is private. It is only used to find trainers
       max: bio.maxLength,
       count: document.getElementById('profile-count').textContent,
       title: document.getElementById('pin-title').textContent,
+      place: document.getElementById('pin-place').value,
+      placeHolder: document.getElementById('pin-place').placeholder,
+      readOnly: document.getElementById('pin-place').readOnly,
+      tab: document.getElementById('pin-place').tabIndex,
       note: document.getElementById('pin-privacy').textContent,
+      noteBeforeTitle: !!(document.getElementById('pin-privacy').compareDocumentPosition(document.getElementById('pin-title')) & Node.DOCUMENT_POSITION_FOLLOWING),
+      publicLine: !!document.getElementById('pin-public'),
       kind: document.getElementById('profile-pin').getAttribute('data-pin-kind'),
       hidden: document.getElementById('profile-pin').hidden,
       service: !!document.getElementById('profile-service'),
@@ -130,13 +139,20 @@ const CLIENT_NOTE = 'Your exact pin is private. It is only used to find trainers
   assert.strictEqual(sheet.max, 150);
   assert.strictEqual(sheet.count, '0/150');
   assert.strictEqual(sheet.title, 'Location');
+  assert.strictEqual(sheet.place, '');
+  assert.strictEqual(sheet.placeHolder, 'Pick a pin on the map');
+  assert.strictEqual(sheet.readOnly, true);
+  assert.strictEqual(sheet.tab, -1);
   assert.strictEqual(sheet.note, CLIENT_NOTE);
+  assert.strictEqual(sheet.noteBeforeTitle, true);
+  assert.strictEqual(sheet.publicLine, false);
   assert.strictEqual(sheet.kind, 'client');
   assert.strictEqual(sheet.hidden, false);
   assert.strictEqual(sheet.service, false);
   assert.strictEqual(sheet.listing, false);
   assert.strictEqual(sheet.hint, false);
-  assert.ok(sheet.text.indexOf('Save pin') !== -1);
+  assert.ok(sheet.text.indexOf('Save pin') === -1);
+  assert.strictEqual(await p.$('#pin-save'), null);
   assert.strictEqual(sheet.remove, 'Remove pin');
   assert.ok(sheet.text.indexOf('Search') !== -1);
   assert.ok(sheet.text.indexOf('Public location') === -1);
@@ -167,15 +183,19 @@ const CLIENT_NOTE = 'Your exact pin is private. It is only used to find trainers
   });
   await p.type('#pin-query', 'Austin');
   await p.click('#pin-go');
-  await p.waitForFunction(function () { return !document.getElementById('pin-save').disabled; });
+  await p.waitForFunction(function () { return document.getElementById('pin-place').value === 'Austin, Texas'; });
   const drafted = await p.evaluate(function () {
-    return document.getElementById('pin-public').textContent;
+    return document.getElementById('pin-place').value;
   });
   assert.strictEqual(drafted, 'Austin, Texas');
   assert.ok(drafted.indexOf('Public') === -1);
-  await p.click('#pin-save');
+  await p.click('#profile-save');
   await p.waitForFunction(function () {
-    return window.__savedClientPin && window.__savedClientPin.city === 'Austin' && !document.getElementById('pin-remove').hidden;
+    return window.__savedClientPin && window.__savedClientPin.city === 'Austin' && !document.getElementById('profile-sheet');
+  });
+  await p.click('#profile-edit');
+  await p.waitForFunction(function () {
+    return document.getElementById('pin-place').value === 'Austin, Texas' && !document.getElementById('pin-remove').hidden;
   });
   await p.setViewport({ width: 390, height: 1700, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   await p.evaluate(function () {

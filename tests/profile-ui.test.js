@@ -6,7 +6,6 @@ const pp = require('puppeteer-core');
 
 const URL = process.argv[2] || 'http://127.0.0.1:8787/';
 const ART = '/opt/cursor/artifacts';
-const PROMPT = 'To protect your email account from spammers, please enter a name in your profile before proceeding.';
 
 (async () => {
   fs.mkdirSync(ART, { recursive: true });
@@ -114,63 +113,108 @@ const PROMPT = 'To protect your email account from spammers, please enter a name
 
   await p.evaluate(function () { location.hash = '#/'; });
   await p.waitForFunction(function () {
-    return location.hash === '#/account' && document.getElementById('account-name-note') && document.getElementById('invite-code') && !document.getElementById('profile-sheet');
+    var sheet = document.getElementById('profile-sheet');
+    return location.hash === '#/account'
+      && sheet
+      && sheet.getAttribute('data-required') === '1'
+      && document.getElementById('title').textContent === 'Profile'
+      && !document.getElementById('profile-prompt')
+      && !document.getElementById('account-name-note')
+      && !document.getElementById('profile-cancel')
+      && document.getElementById('back').hidden
+      && document.getElementById('pin-place');
   });
   const gate = await p.evaluate(function () {
-    var note = document.getElementById('account-name-note');
     var link = document.getElementById('account-signout');
     var title = document.getElementById('title').getBoundingClientRect();
     var sign = link.getBoundingClientRect();
+    var mark = document.querySelector('label[for="profile-name"] .req-mark');
+    var nav = document.getElementById('nav-links');
+    var me = document.getElementById('account-me');
+    var feedback = document.getElementById('feedback-open');
     return {
-      text: note.textContent,
-      code: document.getElementById('invite-code').value,
       title: document.getElementById('title').textContent,
       signText: link.textContent,
       signHidden: link.hidden,
       sameLine: Math.abs((title.top + title.height / 2) - (sign.top + sign.height / 2)) < 14,
       signRight: sign.left > title.left,
-      backHidden: document.getElementById('back').hidden
+      backHidden: document.getElementById('back').hidden,
+      mark: mark.textContent,
+      markSize: getComputedStyle(mark).fontSize,
+      navHidden: nav.hidden,
+      navDisabled: nav.getAttribute('aria-disabled'),
+      navPointer: getComputedStyle(nav).pointerEvents,
+      meDisabled: me.getAttribute('aria-disabled'),
+      mePointer: getComputedStyle(me).pointerEvents,
+      feedbackHidden: feedback.hidden,
+      feedbackAbove: Number(getComputedStyle(feedback).zIndex) > Number(getComputedStyle(document.getElementById('profile-sheet')).zIndex),
+      nameEmpty: document.getElementById('profile-name').classList.contains('is-empty'),
+      prompt: !!document.getElementById('profile-prompt'),
+      note: !!document.getElementById('account-name-note'),
+      warning: document.body.innerText.indexOf('To protect your email account from spammers')
     };
   });
-  assert.strictEqual(gate.text, PROMPT);
-  assert.strictEqual(gate.code, '');
-  assert.strictEqual(gate.title, 'Account');
+  assert.strictEqual(gate.title, 'Profile');
   assert.strictEqual(gate.signText, 'Sign out');
   assert.strictEqual(gate.signHidden, false);
   assert.strictEqual(gate.sameLine, true);
   assert.strictEqual(gate.signRight, true);
   assert.strictEqual(gate.backHidden, true);
+  assert.strictEqual(gate.mark, 'Required');
+  assert.strictEqual(gate.markSize, '11px');
+  assert.strictEqual(gate.navHidden, false);
+  assert.strictEqual(gate.navDisabled, 'true');
+  assert.strictEqual(gate.navPointer, 'none');
+  assert.strictEqual(gate.meDisabled, 'true');
+  assert.strictEqual(gate.mePointer, 'none');
+  assert.strictEqual(gate.feedbackHidden, false);
+  assert.strictEqual(gate.feedbackAbove, true);
+  assert.strictEqual(gate.nameEmpty, true);
+  assert.strictEqual(gate.prompt, false);
+  assert.strictEqual(gate.note, false);
+  assert.strictEqual(gate.warning, -1);
   const signHit = await p.evaluate(function () {
     var link = document.getElementById('account-signout');
     var box = link.getBoundingClientRect();
     var x = Math.round(box.left + box.width / 2);
     var y = Math.round(box.top + box.height / 2);
     var el = document.elementFromPoint(x, y);
-    var note = document.getElementById('account-name-note').getBoundingClientRect();
-    return { id: el && el.id, noteTop: note.top, barBottom: document.querySelector('.bar').getBoundingClientRect().bottom };
+    return { id: el && el.id };
   });
   assert.strictEqual(signHit.id, 'account-signout');
-  assert.ok(signHit.noteTop >= signHit.barBottom - 1, 'name note sits under the header');
   await p.screenshot({ path: ART + '/account-unlinked-name.png' });
-  await p.click('#profile-edit');
-  await p.waitForSelector('#profile-sheet');
+  await p.evaluate(function () { location.hash = '#/messages'; });
+  await p.waitForFunction(function () {
+    var sheet = document.getElementById('profile-sheet');
+    return location.hash === '#/account' && sheet && sheet.getAttribute('data-required') === '1';
+  });
+  await p.keyboard.press('Escape');
+  assert.ok(await p.$('#profile-sheet[data-required="1"]'));
   await p.waitForSelector('#pin-title');
   const clientPlace = await p.evaluate(function () {
     var bio = document.getElementById('profile-bio');
     var pin = document.getElementById('profile-pin');
+    var place = document.getElementById('pin-place');
     var sheet = document.getElementById('profile-sheet');
     return {
       placeholder: bio.placeholder,
       max: bio.maxLength,
       count: document.getElementById('profile-count').textContent,
       title: document.getElementById('pin-title').textContent,
-      note: document.getElementById('pin-privacy').textContent,
+      place: place.value,
+      placeHolder: place.placeholder,
+      readOnly: place.readOnly,
+      tab: place.tabIndex,
       kind: pin.getAttribute('data-pin-kind'),
       hidden: pin.hidden,
       service: !!document.getElementById('profile-service'),
       listing: !!document.getElementById('profile-listing'),
       hint: !!document.getElementById('pin-near-hint'),
-      save: document.getElementById('pin-save').textContent,
+      pinSave: !!document.getElementById('pin-save'),
+      note: document.getElementById('pin-privacy').textContent,
+      noteBeforeTitle: !!(document.getElementById('pin-privacy').compareDocumentPosition(document.getElementById('pin-title')) & Node.DOCUMENT_POSITION_FOLLOWING),
+      publicLine: !!document.getElementById('pin-public'),
+      save: document.getElementById('profile-save').textContent,
       remove: document.getElementById('pin-remove').textContent,
       html: sheet.innerHTML
     };
@@ -179,20 +223,27 @@ const PROMPT = 'To protect your email account from spammers, please enter a name
   assert.strictEqual(clientPlace.max, 150);
   assert.strictEqual(clientPlace.count, '0/150');
   assert.strictEqual(clientPlace.title, 'Location');
-  assert.strictEqual(clientPlace.note, 'Your exact pin is private. It is only used to find trainers near you in the Trainer Hub search.');
+  assert.strictEqual(clientPlace.place, '');
+  assert.strictEqual(clientPlace.placeHolder, 'Pick a pin on the map');
+  assert.strictEqual(clientPlace.readOnly, true);
+  assert.strictEqual(clientPlace.tab, -1);
   assert.strictEqual(clientPlace.kind, 'client');
   assert.strictEqual(clientPlace.hidden, false);
   assert.strictEqual(clientPlace.service, false);
   assert.strictEqual(clientPlace.listing, false);
   assert.strictEqual(clientPlace.hint, false);
-  assert.strictEqual(clientPlace.save, 'Save pin');
+  assert.strictEqual(clientPlace.pinSave, false);
+  assert.strictEqual(clientPlace.note, 'Your exact pin is private. It is only used to find trainers near you in the Trainer Hub search.');
+  assert.strictEqual(clientPlace.noteBeforeTitle, true);
+  assert.strictEqual(clientPlace.publicLine, false);
+  assert.strictEqual(clientPlace.save, 'Save');
   assert.strictEqual(clientPlace.remove, 'Remove pin');
   assert.ok(clientPlace.html.indexOf('Public location') === -1);
   assert.ok(clientPlace.html.indexOf('Service location') === -1);
   assert.ok(clientPlace.html.indexOf('Show me in trainer search') === -1);
   assert.ok(clientPlace.html.indexOf('@') === -1);
-  assert.notStrictEqual(await p.$eval('#profile-sheet', function (el) { return el.getAttribute('data-required'); }), '1');
-  assert.ok(await p.$('#profile-cancel'));
+  assert.strictEqual(await p.$eval('#profile-sheet', function (el) { return el.getAttribute('data-required'); }), '1');
+  assert.strictEqual(await p.$('#profile-cancel'), null);
   await p.click('#profile-save');
   await p.waitForSelector('#profile-error');
   const blocked = await p.evaluate(function () {
@@ -208,7 +259,7 @@ const PROMPT = 'To protect your email account from spammers, please enter a name
       viewH: window.innerHeight
     };
   });
-  assert.strictEqual(blocked.text, 'Fill in the highlighted fields.');
+  assert.strictEqual(blocked.text, 'Please fill in all required fields.');
   assert.strictEqual(blocked.name, true);
   assert.strictEqual(blocked.city, false);
   assert.strictEqual(blocked.shown, true);
@@ -344,7 +395,7 @@ const PROMPT = 'To protect your email account from spammers, please enter a name
       clientNote: document.getElementById('profile-sheet').innerHTML.indexOf('find trainers near you')
     };
   });
-  assert.strictEqual(trainerBlock.text, 'Fill in the highlighted fields.');
+  assert.strictEqual(trainerBlock.text, 'Please fill in all required fields.');
   assert.strictEqual(trainerBlock.placeholder, 'Specialties, service areas, certifications');
   assert.strictEqual(trainerBlock.kind, 'service');
   assert.strictEqual(trainerBlock.clientNote, -1);
@@ -415,10 +466,14 @@ const PROMPT = 'To protect your email account from spammers, please enter a name
     window.__profile.profileReady = true;
     location.hash = '#/?trainer-name';
   });
-  await p.waitForSelector('#profile-sheet[data-required="1"] #profile-prompt');
-  assert.strictEqual(await p.$eval('#profile-prompt', function (el) { return el.textContent; }), PROMPT);
+  await p.waitForSelector('#profile-sheet[data-required="1"] label[for="profile-name"] .req-mark');
+  assert.strictEqual(await p.$('#profile-prompt'), null);
+  assert.strictEqual(await p.$('#account-name-note'), null);
+  assert.strictEqual(await p.$eval('label[for="profile-name"] .req-mark', function (el) { return el.textContent; }), 'Required');
   await p.click('#profile-sheet');
-  assert.ok(await p.$('#profile-prompt'));
+  assert.ok(await p.$('#profile-sheet[data-required="1"]'));
+  await p.keyboard.press('Escape');
+  assert.ok(await p.$('#profile-sheet[data-required="1"]'));
 
   await p.click('#account-signout');
   await p.waitForFunction(function () {
