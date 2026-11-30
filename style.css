@@ -507,6 +507,7 @@ button.find-linked{width:100%;text-align:left;background:var(--card);color:var(-
 .pin-map{height:200px;width:100%;border-radius:12px;background:#dbe4ee;position:relative;z-index:0;isolation:isolate;touch-action:none}
 .pin-loading{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;background:rgba(219,228,238,.55);border-radius:12px}
 .face-spin{width:32px;height:32px;border-radius:50%;border:3px solid #cbd5e1;border-top-color:#2563eb;animation:facespin .8s linear infinite;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;flex:none}
+#pin-loading .face-spin{width:64px;height:64px;border-width:6px}
 .face-spin img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
 .face-spin-sm{width:22px;height:22px}
 #pin-loading[hidden]{display:none !important}
