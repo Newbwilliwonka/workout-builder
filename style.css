@@ -172,7 +172,7 @@ button.lib-still-x{align-self:flex-end;width:48px;height:48px;min-width:48px;min
 .av.c1{background:#2563eb}.av.c2{background:#7c3aed}.av.c3{background:#d97706}.av.c4{background:#0d9488}.av.c5{background:#db2777}.av.c6{background:#4f46e5}.av.c7{background:#64748b}
 .client-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
 .client-row b{font-size:15px}
-button.avatar.av-lg{width:56px;height:56px;min-width:56px;min-height:56px;border-radius:50%;background:#2563eb;color:#fff;font-size:18px;font-weight:800;border:2px solid #fff;box-shadow:0 0 0 1px var(--line)}
+.avatar.av-lg{width:56px;height:56px;min-width:56px;min-height:56px;border-radius:50%;background:#2563eb;color:#fff;font-size:18px;font-weight:800;border:2px solid #fff;box-shadow:0 0 0 1px var(--line)}
 #account-label{font-size:18px}
 #your-plan h2{font-size:18px;font-weight:800;margin:0 0 8px;letter-spacing:-.02em}
 #your-plan .name{margin:0}

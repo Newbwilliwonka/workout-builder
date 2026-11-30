@@ -1,0 +1,475 @@
+// Trainer view of a linked client's Account page. No live database.
+// node tests/client-account-ui.test.js [url]
+const assert = require('assert');
+const fs = require('fs');
+const pp = require('puppeteer-core');
+
+const URL = process.argv[2] || 'http://127.0.0.1:8787/';
+const ART = '/opt/cursor/artifacts';
+const T = '11111111-1111-4111-8111-111111111111';
+const ADA = '33333333-3333-4333-8333-333333333333';
+const SAM = '22222222-2222-4222-8222-222222222222';
+const FAN = '44444444-4444-4444-8444-444444444444';
+
+function birthdayForAge(age) {
+  var now = new Date();
+  return (now.getFullYear() - age) + '-01-15';
+}
+
+(async () => {
+  fs.mkdirSync(ART, { recursive: true });
+  const browser = await pp.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+  const page = await browser.newPage();
+  const errs = [];
+  page.on('pageerror', function (err) { errs.push(String(err)); });
+  await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+  await page.evaluateOnNewDocument(function (T, ADA, SAM, FAN) {
+    function read() {
+      try { return JSON.parse(localStorage.getItem('wb.clientaccount') || '{}'); } catch (e) { return {}; }
+    }
+    var stub = {
+      session: function () {
+        var cfg = read();
+        if (cfg.who === 'out') return Promise.resolve(null);
+        var id = cfg.who === 'fan' ? FAN : T;
+        var email = cfg.who === 'fan' ? 'fan@example.com' : 'jefe@example.com';
+        return Promise.resolve({ user: { id: id, email: email } });
+      },
+      profile: function () {
+        var cfg = read();
+        if (cfg.who === 'fan') {
+          return Promise.resolve({
+            id: FAN,
+            email: 'fan@example.com',
+            membership: 'enthusiast',
+            intended_plan: 'enthusiast',
+            display_name: 'Fan Client'
+          });
+        }
+        var membership = cfg.who === 'master' ? 'master_trainer' : 'trainer';
+        return Promise.resolve({
+          id: T,
+          email: 'jefe@example.com',
+          membership: membership,
+          intended_plan: membership,
+          display_name: 'Jefe Alvarez',
+          service_type: 'both'
+        });
+      },
+      myConnection: function () { return Promise.resolve(null); },
+      roster: function () {
+        var cfg = read();
+        if (cfg.who === 'fan') return Promise.resolve({ role: null, clients: [], invites: [] });
+        return Promise.resolve({
+          role: cfg.who === 'master' ? 'master_trainer' : 'trainer',
+          cap: 15,
+          clientCount: 2,
+          canCreate: true,
+          invites: [],
+          clients: [
+            { id: ADA, name: 'Ada Rivera', plan: 'Enthusiast' },
+            { id: SAM, name: 'Sam Pike', plan: 'Free Client' }
+          ]
+        });
+      },
+      freshSession: function () { return stub.session(); },
+      signOut: function () { return Promise.resolve(); },
+      clientStatus: function (id) {
+        window.__statusIds.push(id);
+        var cfg = read();
+        if (cfg.status === 'down') return Promise.reject(new Error('Sharing workouts is not available yet. Apply the sharing SQL in the Supabase SQL editor.'));
+        if (cfg.status === 'missing') return Promise.reject(new Error('There is no connection.'));
+        if (cfg.status === 'bad') return Promise.resolve({ shared: 'yes' });
+        var enthusiast = id !== SAM;
+        return Promise.resolve({
+          linked: true,
+          enthusiast: enthusiast,
+          shared: cfg.shared !== false && enthusiast,
+          name: id === ADA ? 'Ada Rivera' : (id === SAM ? 'Sam Pike' : ''),
+          plan: enthusiast ? 'Enthusiast' : 'Free Client',
+          email: id === ADA ? 'ada@example.com' : 'sam@example.com'
+        });
+      },
+      clientInfo: function (clientId) {
+        window.__infoIds.push(clientId || '');
+        if (!clientId) return Promise.resolve(null);
+        var cfg = read();
+        return Promise.resolve(cfg.info || null);
+      },
+      biometrics: function (clientId) {
+        window.__bioIds.push(clientId || '');
+        if (!clientId) return Promise.resolve(null);
+        var cfg = read();
+        return Promise.resolve(cfg.bio || null);
+      },
+      saveBiometrics: function (fields, clientId) {
+        window.__bioSave = { clientId: clientId || '', restingHr: fields && fields.restingHr };
+        var row = {
+          saved_at: '2026-11-29T12:00:00',
+          resting_hr: fields.restingHr,
+          resting_position: fields.restingPosition,
+          recovery_hr: fields.recoveryHr,
+          recovery_method: fields.recoveryMethod,
+          recovery_other: fields.recoveryOther,
+          hrv: fields.hrv,
+          hrv_unit: fields.hrvUnit,
+          hrv_lfhf: fields.hrvLfhf,
+          vo2: fields.vo2,
+          vo2_unit: fields.vo2Unit,
+          vo2_note: fields.vo2Note,
+          body_fat: fields.bodyFat,
+          body_fat_method: fields.bodyFatMethod,
+          lean_mass: fields.leanMass,
+          lean_unit: fields.leanUnit,
+          goal_mass: fields.goalMass,
+          goal_unit: fields.goalUnit,
+          goal_direction: fields.goalDirection,
+          goal_kind: fields.goalKind,
+          waist: fields.waist,
+          hip: fields.hip,
+          girth_unit: fields.girthUnit,
+          systolic: fields.systolic,
+          diastolic: fields.diastolic,
+          snapshot_weight: fields.snapshotWeight,
+          snapshot_weight_unit: fields.snapshotWeightUnit
+        };
+        return Promise.resolve(row);
+      },
+      saveClientInfo: function () {
+        window.__infoSaves += 1;
+        return Promise.resolve(null);
+      },
+      setShare: function () {
+        window.__shareCalls += 1;
+        return Promise.resolve({ on: false, enthusiast: true, linked: true });
+      },
+      endConnection: function () {
+        window.__ended += 1;
+        return Promise.resolve({ message: 'Connection ended.' });
+      },
+      clientWorkouts: function () {
+        return Promise.resolve([{ localId: 'wo_sat', name: 'Saturday easy', items: [{ name: 'Squat', sets: 3 }] }]);
+      },
+      clientSessions: function () { return Promise.resolve([]); },
+      avatarUrl: function () { return Promise.resolve(''); }
+    };
+    window.__statusIds = [];
+    window.__infoIds = [];
+    window.__bioIds = [];
+    window.__bioSave = null;
+    window.__infoSaves = 0;
+    window.__shareCalls = 0;
+    window.__ended = 0;
+    Object.defineProperty(window, 'WBAuth', {
+      configurable: true,
+      enumerable: true,
+      get: function () { return stub; },
+      set: function () {}
+    });
+  }, T, ADA, SAM, FAN);
+
+  function infoRow() {
+    return {
+      birthday: birthdayForAge(32),
+      sex: 'female',
+      height_cm: 167.6,
+      weight_kg: 64.41,
+      goals: ['General health and fitness'],
+      goals_other: null
+    };
+  }
+  function bioRow() {
+    return {
+      saved_at: '2026-11-29T12:00:00',
+      resting_hr: 62,
+      resting_position: 'seated',
+      recovery_hr: 22,
+      recovery_method: 'other',
+      recovery_other: 'Walk test',
+      hrv: 48,
+      hrv_unit: 'ms',
+      hrv_lfhf: 1.2,
+      vo2: 45,
+      vo2_unit: 'ml',
+      vo2_note: 'Treadmill Bruce protocol',
+      body_fat: 18,
+      body_fat_method: 'skinfold',
+      lean_mass: 116,
+      lean_unit: 'lb',
+      goal_mass: 8,
+      goal_unit: 'lb',
+      goal_direction: 'reduction',
+      goal_kind: 'fat',
+      waist: 32,
+      hip: 38,
+      girth_unit: 'in',
+      systolic: 118,
+      diastolic: 76
+    };
+  }
+  async function boot(cfg, hash) {
+    await page.goto(URL);
+    await page.evaluate(function (cfg) {
+      localStorage.setItem('wb.clientaccount', JSON.stringify(cfg));
+      window.__statusIds = [];
+      window.__infoIds = [];
+      window.__bioIds = [];
+      window.__bioSave = null;
+      window.__infoSaves = 0;
+      window.__shareCalls = 0;
+      window.__ended = 0;
+    }, cfg);
+    await page.goto(URL + (hash || '#/account'), { waitUntil: 'domcontentloaded' });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+  }
+  async function openFold(id) {
+    const open = await page.$eval('[data-fold="' + id + '"]', function (el) { return el.getAttribute('aria-expanded'); });
+    if (open !== 'true') await page.click('[data-fold="' + id + '"]');
+    await page.waitForFunction(function (fold) {
+      var card = document.getElementById(fold === 'metrics' ? 'client-metrics' : fold === 'goals' ? 'client-goals' : 'client-biometrics');
+      var body = card && card.querySelector('.client-fold-body');
+      return body && !body.hidden;
+    }, {}, id);
+  }
+
+  const ada = { who: 'trainer', shared: true, info: infoRow(), bio: bioRow() };
+  await boot(ada, '#/account');
+  await page.waitForSelector('[data-client-view="' + ADA + '"]');
+  assert.strictEqual(await page.$eval('#title', function (el) { return el.textContent; }), 'Account');
+  assert.strictEqual(await page.$eval('#account-signout', function (el) { return el.hidden; }), false);
+  assert.ok(await page.$('#your-plan'));
+  assert.ok(await page.$('#profile-edit'));
+  assert.strictEqual(await page.$eval('#back', function (el) { return el.hidden; }), true);
+  await page.screenshot({ path: ART + '/trainer_account_roster.png' });
+
+  await page.click('[data-client-view="' + ADA + '"]');
+  await page.waitForFunction(function (id) {
+    return location.hash === '#/account/client/' + id && document.getElementById('client-account');
+  }, {}, ADA);
+  await page.waitForFunction(function () {
+    var lb = document.getElementById('client-lb');
+    var saved = document.getElementById('bio-saved');
+    return lb && lb.value === '142' && saved && saved.textContent.indexOf('Nov 29, 2026') !== -1;
+  });
+
+  assert.strictEqual(await page.$eval('#title', function (el) { return el.textContent; }), 'Ada Rivera');
+  assert.strictEqual(await page.$eval('#back', function (el) { return el.hidden; }), false);
+  assert.strictEqual(await page.$eval('#account-signout', function (el) { return el.hidden; }), true);
+  assert.strictEqual(await page.$eval('#account-me', function (el) { return el.textContent; }), 'JA');
+  assert.strictEqual(await page.$eval('#account-me', function (el) { return el.classList.contains('on'); }), false);
+  assert.strictEqual(await page.$('#your-plan'), null);
+  assert.strictEqual(await page.$('#profile-edit'), null);
+  assert.strictEqual(await page.$('#profile-open'), null);
+  assert.strictEqual(await page.$('#invites'), null);
+  assert.strictEqual(await page.$('#profile-sheet'), null);
+  assert.strictEqual(await page.$eval('#client-account-avatar', function (el) { return el.tagName + ' ' + el.textContent; }), 'SPAN AR');
+  assert.strictEqual(await page.$eval('#account-label', function (el) { return el.textContent; }), 'Ada Rivera');
+  assert.strictEqual(await page.$eval('#client-account-plan', function (el) { return el.textContent; }), 'Enthusiast');
+  assert.strictEqual(await page.$eval('#trainer-name', function (el) { return el.textContent; }), 'Jefe Alvarez');
+  assert.strictEqual(await page.$eval('#trainer-meta', function (el) { return el.textContent; }), 'Trainer · In Person and Online');
+  const bodyText = await page.evaluate(function () { return document.body.innerText; });
+  assert.strictEqual(bodyText.indexOf('@'), -1);
+  assert.strictEqual(bodyText.indexOf('ada@example.com'), -1);
+
+  const order = await page.evaluate(function () {
+    return ['account-card', 'client-metrics', 'client-goals', 'client-biometrics', 'redeem', 'share-card'].map(function (id) {
+      var el = document.getElementById(id);
+      return el ? el.getBoundingClientRect().top : -1;
+    });
+  });
+  assert.ok(order.every(function (n) { return n >= 0; }));
+  assert.deepStrictEqual(order.slice().sort(function (a, b) { return a - b; }), order);
+  assert.strictEqual(await page.$eval('#client-metrics .client-fold-body', function (el) { return el.hidden; }), true);
+  assert.strictEqual(await page.$eval('#client-goals .client-fold-body', function (el) { return el.hidden; }), true);
+  assert.strictEqual(await page.$eval('#client-biometrics .client-fold-body', function (el) { return el.hidden; }), true);
+
+  const connected = await page.$eval('#trainer-connected', function (el) {
+    return {
+      on: el.classList.contains('on'),
+      disabled: el.disabled,
+      checked: el.getAttribute('aria-checked'),
+      opacity: getComputedStyle(el).opacity
+    };
+  });
+  assert.deepStrictEqual(connected, { on: true, disabled: true, checked: 'true', opacity: '0.45' });
+  const share = await page.$eval('#share-account', function (el) {
+    return {
+      on: el.classList.contains('on'),
+      disabled: el.disabled,
+      checked: el.getAttribute('aria-checked'),
+      opacity: getComputedStyle(el).opacity,
+      note: document.getElementById('share-card').innerText
+    };
+  });
+  assert.strictEqual(share.on, true);
+  assert.strictEqual(share.disabled, true);
+  assert.strictEqual(share.checked, 'true');
+  assert.strictEqual(share.opacity, '0.45');
+  assert.ok(share.note.indexOf('Share my workouts and tracking with my trainer') !== -1);
+  assert.ok(share.note.indexOf('This helps avoid training conflicts when you also train on your own.') !== -1);
+  assert.deepStrictEqual(await page.evaluate(function () { return window.__infoIds.filter(Boolean); }), [ADA]);
+  assert.deepStrictEqual(await page.evaluate(function () { return window.__bioIds.filter(Boolean); }), [ADA]);
+  await page.screenshot({ path: ART + '/client_account_collapsed.png' });
+
+  await page.click('#client-account-avatar');
+  assert.strictEqual(await page.$('#profile-sheet'), null);
+  await page.evaluate(function () {
+    document.getElementById('trainer-connected').disabled = false;
+    document.getElementById('trainer-connected').click();
+    document.getElementById('share-account').disabled = false;
+    document.getElementById('share-account').click();
+  });
+  assert.strictEqual(await page.$('#trainer-end'), null);
+  assert.strictEqual(await page.evaluate(function () { return window.__ended; }), 0);
+  assert.strictEqual(await page.evaluate(function () { return window.__shareCalls; }), 0);
+  assert.strictEqual(await page.$eval('#share-account', function (el) { return el.getAttribute('aria-checked'); }), 'true');
+
+  await openFold('metrics');
+  const metrics = await page.$eval('#client-metrics', function (el) {
+    return {
+      note: document.getElementById('client-info-private').innerText,
+      save: !!document.getElementById('client-metrics-save'),
+      birthday: document.getElementById('client-birthday').disabled,
+      sex: document.querySelector('#client-metrics input[name="client-sex"]').disabled,
+      weight: document.getElementById('client-lb').disabled
+    };
+  });
+  assert.strictEqual(metrics.note, 'Private to you and your trainer');
+  assert.strictEqual(metrics.save, false);
+  assert.strictEqual(metrics.birthday, true);
+  assert.strictEqual(metrics.sex, true);
+  assert.strictEqual(metrics.weight, true);
+
+  await openFold('goals');
+  const goals = await page.$eval('#client-goals', function (el) {
+    var box = el.querySelector('input[value="General health and fitness"]');
+    var boxes = el.querySelectorAll('input[type="checkbox"]');
+    var allDisabled = true;
+    for (var i = 0; i < boxes.length; i++) if (!boxes[i].disabled) allDisabled = false;
+    return {
+      save: !!document.getElementById('client-goals-save'),
+      checked: box.checked,
+      disabled: allDisabled,
+      other: document.getElementById('client-other').disabled
+    };
+  });
+  assert.strictEqual(goals.save, false);
+  assert.strictEqual(goals.checked, true);
+  assert.strictEqual(goals.disabled, true);
+  assert.strictEqual(goals.other, true);
+  assert.strictEqual(await page.evaluate(function () { return window.__infoSaves; }), 0);
+
+  await openFold('bio');
+  const bio = await page.$eval('#client-biometrics', function (el) {
+    return {
+      note: document.getElementById('bio-trainer-note').textContent,
+      save: !!document.getElementById('client-bio-save'),
+      gate: !!document.getElementById('bio-gate'),
+      rhr: document.getElementById('bio-rhr').value,
+      other: document.getElementById('bio-recovery-other').value,
+      vo2: document.getElementById('bio-vo2-note').value,
+      ratio: document.getElementById('bio-ratio').textContent,
+      saved: document.getElementById('bio-saved').textContent,
+      age: document.querySelectorAll('#bio-metrics .client-stat-v')[0].textContent,
+      sex: document.querySelectorAll('#bio-metrics .client-stat-v')[1].textContent,
+      height: document.querySelectorAll('#bio-metrics .client-stat-v')[2].textContent,
+      weight: document.querySelectorAll('#bio-metrics .client-stat-v')[3].textContent,
+      rhrDisabled: document.getElementById('bio-rhr').disabled
+    };
+  });
+  assert.strictEqual(bio.note, 'The following metrics should be filled out with the help of your trainer');
+  assert.strictEqual(bio.save, true);
+  assert.strictEqual(bio.gate, false);
+  assert.strictEqual(bio.rhr, '62');
+  assert.strictEqual(bio.other, 'Walk test');
+  assert.strictEqual(bio.vo2, 'Treadmill Bruce protocol');
+  assert.strictEqual(bio.ratio, '0.84');
+  assert.strictEqual(bio.saved, 'Last saved Nov 29, 2026');
+  assert.strictEqual(bio.age, '32');
+  assert.strictEqual(bio.sex, 'Female');
+  assert.strictEqual(bio.height, '5 ft 6 in');
+  assert.strictEqual(bio.weight, '142 lb');
+  assert.strictEqual(bio.rhrDisabled, false);
+
+  await page.setViewport({ width: 390, height: 1820, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+  await page.evaluate(function () {
+    var el = document.getElementById('client-biometrics');
+    var bar = document.getElementById('app-bar');
+    var top = bar ? bar.getBoundingClientRect().height : 0;
+    window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - top);
+  });
+  await page.screenshot({ path: ART + '/client_account_biometrics.png' });
+  await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+
+  await page.$eval('#bio-rhr', function (el) {
+    el.value = '70';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.click('#client-bio-save');
+  await page.waitForFunction(function () {
+    return window.__bioSave && window.__bioSave.restingHr === 70 && document.getElementById('bio-rhr').value === '70';
+  });
+  assert.strictEqual(await page.evaluate(function () { return window.__bioSave.clientId; }), ADA);
+  assert.strictEqual(await page.$eval('#title', function (el) { return el.textContent; }), 'Ada Rivera');
+  assert.strictEqual(await page.evaluate(function () { return location.hash; }), '#/account/client/' + ADA);
+  assert.strictEqual(await page.$('#client-metrics-save'), null);
+
+  await page.click('#back');
+  await page.waitForSelector('#invites');
+  assert.strictEqual(await page.evaluate(function () { return location.hash; }), '#/account');
+  assert.strictEqual(await page.$eval('#account-signout', function (el) { return el.hidden; }), false);
+  assert.strictEqual(await page.$eval('#title', function (el) { return el.textContent; }), 'Account');
+  assert.ok(await page.$('#your-plan'));
+
+  await page.goto(URL + '#/client/' + ADA, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('#client-view');
+  assert.ok((await page.$eval('#client-view', function (el) { return el.textContent; })).indexOf('Saturday easy') !== -1);
+  assert.strictEqual(await page.$('#client-account'), null);
+  await page.click('#back');
+  await page.waitForSelector('#invites');
+
+  await boot({ who: 'trainer', shared: false, info: infoRow(), bio: bioRow() }, '#/account/client/' + ADA);
+  await page.waitForSelector('#share-account');
+  assert.strictEqual(await page.$eval('#share-account', function (el) {
+    return el.disabled && el.getAttribute('aria-checked') === 'false' && !el.classList.contains('on');
+  }), true);
+
+  await boot({ who: 'trainer', info: infoRow(), bio: bioRow() }, '#/account/client/' + SAM);
+  await page.waitForSelector('#client-account');
+  await page.waitForFunction(function () { return document.getElementById('client-account-plan') && document.getElementById('client-account-plan').textContent === 'Free Client'; });
+  assert.strictEqual(await page.$('#share-card'), null);
+  assert.strictEqual(await page.$('#your-plan'), null);
+  await openFold('bio');
+  assert.ok(await page.$('#client-bio-save'));
+  assert.strictEqual(await page.$('#bio-gate'), null);
+
+  await boot({ who: 'master', shared: true, info: infoRow(), bio: bioRow() }, '#/account/client/' + ADA);
+  await page.waitForSelector('#trainer-meta');
+  assert.strictEqual(await page.$eval('#trainer-meta', function (el) { return el.textContent; }), 'Master Trainer · In Person and Online');
+  assert.strictEqual(await page.$eval('#title', function (el) { return el.textContent; }), 'Ada Rivera');
+  assert.strictEqual(await page.$('#level-note'), null);
+
+  await boot({ who: 'fan' }, '#/account/client/' + ADA);
+  await page.waitForSelector('#level-note');
+  assert.strictEqual(await page.$('#client-account'), null);
+  assert.strictEqual(await page.$('#client-biometrics'), null);
+  assert.strictEqual((await page.evaluate(function () { return document.body.innerText; })).indexOf('Ada Rivera'), -1);
+
+  await boot({ who: 'trainer', status: 'missing' }, '#/account/client/' + ADA);
+  await page.waitForSelector('#client-error');
+  assert.strictEqual(await page.$('#client-account'), null);
+  assert.strictEqual((await page.evaluate(function () { return document.body.innerText; })).indexOf('ada@example.com'), -1);
+  await page.click('#back');
+  await page.waitForSelector('#invites');
+
+  await boot({ who: 'trainer', status: 'down' }, '#/account/client/' + ADA);
+  await page.waitForSelector('#client-wait');
+  assert.strictEqual(await page.$('#client-account'), null);
+
+  assert.deepStrictEqual(errs, []);
+  console.log('CLIENT ACCOUNT UI OK');
+  await browser.close();
+})().catch(function (err) {
+  console.error(err);
+  process.exit(1);
+});

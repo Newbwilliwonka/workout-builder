@@ -124,7 +124,7 @@
       '<span><span class="name" style="display:block;font-size:16px">Let your trainer view your workouts and tracking</span>' +
       '<span class="mute" style="display:block;margin-top:4px">' + esc(NOTE) + '</span></span></label>';
   }
-  function accountCard(state) {
+  function accountCard(state, opts) {
     if (!state || state.phase === 'unavailable') {
       var detail = (state && state.message) || UNAVAILABLE;
       return '<div class="card" id="share-card"><div id="share-wait"><div class="name">Not available yet</div><p class="mute">' + esc(detail) + '</p></div></div>';
@@ -136,9 +136,10 @@
       return '<div class="card" id="share-card"><p class="mute" id="share-loading">Loading…</p></div>';
     }
     var on = state.confirmed === true;
+    var locked = !!(opts && opts.locked);
     return '<div class="card" id="share-card"><div class="row">' +
       '<button type="button" class="switch' + (on ? ' on' : '') + '" id="share-account" data-share-toggle role="switch" aria-checked="' +
-      (on ? 'true' : 'false') + '"' + (state.busy ? ' disabled' : '') +
+      (on ? 'true' : 'false') + '"' + (state.busy || locked ? ' disabled' : '') +
       ' aria-label="Share my workouts and tracking with my trainer"><i></i></button>' +
       '<div class="grow"><div class="name" style="font-size:16px">Share my workouts and tracking with my trainer</div>' +
       '<p class="mute" style="margin:4px 0 0">' + esc(NOTE) + '</p></div></div></div>';
