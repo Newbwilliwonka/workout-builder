@@ -6,14 +6,25 @@ const { spawnSync } = require('child_process');
 
 const root = path.join(__dirname, '..');
 const file = path.join(root, 'supabase/migrations/20261125040000_nav_badges.sql');
+const hubFile = path.join(root, 'supabase/migrations/20261130220000_hub_nav_request_badge.sql');
 const sqlText = fs.readFileSync(file, 'utf8');
-assert.ok(!/\bbegin\s*;/i.test(sqlText));
-assert.ok(!/\bcommit\s*;/i.test(sqlText));
-assert.ok(sqlText.includes("set search_path = ''"));
-assert.ok(!sqlText.includes('pg_temp'));
-assert.ok(sqlText.includes('security invoker'));
+const hubSql = fs.readFileSync(hubFile, 'utf8');
+[sqlText, hubSql].forEach(function (text) {
+  assert.ok(!/\bbegin\s*;/i.test(text));
+  assert.ok(!/\bcommit\s*;/i.test(text));
+  assert.ok(text.includes("set search_path = ''"));
+  assert.ok(!text.includes('pg_temp'));
+  assert.ok(text.includes('security invoker'));
+  assert.ok(!/email/i.test(text));
+});
 assert.ok(sqlText.includes('user_id = (select auth.uid())'));
-assert.ok(!/email/i.test(sqlText));
+assert.ok(hubSql.includes("membership in ('trainer', 'master_trainer')"));
+assert.ok(hubSql.includes("q.status = 'open'"));
+assert.ok(hubSql.includes('seen.hub_at is null or q.created_at > seen.hub_at'));
+assert.ok(hubSql.includes('supabase_realtime'));
+assert.ok(hubSql.includes('public.hub_replies'));
+assert.ok(hubSql.includes('public.trainer_requests'));
+assert.ok(hubSql.includes('replica identity full'));
 
 const T = '11111111-1111-4111-8111-111111111111';
 const C = '22222222-2222-4222-8222-222222222222';
@@ -59,19 +70,35 @@ create or replace function auth.uid() returns uuid language sql stable as $$
 $$;
 grant usage on schema auth to authenticated, anon;
 grant execute on function auth.uid() to authenticated, anon;
+create publication supabase_realtime;
 `);
 migrations.forEach(function (name) {
   psql('wb_nav_badges_test', null, path.join(root, 'supabase/migrations', name));
 });
-psql('wb_nav_badges_test', null, file);
+psql('wb_nav_badges_test', null, hubFile);
 
 psql('wb_nav_badges_test', `
+do $$
+declare n int; ident "char";
+begin
+  select count(*) into n from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'hub_replies';
+  if n <> 1 then raise exception 'hub_replies realtime %', n; end if;
+  select count(*) into n from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'trainer_requests';
+  if n <> 1 then raise exception 'trainer_requests realtime %', n; end if;
+  select relreplident into ident from pg_class where oid = 'public.hub_replies'::regclass;
+  if ident <> 'f' then raise exception 'hub_replies replica %', ident; end if;
+  select relreplident into ident from pg_class where oid = 'public.trainer_requests'::regclass;
+  if ident <> 'f' then raise exception 'trainer_requests replica %', ident; end if;
+end $$;
+
 insert into auth.users (id, email) values
   ('${T}', 'coach@example.com'),
   ('${C}', 'ada@example.com'),
   ('${O}', 'other@example.com'),
   ('${S}', 'stranger@example.com');
-update public.profiles set access_approved = true, membership = 'trainer', display_name = 'Coach Kim' where id = '${T}';
+update public.profiles set access_approved = true, membership = 'trainer', display_name = 'Coach Kim', listed = true, service_type = 'online' where id = '${T}';
 update public.profiles set access_approved = true, membership = 'free_client', display_name = 'Ada Client' where id = '${C}';
 update public.profiles set access_approved = true, membership = 'enthusiast', display_name = 'Other Person' where id = '${O}';
 update public.profiles set access_approved = true, membership = 'free_client', display_name = 'Stranger' where id = '${S}';
@@ -216,6 +243,112 @@ begin
   if position('@' in public.nav_badges()::text) > 0 then
     raise exception 'badges leaked an email';
   end if;
+end $$;
+
+-- An open incoming request lights the trainer Hub dot. Opening Hub clears
+-- that dot and leaves the red request count. A later request or reply
+-- lights it again. The person who sent it, and a client named as trainer,
+-- do not get a request dot.
+select set_config('request.jwt.claim.sub', '${S}', false);
+select public.trainer_request_send('${T}'::uuid, 'Can we talk');
+do $$
+declare n int;
+begin
+  select (public.nav_badges()->>'hub')::int into n;
+  if n <> 0 then raise exception 'sender hub counted the request %', n; end if;
+end $$;
+
+select set_config('request.jwt.claim.sub', '${T}', false);
+do $$
+declare n int; red int;
+begin
+  select (public.nav_badges()->>'hub')::int into n;
+  if n <> 1 then raise exception 'trainer hub missed the request %', n; end if;
+  red := public.trainer_request_count();
+  if red <> 1 then raise exception 'red count before hub %', red; end if;
+  perform public.nav_mark_seen('hub');
+  select (public.nav_badges()->>'hub')::int into n;
+  if n <> 0 then raise exception 'opening hub left the request dot %', n; end if;
+  red := public.trainer_request_count();
+  if red <> 1 then raise exception 'opening hub changed the red count %', red; end if;
+  if public.nav_badges() - 'messages' - 'hub' - 'tracking' <> '{}'::jsonb then
+    raise exception 'extra badge fields %', public.nav_badges();
+  end if;
+end $$;
+
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+insert into public.trainer_requests (id, client_id, trainer_id, note, status, created_at)
+values
+  ('dddddddd-dddd-4ddd-8ddd-ddddddddddd1', '${C}', '${T}', 'After hub', 'open', clock_timestamp()),
+  ('dddddddd-dddd-4ddd-8ddd-ddddddddddd2', '${O}', '${T}', 'No', 'declined', clock_timestamp()),
+  ('dddddddd-dddd-4ddd-8ddd-ddddddddddd3', '${S}', '${C}', 'Not a trainer', 'open', clock_timestamp());
+set role authenticated;
+select set_config('request.jwt.claim.sub', '${T}', false);
+insert into public.hub_posts (id, author_id, title, body)
+values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3', '${T}', 'New lifters', 'Where do they start?');
+select set_config('request.jwt.claim.sub', '${O}', false);
+insert into public.hub_replies (id, post_id, author_id, body)
+values ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb5', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3', '${O}', 'Start light.');
+select set_config('request.jwt.claim.sub', '${T}', false);
+do $$
+declare n int; red int;
+begin
+  select (public.nav_badges()->>'hub')::int into n;
+  if n <> 2 then raise exception 'request plus reply %', n; end if;
+  red := public.trainer_request_count();
+  if red <> 2 then raise exception 'red count after a new request %', red; end if;
+end $$;
+
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+update public.profiles set membership = 'enthusiast' where id = '${T}';
+set role authenticated;
+select set_config('request.jwt.claim.sub', '${T}', false);
+do $$
+declare n int; red int;
+begin
+  select (public.nav_badges()->>'hub')::int into n;
+  if n <> 1 then raise exception 'enthusiast kept the request dot %', n; end if;
+  red := public.trainer_request_count();
+  if red <> 2 then raise exception 'enthusiast red count %', red; end if;
+end $$;
+
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+update public.profiles set membership = 'master_trainer' where id = '${T}';
+set role authenticated;
+select set_config('request.jwt.claim.sub', '${T}', false);
+do $$
+declare n int;
+begin
+  select (public.nav_badges()->>'hub')::int into n;
+  if n <> 2 then raise exception 'master trainer hub %', n; end if;
+end $$;
+
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+update public.profiles set membership = 'trainer' where id = '${T}';
+set role authenticated;
+select set_config('request.jwt.claim.sub', '${T}', false);
+do $$
+declare n int; red int;
+begin
+  select (public.nav_badges()->>'hub')::int into n;
+  if n <> 2 then raise exception 'trainer hub after restore %', n; end if;
+  perform public.nav_mark_seen('hub');
+  select (public.nav_badges()->>'hub')::int into n;
+  if n <> 0 then raise exception 'second open left the dot %', n; end if;
+  red := public.trainer_request_count();
+  if red <> 2 then raise exception 'second open changed the red count %', red; end if;
+end $$;
+
+select set_config('request.jwt.claim.sub', '${C}', false);
+do $$
+declare n int;
+begin
+  select (public.nav_badges()->>'hub')::int into n;
+  if n <> 1 then raise exception 'client request dot %', n; end if;
 end $$;
 `);
 
