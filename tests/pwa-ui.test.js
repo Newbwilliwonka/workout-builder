@@ -76,7 +76,7 @@ function pngSize(buf) {
   page.on('pageerror', function (err) { errors.push(String(err)); });
   await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
   await require('./allow.js').stubAuth(page);
-  await page.goto(URL + '#/', { waitUntil: 'domcontentloaded' });
+  await page.goto(URL + '#/workouts', { waitUntil: 'domcontentloaded' });
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#account-me');
   await page.waitForFunction(function () {
@@ -137,10 +137,10 @@ function pngSize(buf) {
 
   await page.evaluate(function () { location.hash = '#/account'; });
   await page.waitForFunction(function () {
-    return document.getElementById('title').textContent === 'Account' && !document.getElementById('account-signout').hidden;
+    return document.getElementById('title').textContent === 'Account' && document.getElementById('account-signout').hidden;
   });
   const account = await readBar();
-  assert.strictEqual(account.out, false);
+  assert.strictEqual(account.out, true);
   assert.ok(account.scroll <= account.client + 1, 'account bar overflows ' + account.scroll + '>' + account.client);
   assert.ok(account.rowH < 60, 'account bar height ' + account.rowH);
   assert.ok(Math.max.apply(null, account.mids) - Math.min.apply(null, account.mids) < 2, 'account bar wraps ' + JSON.stringify(account.mids));

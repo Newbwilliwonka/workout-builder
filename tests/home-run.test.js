@@ -14,7 +14,7 @@ const data = M.emptyData(); data.workouts.push(w, empty);
   const errs = []; p.on('pageerror', e => errs.push(String(e))); p.on('dialog', d => d.accept());
   await p.goto(URL);
   await p.evaluate((k, v) => localStorage.setItem(k, v), M.STORAGE_KEY, JSON.stringify(data));
-  await p.goto(URL + '#/'); await p.reload();
+  await p.goto(URL + '#/workouts'); await p.reload();
   await p.waitForSelector('[data-a=run]');
   const runs = await p.$$('[data-a=run]');
   assert.strictEqual(runs.length, 2);

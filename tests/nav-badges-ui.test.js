@@ -119,7 +119,7 @@ function badge(page, id) {
     });
   }, USER);
 
-  await page.goto(URL + '#/');
+  await page.goto(URL + '#/workouts');
   await page.waitForFunction(function () {
     var messages = document.querySelector('#messages-nav .request-count');
     var hub = document.querySelector('#hub-nav .request-count');
@@ -173,12 +173,12 @@ function badge(page, id) {
 
   await page.evaluate(function () {
     window.__counts = { messages: 1, hub: 0, tracking: 2 };
-    location.hash = '#/';
+    location.hash = '#/workouts';
   });
   await page.waitForFunction(function () {
     var trackingBadge = document.querySelector('#tracking-open .request-count');
     var messagesBadge = document.querySelector('#messages-nav .request-count');
-    var home = location.hash === '' || location.hash === '#' || location.hash === '#/';
+    var home = location.hash === '' || location.hash === '#' || location.hash === '#/workouts';
     return home && trackingBadge && trackingBadge.textContent === '2'
       && messagesBadge && messagesBadge.textContent === '1';
   });
@@ -196,11 +196,11 @@ function badge(page, id) {
     window.__markDelay = false;
     window.__badgeFail = false;
     window.__counts = { messages: 5, hub: 0, tracking: 0 };
-    location.hash = '#/';
+    location.hash = '#/workouts';
   });
   await page.waitForFunction(function () {
     var el = document.querySelector('#messages-nav .request-count');
-    var home = location.hash === '' || location.hash === '#' || location.hash === '#/';
+    var home = location.hash === '' || location.hash === '#' || location.hash === '#/workouts';
     return home && el && el.textContent === '5';
   });
   await page.evaluate(function () {
@@ -222,11 +222,11 @@ function badge(page, id) {
     window.__markDelay = false;
     window.__badgeFail = false;
     window.__counts = { messages: 3, hub: 0, tracking: 0 };
-    location.hash = '#/';
+    location.hash = '#/workouts';
   });
   await page.waitForFunction(function () {
     var el = document.querySelector('#messages-nav .request-count');
-    return (location.hash === '' || location.hash === '#' || location.hash === '#/') && el && el.textContent === '3';
+    return (location.hash === '' || location.hash === '#' || location.hash === '#/workouts') && el && el.textContent === '3';
   });
   await page.evaluate(function () {
     window.__gateDelay = true;
@@ -260,11 +260,11 @@ function badge(page, id) {
     window.__markDelay = false;
     window.__gateDelay = false;
     window.__counts = { messages: 3, hub: 0, tracking: 0 };
-    location.hash = '#/';
+    location.hash = '#/workouts';
   });
   await page.waitForFunction(function () {
     var el = document.querySelector('#messages-nav .request-count');
-    return (location.hash === '' || location.hash === '#' || location.hash === '#/') && el && el.textContent === '3'
+    return (location.hash === '' || location.hash === '#' || location.hash === '#/workouts') && el && el.textContent === '3'
       && !document.querySelector('#hub-nav .request-count');
   });
   await page.evaluate(function () {
@@ -280,10 +280,10 @@ function badge(page, id) {
     window.__badgeDelay = false;
     window.__markDelay = false;
     window.__counts = { messages: 0, hub: 0, tracking: 0 };
-    location.hash = '#/';
+    location.hash = '#/workouts';
   });
   await page.waitForFunction(function () {
-    var home = location.hash === '' || location.hash === '#' || location.hash === '#/';
+    var home = location.hash === '' || location.hash === '#' || location.hash === '#/workouts';
     return home && !document.querySelector('#hub-nav .request-count') && typeof window.__hubWatch === 'function';
   });
   await page.evaluate(function () {
@@ -291,7 +291,7 @@ function badge(page, id) {
     window.__hubWatch();
   });
   await page.waitForFunction(function () {
-    var home = location.hash === '' || location.hash === '#' || location.hash === '#/';
+    var home = location.hash === '' || location.hash === '#' || location.hash === '#/workouts';
     var hub = document.querySelector('#hub-nav .request-count');
     return home && hub && hub.textContent === '1' && hub.getAttribute('aria-label') === '1 new reply';
   });
@@ -302,7 +302,9 @@ function badge(page, id) {
     location.hash = '#/account';
   });
   await page.waitForFunction(function () { return location.hash.indexOf('#/account') === 0; });
-  await page.click('#account-signout');
+  await page.click('#account-me');
+  await page.waitForSelector('#menu-signout');
+  await page.click('#menu-signout');
   await page.waitForFunction(function () {
     var links = document.getElementById('nav-links');
     return location.hash === '#/signin' && links && links.hidden

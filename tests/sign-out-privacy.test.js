@@ -164,14 +164,13 @@ function exercise() {
   }
   async function signOut() {
     await page.evaluate(function () { location.hash = '#/account'; });
-    await page.waitForFunction(function () {
-      var link = document.getElementById('account-signout');
-      return link && !link.hidden;
-    });
-    await page.click('#account-signout');
+    await page.waitForSelector('#account-me');
+    await page.click('#account-me');
+    await page.waitForSelector('#menu-signout');
+    await page.click('#menu-signout');
   }
 
-  await page.goto(URL + '?who=A#/');
+  await page.goto(URL + '?who=A#/workouts');
   await page.waitForFunction(function () { return document.body.innerText.indexOf('Alpha workout') !== -1; });
   await page.evaluate(function () { window.__upload = 'fail'; });
 
@@ -216,7 +215,7 @@ function exercise() {
   await page.evaluate(function () {
     sessionStorage.setItem('wb.testWho', 'B');
     sessionStorage.removeItem('wb.testSignedOut');
-    location.replace(location.pathname + '?who=B#/');
+    location.replace(location.pathname + '?who=B#/workouts');
   });
   await page.waitForFunction(function () { return document.body.innerText.indexOf('Beta workout') !== -1; });
   const after = await page.evaluate(function () {
@@ -375,16 +374,15 @@ function exercise() {
   }
   async function clickOut(extra) {
     await extra.evaluate(function () { location.hash = '#/account'; });
-    await extra.waitForFunction(function () {
-      var link = document.getElementById('account-signout');
-      return link && !link.hidden;
-    });
-    await extra.click('#account-signout');
+    await extra.waitForSelector('#account-me');
+    await extra.click('#account-me');
+    await extra.waitForSelector('#menu-signout');
+    await extra.click('#menu-signout');
   }
 
   var inflight = await openCase('inflight');
   await install(inflight, 'inflight');
-  await inflight.goto(URL + '?case=inflight#/');
+  await inflight.goto(URL + '?case=inflight#/workouts');
   await inflight.waitForFunction(function () { return window.__pullWaiting === true; });
   await clickOut(inflight);
   await new Promise(function (r) { setTimeout(r, 300); });
@@ -399,7 +397,7 @@ function exercise() {
 
   var missing = await openCase('nosession');
   await install(missing, 'nosession');
-  await missing.goto(URL + '?case=nosession#/');
+  await missing.goto(URL + '?case=nosession#/workouts');
   await missing.waitForFunction(function () { return document.body.innerText.indexOf('Alpha workout') !== -1; });
   await clickOut(missing);
   await missing.waitForFunction(function () {
@@ -412,13 +410,10 @@ function exercise() {
 
   var mismatch = await openCase('mismatch');
   await install(mismatch, 'mismatch');
-  await mismatch.goto(URL + '?case=mismatch#/');
+  await mismatch.goto(URL + '?case=mismatch#/workouts');
   await mismatch.waitForFunction(function () { return document.body.innerText.indexOf('Alpha workout') !== -1; });
   await mismatch.evaluate(function () { location.hash = '#/account'; });
-  await mismatch.waitForFunction(function () {
-    var link = document.getElementById('account-signout');
-    return link && !link.hidden;
-  });
+  await mismatch.waitForSelector('#account-card');
   await mismatch.evaluate(function (owner) {
     localStorage.setItem('wb.libraryOwner.v1', owner);
     document.getElementById('account-signout').click();
@@ -432,7 +427,7 @@ function exercise() {
 
   var share = await openCase('share');
   await install(share, 'share');
-  await share.goto(URL + '?case=share#/');
+  await share.goto(URL + '?case=share#/workouts');
   await share.waitForFunction(function () { return document.body.innerText.indexOf('Alpha workout') !== -1; });
   await clickOut(share);
   await new Promise(function (r) { setTimeout(r, 200); });
@@ -445,13 +440,10 @@ function exercise() {
 
   var refresh = await openCase('refresh');
   await install(refresh, 'refresh');
-  await refresh.goto(URL + '?case=refresh#/');
+  await refresh.goto(URL + '?case=refresh#/workouts');
   await refresh.waitForFunction(function () { return document.body.innerText.indexOf('Alpha workout') !== -1; });
   await refresh.evaluate(function () { location.hash = '#/account'; });
-  await refresh.waitForFunction(function () {
-    var link = document.getElementById('account-signout');
-    return link && !link.hidden;
-  });
+  await refresh.waitForSelector('#account-card');
   await refresh.evaluate(function () {
     window.__expire = true;
     document.getElementById('account-signout').click();
@@ -463,7 +455,7 @@ function exercise() {
 
   var free = await openCase('free');
   await install(free, 'free');
-  await free.goto(URL + '?case=free#/');
+  await free.goto(URL + '?case=free#/workouts');
   await free.waitForFunction(function () { return document.body.innerText.indexOf('Alpha workout') !== -1; });
   await clickOut(free);
   await free.waitForFunction(function () { return location.hash === '#/signin'; });
@@ -472,7 +464,7 @@ function exercise() {
 
   var badShare = await openCase('error');
   await install(badShare, 'error');
-  await badShare.goto(URL + '?case=error#/');
+  await badShare.goto(URL + '?case=error#/workouts');
   await badShare.waitForFunction(function () { return document.body.innerText.indexOf('Alpha workout') !== -1; });
   await clickOut(badShare);
   await badShare.waitForFunction(function () {
@@ -485,7 +477,7 @@ function exercise() {
 
   var hung = await openCase('hung');
   await install(hung, 'hung');
-  await hung.goto(URL + '?case=hung#/');
+  await hung.goto(URL + '?case=hung#/workouts');
   await hung.waitForFunction(function () { return document.body.innerText.indexOf('Alpha workout') !== -1; });
   await clickOut(hung);
   await hung.waitForFunction(function () {
@@ -500,7 +492,7 @@ function exercise() {
 
   var enable = await openCase('enable');
   await install(enable, 'enable');
-  await enable.goto(URL + '?case=enable#/');
+  await enable.goto(URL + '?case=enable#/workouts');
   await enable.waitForFunction(function () { return document.body.innerText.indexOf('Alpha workout') !== -1; });
   await enable.evaluate(function () { location.hash = '#/account'; });
   await enable.waitForFunction(function () {
@@ -512,7 +504,9 @@ function exercise() {
     var sw = document.getElementById('share-account');
     return sw && sw.disabled;
   });
-  await enable.click('#account-signout');
+  await enable.click('#account-me');
+  await enable.waitForSelector('#menu-signout');
+  await enable.click('#menu-signout');
   await enable.waitForFunction(function () {
     var err = document.getElementById('signout-save-err');
     var blocked = err && (err.textContent.indexOf("Couldn't save your data") !== -1 || err.textContent.indexOf('Try again in a moment') !== -1);
@@ -532,7 +526,9 @@ function exercise() {
       var sw = document.getElementById('share-account');
       return sw && !sw.disabled && sw.getAttribute('aria-checked') === 'true';
     });
-    await enable.click('#account-signout');
+    await enable.click('#account-me');
+  await enable.waitForSelector('#menu-signout');
+  await enable.click('#menu-signout');
     await enable.waitForFunction(function () {
       return location.hash === '#/signin' && sessionStorage.getItem('wb.testShare') === '1';
     });

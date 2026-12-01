@@ -1,5 +1,5 @@
-/* Workout Builder UI (Stage 2). Hash routes: #/  |  #/w/<id>  |  #/w/<id>/ex/<exId or new>  |  #/view/<id>  |  #/tracking  |  #/tracking/client/<id>  |  #/tracking/dashboard  |  #/tracking/dashboard/client/<id>  |  #/history  |  #/history/<key>  |  #/history/session/<id>  |  #/history/client/<id>/<key>  |  #/history/client/<id>/session/<id>  |  #/hub  |  #/hub/new  |  #/hub/<id>  |  #/circuits  |  #/circuits/new  |  #/circuits/<id>  |  #/circuits/<id>/run  |  #/account/client/<id>
-   A signed-out visit with no hash shows the public landing page. */
+/* Workout Builder UI (Stage 2). Hash routes: #/ (signed-in default is Account)  |  #/workouts  |  #/w/<id>  |  #/w/<id>/ex/<exId or new>  |  #/view/<id>  |  #/tracking  |  #/tracking/client/<id>  |  #/tracking/dashboard  |  #/tracking/dashboard/client/<id>  |  #/history  |  #/history/<key>  |  #/history/session/<id>  |  #/history/client/<id>/<key>  |  #/history/client/<id>/session/<id>  |  #/hub  |  #/hub/new  |  #/hub/<id>  |  #/circuits  |  #/circuits/new  |  #/circuits/<id>  |  #/circuits/<id>/run  |  #/account  |  #/account/settings  |  #/account/client/<id>
+   A signed-out visit with no hash shows the public landing page. A signed-in visit with no hash, #, or #/ opens Account. */
 (function () {
   'use strict';
   var M = window.WB, app = document.getElementById('app'), titleEl = document.getElementById('title'), backBtn = document.getElementById('back');
@@ -172,9 +172,15 @@
     if (parts[0] !== 'account' || parts[1] !== 'client' || !parts[2]) return '';
     try { return decodeURIComponent(parts[2]); } catch (e) { return parts[2]; }
   }
-  function ownAccountPage() {
-    return hashPage() === 'account' && !accountClientId();
+  function accountSettingsPage() {
+    var parts = hashBody().split('/');
+    return parts[0] === 'account' && parts[1] === 'settings' && !parts[2];
   }
+  function ownAccountPage() {
+    return hashPage() === 'account' && !accountClientId() && !accountSettingsPage();
+  }
+  function onWorkoutList() { return hashPage() === 'workouts'; }
+  function goWorkouts() { go('#/workouts'); }
   function hashParam(name) {
     var hash = '';
     try { hash = location.hash || ''; } catch (e) { return ''; }
@@ -251,18 +257,18 @@
     if ((page === 'programs' || page === 'preview') && window.WBPreview && WBPreview.back()) return;
     if (backBtn.hidden) return;
     if (page === 'signin' || page === 'join' || page === 'forgot' || page === 'reset') return;
-    if (page === 'programs' || page === 'preview') return go('#/');
+    if (page === 'programs' || page === 'preview') return goWorkouts();
     if (page === 'tracking') {
       var backTail = hashBody().split('/');
       if (backTail[1] === 'dashboard' && backTail[2]) return go('#/tracking/dashboard');
       // A client's History peels back to the trainer's own History, the same
       // place the browser returns after the menu pick.
       if (backTail[1] === 'client' && backTail[2]) return go('#/tracking');
-      return go('#/');
+      return goWorkouts();
     }
     if (page === 'history') {
       if (hashBody().split('/')[1]) return go(historyListHash());
-      return go('#/');
+      return goWorkouts();
     }
     var p = location.hash.split('/');
     if (p[1] === 'play' || p[1] === 'view') return WBPlayer.requestEnd();
@@ -272,16 +278,17 @@
       if (hubBits[2] === 'edit' && hubBits[1]) return go('#/hub/' + hubBits[1]);
       if (hubBits[1] === 'find' && hubBits[2]) return go('#/hub/find');
       if (hubBits[1]) return go('#/hub');
-      return go('#/');
+      return goWorkouts();
     }
     if (page === 'circuits') {
       if (window.WBCircuitSession && WBCircuitSession.back()) return;
       if (window.WBCircuits && WBCircuits.back()) return;
-      return go('#/');
+      return goWorkouts();
     }
-    if (page === 'send') return go('#/');
-    if (page === 'received') return go(hashBody().split('/')[1] ? '#/received' : '#/');
+    if (page === 'send') return goWorkouts();
+    if (page === 'received') return go(hashBody().split('/')[1] ? '#/received' : '#/workouts');
     if (page === 'client') return go('#/account');
+    if (accountSettingsPage()) return go('#/account');
     if (accountClientId()) return go('#/account');
     if (page === 'admin') return go('#/account');
     if (page === 'w') {
@@ -292,7 +299,7 @@
       var back = receivedBack(opened);
       if (back) return go(back);
     }
-    go(p.length > 3 ? '#/w/' + p[2] : '#/');
+    go(p.length > 3 ? '#/w/' + p[2] : '#/workouts');
   };
 
   function onAuthPage() { var p = hashPage(); return p === 'signin' || p === 'join' || p === 'reset'; }
@@ -531,7 +538,7 @@
     app.innerHTML = levelNoteHtml(profile);
     app.onclick = function (e) {
       if (e.target.closest('#level-upgrade')) return go('#/subscriptions');
-      if (e.target.closest('#level-dismiss')) return go('#/');
+      if (e.target.closest('#level-dismiss')) return goWorkouts();
     };
     app.oninput = null;
     app.onchange = null;
@@ -678,7 +685,7 @@
         var before = listSig(data.workouts);
         applyCopies(incoming);
         refreshNavBadges();
-        if (listSig(data.workouts) !== before && hashPage() === '') renderList();
+        if (listSig(data.workouts) !== before && onWorkoutList()) renderList();
       });
     }, function () {});
   }
@@ -832,7 +839,7 @@
     libraryDetail = detail || '';
   }
   function paintLibraryStatus() {
-    if (hashPage() !== '') return;
+    if (!onWorkoutList()) return;
     var model = window.WBLibrary ? WBLibrary.statusModel(libraryPhase, libraryDetail) : { text: '', plans: false };
     var el = document.getElementById('library-status');
     if (!model.text) {
@@ -989,7 +996,7 @@
     else setLibraryStatus('saved', '');
   }
   function finishLibraryView(beforeSig) {
-    if (hashPage() !== '') return;
+    if (!onWorkoutList()) return;
     if (listSig(data.workouts) !== beforeSig) renderList();
     else paintLibraryStatus();
   }
@@ -1329,7 +1336,7 @@
       if (!onAuthPage()) return;
       if (!session) return goSignedOutHome();
       var pick = planPick();
-      if (!pick) return go('#/');
+      if (!pick) return go('#/account');
       var profileP = WBAuth.profile ? WBAuth.profile() : Promise.resolve(null);
       Promise.resolve(profileP).then(function (profile) {
         if (!onAuthPage()) return;
@@ -1337,7 +1344,7 @@
           clearPlanPick();
           return go('#/subscriptions');
         }
-        if (profile && profile.access_approved !== true) return go('#/');
+        if (profile && profile.access_approved !== true) return go('#/account');
         startPickedCheckout(pick);
       }, function () {
         if (onAuthPage()) startPickedCheckout(pick);
@@ -1889,7 +1896,10 @@
         if (programsRequested()) return openPrograms();
         if (page === 'tracking') return renderTracking(token);
         if (page === 'history') return renderHistory(token);
-        if (page === 'account') return renderSimpleAccount();
+        if (page === 'account') {
+          if (accountSettingsPage()) return renderAccountSettings();
+          return renderSimpleAccount();
+        }
         if (page === 'messages') return openMessages(token);
         if (page === 'hub') return openHub(token);
         if (page === 'client') {
@@ -1905,13 +1915,15 @@
           return openSends(token);
         }
         if (page === 'received') {
-          if (!hashBody().split('/')[1]) return go('#/');
+          if (!hashBody().split('/')[1]) return goWorkouts();
           return openSends(token);
         }
         if (page === 'w' && !levelCan(profile, 'open')) {
           var opened = getW(hashBody().split('/')[1]);
           if (!(opened && opened.sourceTrainerId)) return renderLevelNote(profile);
         }
+        if (page === 'workouts') return showBuilder();
+        if (!page) return go('#/account');
         showBuilder();
       });
     });
@@ -2404,7 +2416,11 @@
     var link = document.getElementById('account-signout');
     if (!link) return;
     var bare = document.documentElement.classList.contains('wb-bare');
-    link.hidden = bare || !(ownAccountPage() || profileGateOn);
+    // Header Sign out stays on Edit profile and is hidden with the bar on the
+    // waiting screen, which keeps its own Sign out button. Everywhere else the
+    // profile menu owns sign-out.
+    var editing = !!document.getElementById('profile-sheet');
+    link.hidden = bare || !editing;
   }
   // Signed-out pages have no header Sign in. The landing page carries that link.
   function showHeaderSignIn() {
@@ -2449,14 +2465,14 @@
           if (a.id === 'tracking-open') on = page === 'tracking' || page === 'history';
           else if (a.id === 'messages-nav') on = page === 'messages';
           else if (a.id === 'hub-nav') on = page === 'hub';
-          else if (a.id === 'workouts-nav') on = page === '' || page === 'w' || page === 'send' || page === 'received' || page === 'circuits';
+          else if (a.id === 'workouts-nav') on = page === 'workouts' || page === 'w' || page === 'send' || page === 'received' || page === 'circuits';
         }
         a.classList.toggle('on', !!on);
       });
     }
     if (me) {
       me.hidden = !showMe;
-      me.classList.toggle('on', ownAccountPage());
+      me.classList.toggle('on', ownAccountPage() || accountSettingsPage());
       paintAccountMe(cachedProfile);
     }
     var nameLocked = !!(profileSheetRequired && document.getElementById('profile-sheet'));
@@ -2477,6 +2493,7 @@
       Array.prototype.forEach.call(links.querySelectorAll('a'), lockControl);
     }
     lockControl(me);
+    if (nameLocked || (me && me.hidden)) closeAccountMenu();
     syncHeaderSignOut();
     paintReceivedDot();
     refreshRequestBadges();
@@ -2735,14 +2752,60 @@
     e.preventDefault();
     signOutFromAccount();
   };
+  function closeAccountMenu() {
+    var menu = document.getElementById('account-menu');
+    var btn = document.getElementById('account-me');
+    if (menu) menu.hidden = true;
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+  function openAccountMenu() {
+    var menu = document.getElementById('account-menu');
+    var btn = document.getElementById('account-me');
+    if (!menu || !btn || btn.hidden) return;
+    if (document.documentElement.classList.contains('name-locked')) return;
+    if (document.getElementById('profile-sheet')) return;
+    menu.hidden = false;
+    btn.setAttribute('aria-expanded', 'true');
+  }
+  function toggleAccountMenu() {
+    var menu = document.getElementById('account-menu');
+    if (menu && !menu.hidden) closeAccountMenu();
+    else openAccountMenu();
+  }
+  function chooseAccountMenu(action) {
+    closeAccountMenu();
+    if (action === 'account') return go('#/account');
+    if (action === 'settings') return go('#/account/settings');
+    if (action === 'upgrade') return go('#/subscriptions');
+    if (action === 'signout') return signOutFromAccount();
+  }
   var accountMe = document.getElementById('account-me');
   if (accountMe) accountMe.onclick = function (e) {
-    if (profileSheetRequired) {
-      if (e && e.preventDefault) e.preventDefault();
-      return;
-    }
-    openAccount();
+    if (e && e.preventDefault) e.preventDefault();
+    if (profileSheetRequired || document.documentElement.classList.contains('name-locked')) return;
+    toggleAccountMenu();
   };
+  var accountMenu = document.getElementById('account-menu');
+  if (accountMenu) accountMenu.addEventListener('click', function (e) {
+    var item = e.target && e.target.closest ? e.target.closest('[data-menu]') : null;
+    if (!item) return;
+    chooseAccountMenu(item.getAttribute('data-menu'));
+  });
+  document.addEventListener('click', function (e) {
+    var menu = document.getElementById('account-menu');
+    if (!menu || menu.hidden) return;
+    var btn = document.getElementById('account-me');
+    if (btn && (e.target === btn || (btn.contains && btn.contains(e.target)))) return;
+    if (menu.contains && menu.contains(e.target)) return;
+    closeAccountMenu();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!e || e.key !== 'Escape') return;
+    var menu = document.getElementById('account-menu');
+    if (!menu || menu.hidden) return;
+    closeAccountMenu();
+    if (e.preventDefault) e.preventDefault();
+  });
   function paintAccountAvatar(profile) {
     var el = document.getElementById('profile-open');
     if (!el) return;
@@ -4889,47 +4952,88 @@
       paintClientInfo(true);
     });
   }
-  function yourPlanHtml(profile) {
-    var paid = stripePaid(profile);
+  function planTierOf(profile) {
     var ent = window.WBMembership ? WBMembership.entitlements(profile) : null;
     var tier = ent && ent.active ? ent.tier : null;
     if (!tier && profile && profile.intended_plan && window.WBMembership) tier = WBMembership.tier(profile.intended_plan);
+    return tier;
+  }
+  function planStatusLine(profile) {
+    var paid = stripePaid(profile);
+    var tier = planTierOf(profile);
+    var activePaid = !!(window.WBMembership && WBMembership.activePaidPlan && WBMembership.activePaidPlan(profile));
     var name = 'Free';
     var detail = '';
     if (profile && profile.complimentary === true) {
       name = tier ? tier.name : 'Complimentary';
-      detail = 'Complimentary';
+      detail = tier ? 'Complimentary' : '';
     } else if (tier && tier.id === 'free_client') {
       name = tier.name;
       detail = 'Free';
-    } else if (paid && tier) {
+    } else if (tier && tier.paysInApp && (paid || activePaid)) {
       name = tier.name;
       if (tier.priceLabel) detail = tier.priceLabel + ' / month';
     } else if (tier) {
       name = tier.name;
     }
-    var h = '<section class="card" id="your-plan"><h2>Your plan</h2>';
-    h += '<p class="name" id="your-plan-name">' + esc(name) + '</p>';
-    if (detail) h += '<p class="mute" id="your-plan-price">' + esc(detail) + '</p>';
-    var ends = paid && window.WBMembership && WBMembership.planEndsLabel ? WBMembership.planEndsLabel(profile && profile.cancel_at) : '';
-    if (ends) h += '<p class="mute" id="your-plan-ends">' + esc(ends) + '</p>';
-    h += '<p class="plan-links">';
-    if (paid) h += '<a href="#account-billing" id="account-billing">Manage billing</a>';
-    h += '<a href="#/subscriptions" id="account-upgrade">Upgrade subscription</a>';
-    h += '</p></section>';
+    var line = detail ? (name + ' · ' + detail) : name;
+    var ends = (paid || activePaid) && profile && profile.complimentary !== true && window.WBMembership && WBMembership.planEndsLabel
+      ? WBMembership.planEndsLabel(profile.cancel_at) : '';
+    if (ends) line += ' · ' + ends;
+    return line;
+  }
+  function settingsIcon(kind) {
+    if (kind === 'book') return '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M12 6.2C10.4 5 8.4 4.4 6 4.4H4.5v13.2H6c2.4 0 4.4.6 6 1.8 1.6-1.2 3.6-1.8 6-1.8h1.5V4.4H18c-2.4 0-4.4.6-6 1.8z"/><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M12 6.2v13.2"/></svg>';
+    if (kind === 'sun') return '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M12 3.4v2.2M12 18.4v2.2M3.4 12h2.2M18.4 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M18 6l-1.6 1.6M7.6 16.4 6 18"/></svg>';
+    if (kind === 'money') return '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M12 4.2v15.6M16.2 8c0-1.5-1.9-2.6-4.2-2.6S7.8 6.5 7.8 8s1.9 2.3 4.2 2.7 4.2 1.2 4.2 2.7-1.9 2.6-4.2 2.6-4.2-1.1-4.2-2.6"/></svg>';
+    if (kind === 'down') return '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M12 4.2v10.2M8 10.6l4 4 4-4M5 19.2h14"/></svg>';
+    if (kind === 'trash') return '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M5 7.4h14M9.4 7.4V5.4h5.2v2M7.8 7.4l.7 11.4h7l.7-11.4"/></svg>';
+    return '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M14 5h5v5M19 5l-8 8M10 6H6.6A1.6 1.6 0 0 0 5 7.6v9.8A1.6 1.6 0 0 0 6.6 19h9.8a1.6 1.6 0 0 0 1.6-1.6V14"/></svg>';
+  }
+  function settingsRow(id, icon, title, subtitle, extra, tag) {
+    var icoClass = icon === 'trash' ? 'settings-ico soft' : 'settings-ico';
+    return '<' + tag + (tag === 'button' ? ' type="button"' : '') + ' class="settings-row" id="' + id + '">' +
+      '<span class="' + icoClass + '" aria-hidden="true">' + settingsIcon(icon) + '</span>' +
+      '<span class="grow"><span class="name">' + esc(title) + '</span><span class="mute" id="' + id + '-line">' + esc(subtitle) + '</span></span>' +
+      extra + '</' + tag + '>';
+  }
+  function soonPill() {
+    return '<span class="pill settings-soon">Coming soon</span>';
+  }
+  function accountSettingsHtml(profile) {
+    var h = '<div class="settings-page" id="account-settings">';
+    h += settingsRow('settings-plan', 'book', 'Plan', planStatusLine(profile),
+      '<a href="#/subscriptions" id="settings-upgrade" class="settings-upgrade">Upgrade subscription</a>', 'div');
+    h += settingsRow('settings-appearance', 'sun', 'Appearance', 'Switch between light and dark mode', soonPill(), 'div');
+    if (stripePaid(profile)) {
+      h += settingsRow('account-billing', 'money', 'Manage billing', 'Payment method, invoices, and plan billing',
+        '<span class="settings-ext" aria-hidden="true">' + settingsIcon('ext') + '</span>', 'button');
+    }
+    h += settingsRow('settings-download', 'down', 'Download my data', 'Export a copy of your workouts and history', soonPill(), 'div');
+    h += settingsRow('settings-delete', 'trash', 'Delete account', 'Permanently wipe your data and close your account', soonPill(), 'div');
+    h += '</div>';
     return h;
   }
   function openAccountBilling(e) {
     if (e && e.preventDefault) e.preventDefault();
     var link = document.getElementById('account-billing');
     if (link && link.getAttribute('aria-busy') === 'true') return;
-    if (link) link.setAttribute('aria-busy', 'true');
+    if (link) {
+      link.setAttribute('aria-busy', 'true');
+      if (window.WBSpinner && !link.querySelector('.face-spin')) link.insertAdjacentHTML('beforeend', WBSpinner.html({ size: 'sm' }));
+    }
     var run = WBAuth.openBilling ? WBAuth.openBilling() : Promise.reject(new Error('The billing page could not be opened.'));
+    function clearBillingBusy() {
+      if (!link) return;
+      link.removeAttribute('aria-busy');
+      var spin = link.querySelector('.face-spin');
+      if (spin) spin.remove();
+    }
     function showBillingError(msg) {
-      if (link) link.removeAttribute('aria-busy');
+      clearBillingBusy();
       var old = document.getElementById('plan-note');
       if (old && old.parentNode) old.parentNode.removeChild(old);
-      var host = document.getElementById('your-plan');
+      var host = document.getElementById('account-settings') || document.getElementById('account-billing');
       if (!host) return;
       host.insertAdjacentHTML('afterbegin', '<div class="errs" id="plan-note">' + esc(msg) + '</div>');
     }
@@ -4939,11 +5043,49 @@
         showBillingError('The billing page could not be opened.');
         return;
       }
-      if (link) link.removeAttribute('aria-busy');
+      clearBillingBusy();
       location.assign(safe);
     }, function (err) {
       showBillingError((err && err.message) || 'The billing page could not be opened.');
     });
+  }
+  function renderAccountSettings() {
+    titleEl.textContent = 'Account settings';
+    backBtn.hidden = false;
+    app.innerHTML = '<p class="mute">Loading…</p>';
+    app.onclick = null;
+    app.oninput = null;
+    app.onchange = null;
+    var requested = location.hash;
+    var token = routeToken;
+    var pending = WBAuth.session ? WBAuth.session() : Promise.resolve(null);
+    Promise.resolve(pending).then(function (session) {
+      if (token !== routeToken || !accountSettingsPage() || location.hash !== requested) return;
+      if (!session) return goSignedOutHome();
+      var profileP = WBAuth.profile ? WBAuth.profile() : Promise.resolve(cachedProfile);
+      return Promise.resolve(profileP).then(function (profile) {
+        if (token !== routeToken || !accountSettingsPage() || location.hash !== requested) return;
+        if (profile) cachedProfile = profile;
+        drawAccountSettings(profile || cachedProfile || {});
+      }, function () {
+        if (token !== routeToken || !accountSettingsPage() || location.hash !== requested) return;
+        drawAccountSettings(cachedProfile || {});
+      });
+    }).catch(function () {
+      if (token === routeToken && accountSettingsPage()) go('#/signin');
+    });
+  }
+  function drawAccountSettings(profile) {
+    if (!accountSettingsPage()) return;
+    titleEl.textContent = 'Account settings';
+    backBtn.hidden = false;
+    app.innerHTML = accountSettingsHtml(profile || {});
+    syncChrome();
+    app.oninput = null;
+    app.onchange = null;
+    app.onclick = function (e) {
+      if (e.target && e.target.closest && e.target.closest('#account-billing')) return openAccountBilling(e);
+    };
   }
   function drawAccount(session, profile, roster, conn) {
     var uid = (session && session.user && session.user.id) || '';
@@ -4970,7 +5112,6 @@
     if (returned) h += '<div class="card" id="checkout-note">' + esc(returned) + '</div>';
     if (pinMiss) h += '<div class="errs" id="pin-save-note">' + esc(pinMiss) + '</div>';
     if (note) h += '<div class="' + (note.isError ? 'errs' : 'card') + '">' + esc(note.text) + '</div>';
-    h += yourPlanHtml(profile);
     var who = signedInLabel(profile, session);
     var verifiedName = window.WBProfile && WBProfile.isVerified(profile && profile.verified_until, WBProfile.todayISO());
     var whoHtml = window.WBProfile ? WBProfile.nameHtml(who, verifiedName) : esc(who);
@@ -5023,7 +5164,6 @@
       if (nav && nav.dataset.go === 'admin') return go('#/admin');
       var viewBtn = e.target.closest('[data-client-view]');
       if (viewBtn) return go('#/account/client/' + encodeURIComponent(viewBtn.getAttribute('data-client-view')));
-      if (e.target.closest('#account-billing')) return openAccountBilling(e);
       if (e.target.closest('#profile-open') || e.target.closest('#profile-edit')) return openProfileSheet(profile, { required: false });
       if (e.target.closest('#share-account')) { toggleShare(); return; }
       if (handleInvite(e, function () { renderSimpleAccount(); })) return;
@@ -5523,7 +5663,7 @@
     backBtn.hidden = false;
     // Calendar View: WBPreview.openView mounts the real player with track off.
     // Leaving it, including Back, returns to the workout list.
-    if (!window.WBPreview || !viewed || !WBPreview.openView(app, viewed, function () { go('#/'); })) return go('#/');
+    if (!window.WBPreview || !viewed || !WBPreview.openView(app, viewed, function () { goWorkouts(); })) return goWorkouts();
   }
   function showBuilder() {
     ensureShare();
@@ -5946,6 +6086,7 @@
     });
   }
   function route() {
+    closeAccountMenu();
     navGateReady = false;
     if (!accountClientId()) clientAccountView = false;
     if (hashPage() !== 'account') {
@@ -7212,7 +7353,7 @@
     if (data.workouts.some(function (w) { return w && w.sourceTrainerId; }) && !cachedProfile) {
       var paint = routeToken;
       ensureProfile().then(function () {
-        if (paint !== routeToken || hashPage() !== '' || !cachedProfile) return;
+        if (paint !== routeToken || !onWorkoutList() || !cachedProfile) return;
         renderList();
       });
     }
@@ -8351,8 +8492,8 @@
     var page = hashPage();
     var id = hashBody().split('/')[1] || '';
     if (id && removed[id] && (page === 'w' || page === 'play' || page === 'view')) {
-      go('#/');
-    } else if (page === '') {
+      goWorkouts();
+    } else if (page === 'workouts') {
       renderList();
     } else if (page === 'w' && hashBody().split('/').length === 2 && !document.getElementById('wo-name-input')) {
       var live = getW(id);

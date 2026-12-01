@@ -127,7 +127,7 @@ fs.writeFileSync(fileB, pngB);
       req.onsuccess = req.onerror = req.onblocked = function () { resolve(); };
     });
   }, M.STORAGE_KEY);
-  await p.goto(URL + '#/');
+  await p.goto(URL + '#/workouts');
   await p.reload();
   await p.waitForSelector('[data-a=new]');
   await p.evaluate(function () {
@@ -233,7 +233,7 @@ fs.writeFileSync(fileB, pngB);
   await p.click('[data-a=play]');
   const played = await shown('.pl-media img');
   assert.strictEqual(played.size, pngB.length, 'the player shows the replaced image without a reload');
-  await p.evaluate(function () { location.hash = '#/'; });
+  await p.evaluate(function () { location.hash = '#/workouts'; });
   await p.waitForSelector('[data-a=new]');
   const originalKey = (await workouts())[0].items[0].media.imageKey;
   assert.strictEqual(await waitIdb(originalKey, pngB.length), pngB.length);

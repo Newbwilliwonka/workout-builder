@@ -288,7 +288,7 @@ const ART = '/opt/cursor/artifacts';
     });
   });
 
-  await p.goto(URL + '#/', { waitUntil: 'domcontentloaded' });
+  await p.goto(URL + '#/workouts', { waitUntil: 'domcontentloaded' });
   await p.waitForSelector('#hub-nav');
   const nav = await p.evaluate(function () {
     function box(id) {
@@ -445,7 +445,7 @@ const ART = '/opt/cursor/artifacts';
   await p.click('#hub-reply-send');
   await p.waitForFunction(function () { return document.getElementById('toast').textContent.indexOf('a little while') !== -1; });
 
-  await p.evaluate(function () { window.__mode = 'client'; location.hash = '#/'; });
+  await p.evaluate(function () { window.__mode = 'client'; location.hash = '#/workouts'; });
   await p.waitForSelector('#hub-nav');
   await p.click('#hub-nav');
   await p.waitForSelector('#hub-list');

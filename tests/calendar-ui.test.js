@@ -84,7 +84,7 @@ async function grantClipboard(page) {
 async function openPrograms(page) {
   const base = M.emptyData();
   base.workouts.push(workout('Morning lift'));
-  await page.goto(URL);
+  await page.goto(URL + '#/workouts');
   await page.evaluate(function (key, value) {
     const data = JSON.parse(value);
     const now = new Date();

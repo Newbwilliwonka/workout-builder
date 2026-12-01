@@ -68,7 +68,7 @@ function actionsFor(id) {
   p.on('dialog', d => d.accept());
   await p.goto(URL);
   await p.evaluate((k, v) => localStorage.setItem(k, v), M.STORAGE_KEY, JSON.stringify(data));
-  await p.goto(URL + '#/');
+  await p.goto(URL + '#/workouts');
   await p.reload();
   await p.waitForSelector('[data-a=view][data-id="' + normal.id + '"]');
 
@@ -144,7 +144,7 @@ function actionsFor(id) {
   assert.strictEqual(await p.$eval('.pl-info .pl-name', el => el.textContent), 'Curl');
   await p.evaluate(function () { document.querySelector('[data-p=end]').click(); });
   await p.waitForSelector('[data-a=view][data-id="' + normal.id + '"]');
-  assert.strictEqual(await p.evaluate(() => location.hash), '#/');
+  assert.strictEqual(await p.evaluate(() => location.hash), '#/workouts');
   assert.deepStrictEqual(await savedSessions(), before);
 
   await p.goto(URL + '#/view/' + emptySets.id);
@@ -159,7 +159,7 @@ function actionsFor(id) {
   }, emptySets.id);
   assert.strictEqual(storedSets, null);
 
-  await p.goto(URL + '#/');
+  await p.goto(URL + '#/workouts');
   await p.reload();
   await p.waitForSelector('[data-a=run][data-id="' + blank.id + '"]');
   await p.click('[data-a=run][data-id="' + blank.id + '"]');
@@ -171,7 +171,7 @@ function actionsFor(id) {
 
   await p.goto(URL + '#/view/' + empty.id);
   await p.reload();
-  await p.waitForFunction(function () { return location.hash === '#/' || location.hash === '#'; });
+  await p.waitForFunction(function () { return location.hash === '#/workouts' || location.hash === '#'; });
   assert.strictEqual(await p.$('.pl-screen'), null);
 
   assert.deepStrictEqual(errs, []);

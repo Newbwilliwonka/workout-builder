@@ -207,8 +207,8 @@ assert.ok(src.indexOf('updateUser({ password: password })') !== -1, 'updateUser'
   await home.type('#new-pass', 'secret1234');
   await home.type('#confirm-pass', 'secret1234');
   await home.click('[data-auth=update-pass]');
-  await home.waitForSelector('[data-a=new]');
-  assert.ok(['', '#', '#/'].indexOf(await home.evaluate(() => location.hash)) !== -1);
+  await home.waitForSelector('#account-card');
+  assert.strictEqual(await home.evaluate(() => location.hash), '#/account');
 
   const confirm = await open({
     session: { user: { id: '11111111-1111-4111-8111-111111111111', email: 'ada@example.com' } },
@@ -256,10 +256,10 @@ assert.ok(src.indexOf('updateUser({ password: password })') !== -1, 'updateUser'
   });
   assert.strictEqual(await leave.evaluate(() => window.__signedOut || Number(sessionStorage.getItem('wb.testSignedOut') || 0)), 1);
   assert.strictEqual(await leave.evaluate(() => localStorage.getItem('wb.recovery')), null);
-  await leave.evaluate(() => { location.hash = '#/'; });
+  await leave.evaluate(() => { location.hash = '#/workouts'; });
   await leave.waitForFunction(() => {
     var hash = location.hash;
-    var home = hash === '' || hash === '#' || hash === '#/' || hash === '#/signin';
+    var home = hash === '' || hash === '#' || hash === '#/workouts' || hash === '#/signin';
     return home && !document.querySelector('[data-a=new]') && sessionStorage.getItem('wb.testSignedOut') === '1';
   });
 
@@ -271,7 +271,7 @@ assert.ok(src.indexOf('updateUser({ password: password })') !== -1, 'updateUser'
   await again.goto(URL + '#type=recovery');
   await again.waitForSelector('#new-pass');
   assert.strictEqual(await again.evaluate(() => localStorage.getItem('wb.recovery')), '1');
-  await again.evaluate(() => { location.hash = '#/'; });
+  await again.evaluate(() => { location.hash = '#/workouts'; });
   await again.waitForFunction(() => location.hash === '#/reset' && document.querySelector('#new-pass') && !document.querySelector('[data-a=new]'));
   await again.reload();
   await again.waitForSelector('#new-pass');
@@ -292,7 +292,7 @@ assert.ok(src.indexOf('updateUser({ password: password })') !== -1, 'updateUser'
   await flaky.waitForFunction((msg) => document.body.innerText.indexOf(msg) !== -1 && !document.querySelector('#new-pass') && !document.querySelector('[data-a=new]'), {}, UNREAD);
   assert.strictEqual(await flaky.evaluate(() => localStorage.getItem('wb.recovery')), '1');
   assert.ok(await flaky.evaluate(() => document.body.innerText.indexOf('invalid or has expired') === -1));
-  await flaky.evaluate(() => { location.hash = '#/'; });
+  await flaky.evaluate(() => { location.hash = '#/workouts'; });
   await flaky.waitForFunction((msg) => location.hash === '#/reset' && document.body.innerText.indexOf(msg) !== -1 && !document.querySelector('[data-a=new]'), {}, UNREAD);
   await flaky.click('[data-auth=retry-reset]');
   await flaky.waitForSelector('#new-pass');

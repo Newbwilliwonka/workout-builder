@@ -123,7 +123,7 @@ function wo(id, name) {
   }, USER, M.STORAGE_KEY, presets);
 
   async function boot(mode) {
-    await p.goto(URL + '?sync=' + mode);
+    await p.goto(URL + '?sync=' + mode + '#/workouts');
     await p.waitForSelector('[data-a=new]');
   }
   async function status() {

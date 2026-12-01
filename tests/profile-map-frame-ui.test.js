@@ -279,7 +279,7 @@ const PIN = {
   const missing = await boot({
     profile: person('trainer', { display_name: '', listed: true, service_type: 'in_person' })
   });
-  await missing.goto(URL + '#/', { waitUntil: 'domcontentloaded' });
+  await missing.goto(URL + '#/workouts', { waitUntil: 'domcontentloaded' });
   await missing.waitForFunction(function () {
     var sheet = document.getElementById('profile-sheet');
     var toggle = document.getElementById('pin-map-toggle');
@@ -338,7 +338,7 @@ const PIN = {
   const clientEmpty = await boot({
     profile: person('free_client', { display_name: '', listed: false, service_type: '' })
   });
-  await clientEmpty.goto(URL + '#/', { waitUntil: 'domcontentloaded' });
+  await clientEmpty.goto(URL + '#/workouts', { waitUntil: 'domcontentloaded' });
   await clientEmpty.waitForFunction(function () {
     var toggle = document.getElementById('pin-map-toggle');
     return document.getElementById('profile-sheet')

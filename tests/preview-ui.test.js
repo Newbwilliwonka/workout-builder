@@ -60,7 +60,7 @@ async function stub(page) {
 async function openSheet(page) {
   const base = M.emptyData();
   base.workouts.push(workout('Morning lift'));
-  await page.goto(URL);
+  await page.goto(URL + '#/workouts');
   await page.evaluate(function (key, value) {
     localStorage.setItem(key, value);
   }, M.STORAGE_KEY, JSON.stringify(base));

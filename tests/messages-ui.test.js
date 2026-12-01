@@ -194,7 +194,7 @@ function install(page, who) {
   await trainer.setViewport({ width: 412, height: 915, isMobile: true, deviceScaleFactor: 2 });
   await install(trainer, { id: T, email: 'kinisiathletics@gmail.com', membership: 'trainer' });
 
-  await trainer.goto(URL + '#/');
+  await trainer.goto(URL + '#/workouts');
   await trainer.reload();
   await trainer.waitForSelector('[data-a=new]');
   assert.ok(await trainer.$('[data-a=account]'));
@@ -256,9 +256,9 @@ function install(page, who) {
   client.on('pageerror', function (e) { errs.push('client ' + e); });
   await client.setViewport({ width: 412, height: 915, isMobile: true, deviceScaleFactor: 2 });
   await install(client, { id: C, email: 'ada@example.com', membership: 'free_client' });
-  await client.goto(URL + '#/');
+  await client.goto(URL + '#/workouts');
   await client.reload();
-  await client.waitForFunction(function () { return location.hash === '#/' && document.querySelector('#messages-nav') && document.querySelector('[data-a=new]'); });
+  await client.waitForFunction(function () { return location.hash === '#/workouts' && document.querySelector('#messages-nav') && document.querySelector('[data-a=new]'); });
   await client.click('#messages-nav');
   await client.waitForSelector('[data-thread="' + T + '"]');
   assert.strictEqual(await client.$('#sample-role, [data-role]'), null);

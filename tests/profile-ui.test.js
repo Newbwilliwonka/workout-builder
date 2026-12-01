@@ -111,7 +111,7 @@ const ART = '/opt/cursor/artifacts';
   assert.strictEqual(signIn.prompt, false);
   assert.strictEqual(signIn.name, false);
 
-  await p.evaluate(function () { location.hash = '#/'; });
+  await p.evaluate(function () { location.hash = '#/workouts'; });
   await p.waitForFunction(function () {
     var sheet = document.getElementById('profile-sheet');
     return location.hash === '#/account'
@@ -269,7 +269,7 @@ const ART = '/opt/cursor/artifacts';
   await p.type('#profile-name', 'J');
   await p.click('#profile-save');
   await p.waitForFunction(function () { return !document.getElementById('profile-sheet') && document.getElementById('title').textContent === 'Account' && document.getElementById('account-label').textContent === 'J'; });
-  await p.evaluate(function () { location.hash = '#/?named=1'; });
+  await p.evaluate(function () { location.hash = '#/workouts?named=1'; });
   await p.waitForFunction(function () { return document.getElementById('title').textContent === 'Workouts' && !document.getElementById('profile-sheet'); });
   const savedNick = await p.evaluate(function () { return window.__saved.display_name; });
   assert.strictEqual(savedNick, 'J');
@@ -294,12 +294,8 @@ const ART = '/opt/cursor/artifacts';
       signOutButtons: card.querySelectorAll('button').length,
       buttonIds: Array.prototype.map.call(card.querySelectorAll('button'), function (b) { return b.id; }),
       old: !!document.querySelector('[data-auth=out]'),
+      signHidden: link.hidden,
       signTag: link.tagName,
-      bg: style.backgroundColor,
-      radius: style.borderRadius,
-      decoration: style.textDecorationLine,
-      sameLine: Math.abs((title.top + title.height / 2) - (sign.top + sign.height / 2)) < 14,
-      signRight: sign.right > title.right,
       editTag: edit.tagName,
       editType: edit.getAttribute('type'),
       editText: edit.textContent,
@@ -317,12 +313,8 @@ const ART = '/opt/cursor/artifacts';
   assert.strictEqual(account.signOutButtons, 2);
   assert.deepStrictEqual(account.buttonIds, ['profile-open', 'profile-edit']);
   assert.strictEqual(account.old, false);
+  assert.strictEqual(account.signHidden, true);
   assert.strictEqual(account.signTag, 'A');
-  assert.ok(account.bg === 'rgba(0, 0, 0, 0)' || account.bg === 'transparent');
-  assert.strictEqual(account.radius, '0px');
-  assert.strictEqual(account.decoration, 'none');
-  assert.strictEqual(account.sameLine, true);
-  assert.strictEqual(account.signRight, true);
   assert.strictEqual(account.editTag, 'BUTTON');
   assert.strictEqual(account.editType, 'button');
   assert.strictEqual(account.editText, 'Edit profile');

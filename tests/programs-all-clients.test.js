@@ -208,7 +208,7 @@ function remoteSession(clientId, programId, workoutId) {
   }, { user: { id: TRAINER, email: 'kinisiathletics@gmail.com' } }, roster);
 
   async function boot(page, data) {
-    await page.goto(URL + '#/', { waitUntil: 'domcontentloaded' });
+    await page.goto(URL + '#/workouts', { waitUntil: 'domcontentloaded' });
     await page.evaluate(function (key, value) {
       var stored = JSON.parse(value);
       var now = new Date();
