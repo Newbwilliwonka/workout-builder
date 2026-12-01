@@ -62,6 +62,19 @@
     var service = serviceType(input.service_type != null ? input.service_type : input.serviceType);
     return service === 'in_person' || service === 'both';
   }
+  // Open the map when a pin is still needed. A saved pin, a trainer who is
+  // not listed, and Online service start collapsed.
+  function mapFrameOpen(input) {
+    input = input || {};
+    var pin = input.pin || {};
+    if (placeText(pin.city, pin.region || pin.state)) return false;
+    if (input.client) return true;
+    if (!input.listed) return false;
+    var service = serviceType(input.service != null ? input.service : (input.service_type != null ? input.service_type : input.serviceType));
+    if (!service && input.online_only) service = 'online';
+    if (service === 'online') return false;
+    return true;
+  }
   // A name is any non-empty text, including a nickname. Nothing else is checked.
   // The saved flag matches the service. Online replaces the old Online only box.
   function onlineOnlyFor(service) {
@@ -329,14 +342,27 @@
     var client = !!opts.client;
     var place = placeText(pin.city, pin.region || pin.state);
     var required = !client && !!opts.required;
+    var open = mapFrameOpen({
+      pin: pin,
+      client: client,
+      listed: client ? true : !!opts.listed,
+      service: opts.service,
+      service_type: opts.service_type,
+      online_only: opts.online_only
+    });
     var h = '<section id="profile-pin" class="pin-block"' + (opts.hidden ? ' hidden' : '') + ' data-pin-kind="' + (client ? 'client' : 'service') + '" data-pin-saved="' + (place ? '1' : '0') + '">';
     h += '<p class="pin-note" id="pin-privacy">' + esc(client ? CLIENT_PIN_NOTE : PIN_NOTE) + '</p>';
     h += '<p class="pin-title" id="pin-title">' + (client ? 'Location' : 'Service location');
-    if (!client) h += ' <span class="req-mark" id="pin-required"' + (required ? '' : ' hidden') + '>Required</span>';
+    if (!client) h += ' <span class="req-mark" id="pin-required"' + (required && !place ? '' : ' hidden') + '>Required</span>';
     h += '</p>';
     h += '<label for="pin-place">City, State</label>';
     h += '<input id="pin-place" readonly tabindex="-1" aria-readonly="true" autocomplete="off" placeholder="' + esc(PLACE_EMPTY) + '" value="' + esc(place) + '">';
     if (!client) h += '<p class="mute" id="pin-near-hint"' + (required ? ' hidden' : '') + '>' + esc(PIN_HINT) + '</p>';
+    h += '<div class="pin-frame" id="pin-frame">';
+    h += '<button type="button" class="pin-frame-h" id="pin-map-toggle" aria-expanded="' + (open ? 'true' : 'false') + '" aria-controls="pin-map-body">';
+    h += '<span class="pin-frame-title" id="pin-map-title">' + (client ? 'Location map' : 'Service map') + '</span>';
+    h += '<span class="chev" aria-hidden="true">' + (open ? '▾' : '▸') + '</span></button>';
+    h += '<div class="pin-frame-body" id="pin-map-body"' + (open ? '' : ' hidden') + '>';
     h += '<form id="pin-search" autocomplete="off">';
     h += '<label for="pin-query">Address or city</label>';
     h += '<div class="pin-search-row"><input id="pin-query" maxlength="120" autocomplete="off" placeholder="Address or city" enterkeyhint="search">';
@@ -349,7 +375,7 @@
     h += '<p class="errs" id="pin-error" hidden></p>';
     h += '<div class="actions">';
     h += '<button type="button" id="pin-remove"' + (place ? '' : ' hidden') + '>Remove pin</button>';
-    h += '</div></section>';
+    h += '</div></div></div></section>';
     return h;
   }
   function sheetHtml(opts) {
@@ -365,7 +391,8 @@
     if (opts.unavailable) h += '<p class="errs" id="profile-unavailable">Profile details are not available yet. Apply the profile SQL in the Supabase SQL editor.</p>';
     h += '<div class="profile-id"><div class="avatar" id="profile-photo" aria-hidden="true">' + (opts.photoUrl ? '<img alt="" src="' + esc(opts.photoUrl) + '">' : personIcon()) + '</div>';
     h += '<label class="file-btn">Upload photo<input id="profile-file" type="file" accept="image/*"></label></div>';
-    h += '<label for="profile-name">Name <span class="req-mark">Required</span></label><input id="profile-name" maxlength="' + NAME_MAX + '" autocomplete="nickname" value="' + esc(opts.display_name || '') + '">';
+    var nameSaved = !!clean(opts.display_name);
+    h += '<label for="profile-name">Name <span class="req-mark" id="name-required"' + (nameSaved ? ' hidden' : '') + '>Required</span></label><input id="profile-name" maxlength="' + NAME_MAX + '" autocomplete="nickname" value="' + esc(opts.display_name || '') + '">';
     if (opts.master) {
       h += '<div id="verify-slot">';
       if (opts.verified) {
@@ -399,7 +426,7 @@
       h += '<option value="online"' + (selected === 'online' ? ' selected' : '') + '>Online</option>';
       h += '<option value="both"' + (selected === 'both' ? ' selected' : '') + '>In Person and Online</option>';
       h += '</select></div>';
-      h += pinHtml(opts.pin, { hidden: !showPlace, required: pinNeeded });
+      h += pinHtml(opts.pin, { hidden: !showPlace, required: pinNeeded, listed: listedOn, service: selected });
     } else if (clientPlace) {
       h += pinHtml(opts.pin, { client: true });
     }
@@ -491,6 +518,7 @@
     chosenService: chosenService,
     locationRequired: locationRequired,
     pinRequired: pinRequired,
+    mapFrameOpen: mapFrameOpen,
     validate: validate,
     isAdminEmail: isAdminEmail,
     todayISO: todayISO,

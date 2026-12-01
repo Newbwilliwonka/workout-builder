@@ -138,6 +138,11 @@
       done();
     }
   }
+  function publishPinState() {
+    var section = root.document && root.document.getElementById('profile-pin');
+    if (!section || typeof root.CustomEvent !== 'function') return;
+    try { section.dispatchEvent(new root.CustomEvent('wb-pin-state', { bubbles: true })); } catch (e) {}
+  }
   function invalidateProfilePin() {
     function kick() {
       if (!profileMap) return;
@@ -207,6 +212,7 @@
         var need = el('pin-need');
         if (need) need.hidden = true;
       }
+      publishPinState();
     }
     var placeInput = el('pin-place');
     if (placeInput) {
@@ -237,6 +243,7 @@
     if (!L || !L.map) {
       setError('The map could not load.');
       finishPinLoad();
+      publishPinState();
       return;
     }
     var map = L.map(mapEl, { scrollWheelZoom: false, attributionControl: true }).setView([39.8, -98.6], 4);
@@ -475,10 +482,12 @@
       if (token !== pinToken) return;
       setPinBusy(false);
       finishPinLoad();
+      publishPinState();
     }, function () {
       if (token !== pinToken) return;
       setPinBusy(false);
       finishPinLoad();
+      publishPinState();
     });
   }
 
@@ -538,6 +547,7 @@
         if (sectionNow) sectionNow.setAttribute('data-pin-saved', '1');
         var remove = root.document && root.document.getElementById('pin-remove');
         if (remove) remove.hidden = false;
+        publishPinState();
         return row || saving;
       });
     },

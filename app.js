@@ -2798,6 +2798,22 @@
     if (!(open && open.getAttribute('data-required') === '1')) openProfileSheet(profile, { required: true });
     syncChrome();
   }
+  function setProfileMapFrame(open) {
+    var body = document.getElementById('pin-map-body');
+    var btn = document.getElementById('pin-map-toggle');
+    if (!body || !btn) return;
+    var wasOpen = btn.getAttribute('aria-expanded') === 'true';
+    body.hidden = !open;
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    var chev = btn.querySelector('.chev');
+    if (chev) chev.textContent = open ? '\u25BE' : '\u25B8';
+    if (open && !wasOpen && window.WBPlaces && WBPlaces.invalidateProfilePin) WBPlaces.invalidateProfilePin();
+  }
+  function collapseProfileMapFrame() {
+    var openSheet = document.getElementById('profile-sheet');
+    if (openSheet) openSheet.setAttribute('data-map-touched', '1');
+    setProfileMapFrame(false);
+  }
   function openProfileSheet(profile, opts) {
     opts = opts || {};
     if (!window.WBProfile) return;
@@ -2886,10 +2902,9 @@
         listed: listed,
         service_type: service
       }));
-      var mark = document.getElementById('pin-required');
       var hint = document.getElementById('pin-near-hint');
-      if (mark) mark.hidden = !needPin;
       if (hint) hint.hidden = needPin;
+      syncPinRequiredMark();
       if (!needPin) markPinField(false);
       if (serviceBlock) serviceBlock.hidden = !listed;
       if (!pin) return;
@@ -2901,7 +2916,8 @@
       var wasHidden = !!pin.hidden;
       pin.hidden = !showPlace;
       if (showPlace && wasHidden && window.WBPlaces && WBPlaces.invalidateProfilePin) {
-        WBPlaces.invalidateProfilePin();
+        var mapToggle = document.getElementById('pin-map-toggle');
+        if (!mapToggle || mapToggle.getAttribute('aria-expanded') === 'true') WBPlaces.invalidateProfilePin();
       }
     }
     var REQUIRED_MSG = window.WBProfile && WBProfile.REQUIRED_FIELDS ? WBProfile.REQUIRED_FIELDS : 'Please fill in all required fields.';
@@ -2914,6 +2930,32 @@
         listed: !!(listedEl && listedEl.getAttribute('aria-checked') === 'true'),
         service_type: serviceNow ? serviceNow.value : ''
       }));
+    }
+    function savedPinNow() {
+      var pin = document.getElementById('profile-pin');
+      if (window.WBPlaces && WBPlaces.hasSavedProfilePin && WBPlaces.hasSavedProfilePin()) return true;
+      return !!(pin && pin.getAttribute('data-pin-saved') === '1');
+    }
+    function syncPinRequiredMark() {
+      var mark = document.getElementById('pin-required');
+      if (!mark) return;
+      mark.hidden = !(pinRequiredNow() && !savedPinNow());
+    }
+    function frameShouldOpen() {
+      if (savedPinNow()) return false;
+      if (!window.WBProfile || !WBProfile.canListInSearch(profile)) return true;
+      if (!profile.listed) return false;
+      var service = WBProfile.chosenService ? WBProfile.chosenService(profile) : '';
+      if (service === 'online') return false;
+      return true;
+    }
+    function onPinState() {
+      syncPinRequiredMark();
+      if (!sheet || sheet.getAttribute('data-map-touched') === '1') return;
+      if (!window.WBPlaces || !WBPlaces.profilePinReady || !WBPlaces.profilePinReady()) return;
+      if (sheet.getAttribute('data-map-settled') === '1') return;
+      sheet.setAttribute('data-map-settled', '1');
+      setProfileMapFrame(frameShouldOpen());
     }
     function pinSatisfied() {
       if (!pinRequiredNow()) return true;
@@ -2999,6 +3041,12 @@
     });
     if (sheet) sheet.addEventListener('click', function (e) {
       if (sheet.classList.contains('is-saving')) return;
+      var frameToggle = e.target && e.target.closest && e.target.closest('#pin-map-toggle');
+      if (frameToggle) {
+        sheet.setAttribute('data-map-touched', '1');
+        setProfileMapFrame(frameToggle.getAttribute('aria-expanded') !== 'true');
+        return;
+      }
       var toggle = e.target && e.target.closest && e.target.closest('#profile-listed');
       if (toggle) {
         var on = toggle.getAttribute('aria-checked') !== 'true';
@@ -3041,6 +3089,15 @@
     }
     if (document.getElementById('profile-pin') && window.WBPlaces && WBPlaces.bindProfilePin) WBPlaces.bindProfilePin();
     syncListingSections();
+    var pinSection = document.getElementById('profile-pin');
+    if (pinSection) {
+      pinSection.addEventListener('wb-pin-state', onPinState);
+      if (window.WBPlaces && WBPlaces.profilePinReady && WBPlaces.profilePinReady()) onPinState();
+    }
+    var mapToggle = document.getElementById('pin-map-toggle');
+    if (mapToggle && mapToggle.getAttribute('aria-expanded') === 'true' && window.WBPlaces && WBPlaces.invalidateProfilePin) {
+      WBPlaces.invalidateProfilePin();
+    }
     syncChrome();
   }
   function paintVerification(profile, extra) {
@@ -3272,6 +3329,7 @@
         : Promise.resolve();
       return pending.then(function () { return WBAuth.saveProfile(fields); });
     }).then(function (saved) {
+      collapseProfileMapFrame();
       return waitSaveHold(started).then(function () {
         if (!saved || typeof saved !== 'object') saved = Object.assign({}, fields, { profileReady: true });
         cachedProfile = Object.assign({}, profile, saved);

@@ -664,11 +664,15 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
   await p.click('#profile-listed');
   assert.strictEqual(await p.$eval('#profile-pin', function (el) { return el.hidden; }), true);
   await p.select('#profile-service', 'in_person');
+  await p.waitForFunction(function () {
+    var place = document.getElementById('pin-place');
+    var loading = document.getElementById('pin-loading');
+    return place && loading && loading.hidden && place.value.indexOf('Austin, Texas') !== -1;
+  });
   const inPerson = await p.evaluate(function () {
     var pin = document.getElementById('profile-pin');
     var title = document.getElementById('pin-title');
     var place = document.getElementById('pin-place');
-    var map = document.getElementById('pin-map');
     var required = document.getElementById('pin-required');
     var hint = document.getElementById('pin-near-hint');
     return {
@@ -681,8 +685,7 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
       hintHidden: hint.hidden,
       placeHolder: place.placeholder,
       readOnly: place.readOnly,
-      mapW: map.getBoundingClientRect().width,
-      mapH: map.getBoundingClientRect().height
+      frame: document.getElementById('pin-map-toggle').getAttribute('aria-expanded')
     };
   });
   assert.strictEqual(inPerson.serviceHidden, false);
@@ -690,12 +693,17 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
   assert.ok(inPerson.title.indexOf('Service location') === 0);
   assert.strictEqual(inPerson.note, 'Your exact pin is private. It is only used so clients can find you in the Trainer Hub search. Only your city and state are shown publicly.');
   assert.strictEqual(inPerson.noteBeforeTitle, true);
-  assert.strictEqual(inPerson.required, 'Required');
+  assert.strictEqual(inPerson.required, false);
   assert.strictEqual(inPerson.hintHidden, true);
   assert.strictEqual(inPerson.placeHolder, 'Pick a pin on the map');
   assert.strictEqual(inPerson.readOnly, true);
-  assert.ok(inPerson.mapW > 100, 'map has no width after it is shown');
-  assert.ok(inPerson.mapH > 100, 'map has no height after it is shown');
+  assert.strictEqual(inPerson.frame, 'false');
+  if (inPerson.frame !== 'true') await p.click('#pin-map-toggle');
+  await p.waitForFunction(function () {
+    var map = document.getElementById('pin-map');
+    var box = map && map.getBoundingClientRect();
+    return box && box.width > 100 && box.height > 100;
+  });
   await p.evaluate(function () {
     var el = document.getElementById('profile-listing');
     if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' });
