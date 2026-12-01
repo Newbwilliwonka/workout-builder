@@ -250,6 +250,9 @@ const TIERS = ['free_client', 'enthusiast', 'trainer', 'master_trainer'];
   });
   await clearer.click('#profile-edit');
   await clearer.waitForFunction(function () { return document.getElementById('pin-remove') && !document.getElementById('pin-remove').hidden; });
+  if (await clearer.$eval('#pin-map-toggle', function (el) { return el.getAttribute('aria-expanded'); }) !== 'true') {
+    await clearer.click('#pin-map-toggle');
+  }
   await clearer.click('#pin-remove');
   await clearer.waitForFunction(function () {
     return window.__clientPin === null && document.getElementById('pin-place').value === '' && document.getElementById('pin-remove').hidden;
@@ -387,6 +390,10 @@ const TIERS = ['free_client', 'enthusiast', 'trainer', 'master_trainer'];
     var remove = document.getElementById('pin-remove');
     return place && place.value === 'Austin, Texas' && remove && !remove.hidden && !document.getElementById('pin-save');
   });
+  assert.strictEqual(await coach.$eval('#pin-map-toggle', function (el) { return el.getAttribute('aria-expanded'); }), 'false');
+  assert.strictEqual(await coach.$eval('#name-required', function (el) { return el.hidden; }), true);
+  assert.strictEqual(await coach.$eval('#pin-required', function (el) { return el.hidden; }), true);
+  await coach.click('#pin-map-toggle');
   const filled = await coach.evaluate(function () {
     var place = document.getElementById('pin-place');
     var remove = document.getElementById('pin-remove');
@@ -443,6 +450,9 @@ const TIERS = ['free_client', 'enthusiast', 'trainer', 'master_trainer'];
       && document.getElementById('pin-place').value === 'Austin, Texas'
       && document.getElementById('pin-loading').hidden;
   });
+  if (await raced.$eval('#pin-map-toggle', function (el) { return el.getAttribute('aria-expanded'); }) !== 'true') {
+    await raced.click('#pin-map-toggle');
+  }
   await stubSearch(raced, 'Dallas', 'Texas');
   await raced.type('#pin-query', 'Dallas');
   await raced.evaluate(function () { document.getElementById('pin-search').requestSubmit(); });
