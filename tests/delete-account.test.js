@@ -135,7 +135,8 @@ var deletedFn = app.slice(app.indexOf('function finishDeletedAccount'), app.inde
 assert.ok(deletedFn.indexOf('libraryFlight') !== -1);
 assert.ok(deletedFn.indexOf('reloadDeletedAccount') !== -1);
 assert.strictEqual(deletedFn.indexOf('signingOut = false'), -1);
-assert.ok(app.indexOf("location.replace(path + '?wbout=1')") !== -1);
+assert.ok(app.indexOf("path + '?wbout=1&wbd=' + Date.now()") !== -1);
+assert.ok(app.indexOf('location.reload()') !== -1);
 assert.ok(app.indexOf('wb.exercise-images') === -1);
 assert.ok(auth.indexOf("invoke('delete-account'") !== -1);
 assert.ok(auth.indexOf('settle_trainer_left_grace') !== -1);

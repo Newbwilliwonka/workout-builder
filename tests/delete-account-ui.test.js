@@ -312,7 +312,7 @@ const paid = { billing_status: 'active', stripe_customer_id: 'cus_paid', complim
   assert.deepStrictEqual(images, []);
   await gone.close();
 
-  const race = await open(profile('enthusiast', paid), '#/account/settings', { hangPull: true });
+  const race = await open(profile('enthusiast', paid), '?wbout=1#/account/settings', { hangPull: true });
   await race.waitForSelector('#account-settings');
   await race.evaluate(function () {
     window.__wbLibraryResumeMs = 0;
@@ -334,6 +334,7 @@ const paid = { billing_status: 'active', stripe_customer_id: 'cus_paid', complim
     var note = document.getElementById('landing-deleted');
     return note && note.textContent === 'Your account has been deleted.'
       && location.search.indexOf('wbout=1') !== -1
+      && location.search.indexOf('wbd=') !== -1
       && JSON.stringify(localStorage).indexOf('Restored Secret') === -1;
   });
   await race.close();

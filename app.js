@@ -5212,10 +5212,18 @@
   function reloadDeletedAccount() {
     var path = location.pathname || '/';
     if (path === '//' || path === '') path = '/';
-    // A query change forces a full load. A hash-only change would keep this
-    // page's memory, and a late library pull could write the deleted account back.
-    try { location.replace(path + '?wbout=1'); }
-    catch (e) { showLanding(); }
+    // Sign-out already leaves ?wbout=1 in the address. Replacing with that same
+    // query only removes the hash and keeps this document, so signingOut would
+    // stay true and a later sign-in on this page would not persist or sync.
+    // A new query value forces a full load and drops that flag with the page.
+    var next = path + '?wbout=1&wbd=' + Date.now();
+    try {
+      if ((location.pathname || '/') + (location.search || '') === next) location.reload();
+      else location.replace(next);
+    } catch (e) {
+      signingOut = false;
+      showLanding();
+    }
   }
   function finishDeletedAccount() {
     // Stay signed-out for the rest of this page. finishSignOut does the same
