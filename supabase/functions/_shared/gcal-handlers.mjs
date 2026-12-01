@@ -125,40 +125,64 @@ export function supabaseDb(admin) {
       const { error } = await admin.from('gcal_event_map').delete().eq('user_id', userId)
       fail(error, 'Could not save Google Calendar.')
     },
+    async claimSync(userId) {
+      const { data, error } = await admin.rpc('gcal_claim_sync', { p_user: userId })
+      fail(error, 'Could not sync Google Calendar.')
+      const row = data && typeof data === 'object' ? data : {}
+      return {
+        claimed: !!row.claimed,
+        dirty_at: row.dirty_at || null,
+        lock_token: row.lock_token || null
+      }
+    },
     async markReconnect(userId, message) {
       const { error } = await admin.from('gcal_connections').update({
         status: 'needs_reconnect',
         access_token: null,
         token_expires_at: null,
         last_error: clip(message),
+        sync_locked_until: null,
+        sync_lock_token: null,
         updated_at: new Date().toISOString()
       }).eq('user_id', userId)
       fail(error, 'Could not save Google Calendar.')
       await admin.from('gcal_sync_queue').delete().eq('user_id', userId)
     },
-    async markSynced(userId) {
-      const now = new Date().toISOString()
-      const { error } = await admin.from('gcal_connections').update({
-        status: 'connected',
-        last_synced_at: now,
-        last_error: null,
-        updated_at: now
-      }).eq('user_id', userId)
+    async markSynced(userId, dirtyAt) {
+      const { data, error } = await admin.rpc('gcal_finish_sync', {
+        p_user: userId,
+        p_dirty_at: dirtyAt || null,
+        p_ok: true
+      })
       fail(error, 'Could not save Google Calendar.')
-      await admin.from('gcal_sync_queue').delete().eq('user_id', userId)
+      const row = data && typeof data === 'object' ? data : {}
+      return { kept: !!row.kept, dirty_at: row.dirty_at || null }
+    },
+    async releaseSync(userId, token) {
+      if (!userId || !token) return
+      const { error } = await admin.rpc('gcal_release_sync', { p_user: userId, p_token: token })
+      fail(error, 'Could not save Google Calendar.')
     },
     async failQueue(userId, message) {
-      const { data } = await admin.from('gcal_sync_queue').select('attempts').eq('user_id', userId).maybeSingle()
+      const { data } = await admin.from('gcal_sync_queue').select('attempts, dirty_at').eq('user_id', userId).maybeSingle()
       const attempts = ((data && data.attempts) || 0) + 1
       const delayMin = Math.min(60, Math.pow(2, Math.min(attempts, 6)))
       const next = new Date(Date.now() + delayMin * 60 * 1000).toISOString()
-      await admin.from('gcal_sync_queue').upsert({
-        user_id: userId,
-        dirty_at: new Date().toISOString(),
-        attempts: attempts,
-        next_retry_at: next,
-        last_error: clip(message)
-      }, { onConflict: 'user_id' })
+      if (data) {
+        await admin.from('gcal_sync_queue').update({
+          attempts: attempts,
+          next_retry_at: next,
+          last_error: clip(message)
+        }).eq('user_id', userId)
+      } else {
+        await admin.from('gcal_sync_queue').insert({
+          user_id: userId,
+          dirty_at: new Date().toISOString(),
+          attempts: attempts,
+          next_retry_at: next,
+          last_error: clip(message)
+        })
+      }
       await admin.from('gcal_connections').update({
         last_error: clip(message),
         updated_at: new Date().toISOString()
@@ -171,9 +195,10 @@ export function supabaseDb(admin) {
       const { error } = await admin.from('gcal_connections').delete().eq('user_id', userId)
       fail(error, 'Could not disconnect Google Calendar.')
     },
-    async dueUsers() {
+    async dueUsers(limit) {
       const now = new Date().toISOString()
-      const { data, error } = await admin.from('gcal_sync_queue').select('user_id').lte('next_retry_at', now).order('next_retry_at', { ascending: true }).limit(20)
+      const cap = limit || 20
+      const { data, error } = await admin.from('gcal_sync_queue').select('user_id').lte('next_retry_at', now).order('next_retry_at', { ascending: true }).limit(cap)
       fail(error, 'Could not sync Google Calendar.')
       return (data || []).map(function (row) { return row.user_id })
     },
@@ -320,13 +345,23 @@ export async function syncOne(ctx, userId) {
   }
 }
 
+const DRAIN_LIMIT = 10
+
 export async function handleSync(req, ctx) {
   if (req.method !== 'POST') return json(405, { error: 'Method not allowed.' })
   let body = {}
   try { body = await req.json() } catch (_err) { body = {} }
   if (ctx.userId && !ctx.service) {
     const result = await syncOne(ctx, ctx.userId)
-    return json(result && result.ok === false && result.error ? 502 : 200, result || { ok: true })
+    const ids = await ctx.db.dueUsers(DRAIN_LIMIT)
+    let drained = 0
+    for (let i = 0; i < ids.length && drained < DRAIN_LIMIT; i++) {
+      if (ids[i] === ctx.userId) continue
+      await syncOne(ctx, ids[i])
+      drained += 1
+    }
+    const failed = result && result.ok === false && result.error
+    return json(failed ? 502 : 200, Object.assign({}, result || { ok: true }, { drained: drained }))
   }
   if (!ctx.service) return json(401, { error: 'Sign in first.' })
   if (body && body.user_id) {

@@ -136,20 +136,49 @@ function read(rel) {
         bag.map = bag.map.filter(function (item) { return !(item.user_id === id && item.source_key === key); });
       },
       async clearMap(id) { bag.map = bag.map.filter(function (item) { return item.user_id !== id; }); },
+      async claimSync(id) {
+        const row = bag.connections[id];
+        if (!row || row.status === 'needs_reconnect') return { claimed: false };
+        if (row.sync_locked_until && Date.parse(row.sync_locked_until) > Date.now()) return { claimed: false };
+        const token = 'lock-' + id + '-' + (bag.claims = (bag.claims || 0) + 1);
+        row.sync_locked_until = new Date(Date.now() + 120000).toISOString();
+        row.sync_lock_token = token;
+        const queued = bag.queue.filter(function (item) { return item.user_id === id; })[0];
+        return { claimed: true, dirty_at: queued ? queued.dirty_at : null, lock_token: token };
+      },
       async markReconnect(id, message) {
         if (bag.connections[id]) {
           bag.connections[id].status = 'needs_reconnect';
           bag.connections[id].last_error = message;
           bag.connections[id].access_token = null;
+          bag.connections[id].sync_locked_until = null;
+          bag.connections[id].sync_lock_token = null;
         }
         bag.queue = bag.queue.filter(function (row) { return row.user_id !== id; });
       },
-      async markSynced(id) {
-        bag.connections[id].status = 'connected';
-        bag.connections[id].last_error = null;
-        bag.queue = bag.queue.filter(function (row) { return row.user_id !== id; });
+      async markSynced(id, dirtyAt) {
+        const row = bag.connections[id];
+        if (row) {
+          row.status = row.status === 'needs_reconnect' ? row.status : 'connected';
+          row.last_error = null;
+        }
+        const queued = bag.queue.filter(function (item) { return item.user_id === id; })[0];
+        const current = queued ? queued.dirty_at : null;
+        const same = current == null ? dirtyAt == null : current === dirtyAt;
+        if (same) bag.queue = bag.queue.filter(function (item) { return item.user_id !== id; });
+        return { kept: !same, dirty_at: current };
       },
-      async failQueue(id, message) { bag.queue.push({ user_id: id, last_error: message }); },
+      async releaseSync(id, token) {
+        const row = bag.connections[id];
+        if (!row || !token || row.sync_lock_token !== token) return;
+        row.sync_locked_until = null;
+        row.sync_lock_token = null;
+      },
+      async failQueue(id, message) {
+        const queued = bag.queue.filter(function (item) { return item.user_id === id; })[0];
+        if (queued) queued.last_error = message;
+        else bag.queue.push({ user_id: id, dirty_at: new Date().toISOString(), last_error: message });
+      },
       async deleteUserRows(id) {
         delete bag.connections[id];
         bag.map = bag.map.filter(function (item) { return item.user_id !== id; });
@@ -197,7 +226,8 @@ function read(rel) {
     if (href.indexOf('/events') !== -1 && init && init.method === 'POST') {
       const body = JSON.parse(init.body);
       assert.ok(body.summary.indexOf('@') === -1);
-      return jsonResponse(200, { id: 'ev-' + calls.length });
+      assert.strictEqual(gcal.validGoogleEventId(body.id), true);
+      return jsonResponse(200, { id: body.id });
     }
     return jsonResponse(200, {});
   }
@@ -322,6 +352,182 @@ function read(rel) {
   assert.ok(goneCalls.some(function (line) { return line.indexOf('DELETE') === 0; }));
   assert.ok(goneCalls.some(function (line) { return line.indexOf('/revoke') !== -1; }));
 
+  const eventKey = await gcal.googleEventId('cal-1', free[0].id);
+  assert.strictEqual(gcal.validGoogleEventId(eventKey), true);
+  assert.strictEqual(await gcal.googleEventId('cal-1', free[0].id), eventKey);
+  assert.notStrictEqual(await gcal.googleEventId('cal-2', free[0].id), eventKey);
+
+  const conflictDb = memory();
+  const conflictUser = '99999999-9999-4999-8999-999999999999';
+  conflictDb.bag.connections[conflictUser] = {
+    user_id: conflictUser,
+    refresh_token: await gcal.encryptSecret('refresh-conflict', material),
+    access_token: await gcal.encryptSecret('access-conflict', material),
+    token_expires_at: new Date(Date.now() + 3600000).toISOString(),
+    calendar_id: 'cal-conflict',
+    calendar_summary: 'Coach Trainer',
+    status: 'connected'
+  };
+  conflictDb.bag.events[conflictUser] = {
+    timezone: 'UTC',
+    events: [{ id: 'src-1', title: 'Morning lift', day: '2026-11-12', start: '09:00', end: '10:00' }]
+  };
+  const conflictCalls = [];
+  const conflictFetch = function (target, init) {
+    const method = init && init.method;
+    conflictCalls.push(method);
+    if (method === 'POST') return jsonResponse(409, { error: { message: 'Conflict' } });
+    if (method === 'PATCH') {
+      const body = JSON.parse(init.body);
+      assert.ok(!body.id);
+      return jsonResponse(200, {});
+    }
+    return jsonResponse(500, {});
+  };
+  const conflicted = await gcal.runSync({
+    db: conflictDb,
+    google: gcal.googleClient({ fetch: conflictFetch, clientId: 'client-id', clientSecret: 'client-secret' }),
+    userId: conflictUser,
+    material: material
+  });
+  assert.strictEqual(conflicted.ok, true);
+  assert.deepStrictEqual(conflictCalls, ['POST', 'PATCH']);
+  assert.strictEqual(conflictDb.bag.map[0].google_event_id, await gcal.googleEventId('cal-conflict', 'src-1'));
+
+  const raceDb = memory();
+  const raceUser = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  raceDb.bag.connections[raceUser] = {
+    user_id: raceUser,
+    refresh_token: await gcal.encryptSecret('refresh-race', material),
+    access_token: await gcal.encryptSecret('access-race', material),
+    token_expires_at: new Date(Date.now() + 3600000).toISOString(),
+    calendar_id: 'cal-race',
+    status: 'connected',
+    calendar_summary: 'Coach Trainer'
+  };
+  raceDb.bag.queue.push({ user_id: raceUser, dirty_at: '2026-12-01T12:00:00.000Z' });
+  let raceReads = 0;
+  raceDb.listEvents = async function () {
+    raceReads += 1;
+    const queued = raceDb.bag.queue.filter(function (row) { return row.user_id === raceUser; })[0];
+    if (queued) queued.dirty_at = '2026-12-01T12:0' + raceReads + ':00.000Z';
+    if (raceReads === 1) {
+      return { timezone: 'UTC', events: [{ id: 'src-a', title: 'First', day: '2026-11-12', start: '09:00', end: '10:00' }] };
+    }
+    return { timezone: 'UTC', events: [
+      { id: 'src-a', title: 'First', day: '2026-11-12', start: '09:00', end: '10:00' },
+      { id: 'src-b', title: 'Second', day: '2026-11-13', start: '09:00', end: '10:00' }
+    ] };
+  };
+  const raceInserted = [];
+  const raceFetch = function (target, init) {
+    if (init && init.method === 'POST') {
+      raceInserted.push(JSON.parse(init.body).summary);
+      return jsonResponse(200, { id: JSON.parse(init.body).id });
+    }
+    return jsonResponse(200, {});
+  };
+  const raced = await gcal.runSync({
+    db: raceDb,
+    google: gcal.googleClient({ fetch: raceFetch, clientId: 'client-id', clientSecret: 'client-secret' }),
+    userId: raceUser,
+    material: material
+  });
+  assert.strictEqual(raced.queued, true);
+  assert.deepStrictEqual(raceInserted, ['First', 'Second']);
+  assert.strictEqual(raceDb.bag.queue.filter(function (row) { return row.user_id === raceUser; }).length, 1);
+  assert.strictEqual(raceDb.bag.connections[raceUser].sync_lock_token, null);
+
+  let releaseFirst;
+  const hold = new Promise(function (resolve) { releaseFirst = resolve; });
+  const lockDb = memory();
+  const lockUser = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  lockDb.bag.connections[lockUser] = {
+    user_id: lockUser,
+    refresh_token: await gcal.encryptSecret('refresh-lock', material),
+    access_token: await gcal.encryptSecret('access-lock', material),
+    token_expires_at: new Date(Date.now() + 3600000).toISOString(),
+    calendar_id: 'cal-lock',
+    status: 'connected',
+    calendar_summary: 'Coach Trainer'
+  };
+  lockDb.bag.events[lockUser] = {
+    timezone: 'UTC',
+    events: [{ id: 'src-lock', title: 'Locked', day: '2026-11-12', start: '09:00', end: '10:00' }]
+  };
+  let lockReads = 0;
+  let lockInserts = 0;
+  const lockFetch = function (target, init) {
+    if (init && init.method === 'POST') {
+      lockInserts += 1;
+      return jsonResponse(200, { id: JSON.parse(init.body).id });
+    }
+    return jsonResponse(200, {});
+  };
+  const lockGoogle = gcal.googleClient({ fetch: lockFetch, clientId: 'client-id', clientSecret: 'client-secret' });
+  let holding = false;
+  lockDb.listEvents = async function () {
+    lockReads += 1;
+    if (lockReads === 1) {
+      holding = true;
+      await hold;
+    }
+    return lockDb.bag.events[lockUser];
+  };
+  const firstSync = gcal.runSync({ db: lockDb, google: lockGoogle, userId: lockUser, material: material });
+  while (!holding) await new Promise(function (resolve) { setTimeout(resolve, 5); });
+  const secondSync = await gcal.runSync({ db: lockDb, google: lockGoogle, userId: lockUser, material: material });
+  assert.strictEqual(secondSync.locked, true);
+  releaseFirst();
+  const firstResult = await firstSync;
+  assert.strictEqual(firstResult.ok, true);
+  assert.strictEqual(lockInserts, 1);
+
+  const other = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  const drainDb = memory();
+  function connect(id) {
+    drainDb.bag.connections[id] = {
+      user_id: id,
+      refresh_token: secret,
+      access_token: secret,
+      token_expires_at: new Date(Date.now() + 3600000).toISOString(),
+      calendar_id: 'cal-' + id.slice(0, 8),
+      status: 'connected',
+      calendar_summary: 'Coach Trainer'
+    };
+    drainDb.bag.events[id] = { timezone: 'UTC', events: [] };
+    drainDb.bag.queue.push({ user_id: id, dirty_at: '2026-12-01T12:00:00.000Z', next_retry_at: '2026-12-01T12:00:00.000Z' });
+  }
+  connect(user);
+  connect(other);
+  const drainedIds = [];
+  const realSync = handlers.syncOne;
+  const drainCtx = {
+    userId: user,
+    service: false,
+    env: env,
+    fetchImpl: function () { return jsonResponse(200, {}); },
+    db: drainDb
+  };
+  drainDb.listEvents = async function (id) {
+    drainedIds.push(id);
+    return { timezone: 'UTC', events: [] };
+  };
+  const drainReq = { method: 'POST', json: async function () { return {}; } };
+  const drained = await handlers.handleSync(drainReq, drainCtx);
+  assert.strictEqual(drained.status, 200);
+  const drainedBody = JSON.parse(await drained.text());
+  assert.strictEqual(drainedBody.drained, 1);
+  assert.ok(drainedIds.indexOf(user) !== -1);
+  assert.ok(drainedIds.indexOf(other) !== -1);
+  assert.strictEqual(realSync, handlers.syncOne);
+
+  const authSrc = read('auth.js');
+  const saveCircuit = authSrc.slice(authSrc.indexOf('saveCircuit:'), authSrc.indexOf('deleteCircuit:'));
+  const deleteCircuit = authSrc.slice(authSrc.indexOf('deleteCircuit:'), authSrc.indexOf('function kickGoogleCalendar'));
+  assert.ok(saveCircuit.indexOf('kickGoogleCalendar()') !== -1);
+  assert.ok(deleteCircuit.indexOf('kickGoogleCalendar()') !== -1);
+
   const sql = read('supabase/migrations/20261201193000_gcal_sync.sql');
   [
     'gcal_oauth_states',
@@ -339,7 +545,15 @@ function read(rel) {
     'grant execute on function public.gcal_connection_status() to authenticated',
     'revoke all on function public.gcal_events_for_user(uuid) from public, anon, authenticated',
     'pg_cron',
-    'exception when others then'
+    'exception when others then',
+    'gcal_claim_sync',
+    'gcal_finish_sync',
+    'gcal_release_sync',
+    'sync_lock_token',
+    'gcal_touch_circuit',
+    'gcal_circuits_touch',
+    'private.gcal_sync_config',
+    'GCAL_SYNC_SECRET'
   ].forEach(function (bit) {
     assert.ok(sql.indexOf(bit) !== -1, bit);
   });

@@ -1738,6 +1738,7 @@
         return query.select('id,name,data,created_at,updated_at').single();
       }).then(function (res) {
         if (res.error) throw circuitError(res.error);
+        kickGoogleCalendar();
         return res.data;
       });
     },
@@ -1748,6 +1749,7 @@
       }).then(function (res) {
         if (res.error) throw circuitError(res.error);
         if (!res.data || !res.data.length) throw new Error('That circuit was not found.');
+        kickGoogleCalendar();
         return true;
       });
     }

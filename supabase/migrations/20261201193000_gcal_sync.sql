@@ -55,6 +55,8 @@ create table if not exists public.gcal_connections (
   status text not null default 'connected',
   last_synced_at timestamptz,
   last_error text,
+  sync_locked_until timestamptz,
+  sync_lock_token uuid,
   updated_at timestamptz not null default now(),
   constraint gcal_connections_status check (status in ('connected', 'needs_reconnect')),
   constraint gcal_connections_summary_len check (char_length(calendar_summary) between 1 and 120),
@@ -104,7 +106,19 @@ create table if not exists private.gcal_sync_config (
 );
 
 comment on table private.gcal_sync_config is
-  'Optional pg_net target for gcal-sync. Empty until the owner sets it. Not exposed to the app.';
+  'pg_net target for the 15-minute gcal-sync retry. Empty until the owner sets it. Not exposed to the app.';
+
+-- The cron job below only reaches Google after this one-time setup.
+-- Replace the secret with GCAL_SYNC_SECRET (or the service role key). Do not commit the secret.
+-- insert into private.gcal_sync_config (id, sync_url, sync_secret)
+-- values (
+--   true,
+--   'https://thyrgloermygnezfareg.supabase.co/functions/v1/gcal-sync',
+--   '<GCAL_SYNC_SECRET>'
+-- )
+-- on conflict (id) do update
+--   set sync_url = excluded.sync_url,
+--       sync_secret = excluded.sync_secret;
 
 alter table public.gcal_oauth_states enable row level security;
 alter table public.gcal_connections enable row level security;
@@ -229,6 +243,108 @@ $fn$;
 revoke all on function private.gcal_mark_users(uuid[]) from public, anon, authenticated;
 revoke all on function private.gcal_notify_sync(uuid) from public, anon, authenticated;
 revoke all on function private.gcal_kick_due() from public, anon, authenticated;
+
+-- One sync at a time per person. The token stops a finished run from
+-- clearing a lock a later run already took after the lease expired.
+create or replace function public.gcal_claim_sync(p_user uuid)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = public
+as $fn$
+declare
+  token uuid;
+  dirty timestamptz;
+begin
+  if p_user is null then
+    return jsonb_build_object('claimed', false);
+  end if;
+  update public.gcal_connections
+    set sync_locked_until = now() + interval '2 minutes',
+        sync_lock_token = gen_random_uuid()
+    where user_id = p_user
+      and status = 'connected'
+      and (sync_locked_until is null or sync_locked_until < now())
+    returning sync_lock_token into token;
+  if token is null then
+    return jsonb_build_object('claimed', false);
+  end if;
+  select q.dirty_at into dirty
+  from public.gcal_sync_queue q
+  where q.user_id = p_user;
+  return jsonb_build_object(
+    'claimed', true,
+    'lock_token', token,
+    'dirty_at', dirty
+  );
+end;
+$fn$;
+
+-- Drop the queue row only when nobody has edited since this sync read it.
+-- A newer dirty_at stays queued. The lock itself is released separately.
+create or replace function public.gcal_finish_sync(p_user uuid, p_dirty_at timestamptz, p_ok boolean)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = public
+as $fn$
+declare
+  current_dirty timestamptz;
+  kept boolean := false;
+begin
+  if p_user is null then
+    return jsonb_build_object('kept', false);
+  end if;
+  if coalesce(p_ok, false) then
+    update public.gcal_connections
+      set last_synced_at = now(),
+          last_error = null,
+          updated_at = now()
+      where user_id = p_user
+        and status = 'connected';
+    delete from public.gcal_sync_queue
+    where user_id = p_user
+      and dirty_at is not distinct from p_dirty_at;
+    if found then
+      kept := false;
+    else
+      select q.dirty_at into current_dirty
+      from public.gcal_sync_queue q
+      where q.user_id = p_user;
+      kept := current_dirty is not null;
+    end if;
+  end if;
+  return jsonb_build_object('kept', kept, 'dirty_at', current_dirty);
+end;
+$fn$;
+
+create or replace function public.gcal_release_sync(p_user uuid, p_token uuid)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = public
+as $fn$
+begin
+  if p_user is null or p_token is null then
+    return;
+  end if;
+  update public.gcal_connections
+    set sync_locked_until = null,
+        sync_lock_token = null
+    where user_id = p_user
+      and sync_lock_token = p_token;
+end;
+$fn$;
+
+revoke all on function public.gcal_claim_sync(uuid) from public, anon, authenticated;
+revoke all on function public.gcal_finish_sync(uuid, timestamptz, boolean) from public, anon, authenticated;
+revoke all on function public.gcal_release_sync(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.gcal_claim_sync(uuid) to service_role;
+grant execute on function public.gcal_finish_sync(uuid, timestamptz, boolean) to service_role;
+grant execute on function public.gcal_release_sync(uuid, uuid) to service_role;
 
 create or replace function private.gcal_touch_program()
 returns trigger
@@ -394,6 +510,59 @@ drop trigger if exists gcal_profiles_touch on public.profiles;
 create trigger gcal_profiles_touch
   after update of display_name, share_with_trainer on public.profiles
   for each row execute function private.gcal_touch_profile();
+
+-- Guest event titles use the circuit name. A rename or delete has to
+-- reach the owner and every invited client who is connected.
+create or replace function private.gcal_touch_circuit()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $fn$
+declare
+  owner uuid;
+  circuit_id uuid;
+  ids uuid[];
+begin
+  if tg_op = 'UPDATE' and new.name is not distinct from old.name then
+    return new;
+  end if;
+  if tg_op = 'DELETE' then
+    owner := old.owner_id;
+    circuit_id := old.id;
+  else
+    owner := new.owner_id;
+    circuit_id := new.id;
+  end if;
+  ids := array[owner] || coalesce((
+    select array_agg(distinct inv.client_id)
+    from public.program_entries placed
+    join public.circuit_placement_invites inv
+      on inv.trainer_id = placed.owner_id
+     and inv.placement_id = placed.local_id
+    where placed.owner_id = owner
+      and placed.workout_local_id = circuit_id::text
+  ), '{}'::uuid[]);
+  perform private.gcal_mark_users(ids);
+  if tg_op = 'DELETE' then
+    return old;
+  end if;
+  return new;
+exception when others then
+  if tg_op = 'DELETE' then
+    return old;
+  end if;
+  return new;
+end;
+$fn$;
+
+revoke all on function private.gcal_touch_circuit() from public, anon;
+grant execute on function private.gcal_touch_circuit() to authenticated;
+
+drop trigger if exists gcal_circuits_touch on public.circuits;
+create trigger gcal_circuits_touch
+  after update of name or delete on public.circuits
+  for each row execute function private.gcal_touch_circuit();
 
 -- One event list for the ICS feed and the Google push.
 -- Own scheduled workouts, trainer-present client sessions, and invited circuits.

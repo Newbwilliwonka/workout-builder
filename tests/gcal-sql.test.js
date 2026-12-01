@@ -220,6 +220,41 @@ begin
   if (select dirty_at from public.gcal_sync_queue where user_id = '${T}') is null then
     raise exception 'display name did not dirty the trainer';
   end if;
+
+  delete from public.gcal_sync_queue;
+  update public.circuits set name = 'Sunday circuit' where id = '${CIRCUIT}';
+  if (select count(*) from public.gcal_sync_queue where user_id in ('${T}', '${C}')) <> 2 then
+    raise exception 'circuit rename did not queue the owner and the guest';
+  end if;
+  if (select count(*) from public.gcal_sync_queue where user_id = '${E}') <> 0 then
+    raise exception 'a reconnecting guest was queued';
+  end if;
+
+  delete from public.gcal_sync_queue;
+  delete from public.circuits where id = '${CIRCUIT}';
+  if (select count(*) from public.gcal_sync_queue where user_id in ('${T}', '${C}')) <> 2 then
+    raise exception 'circuit delete did not queue the owner and the guest';
+  end if;
+
+  delete from public.gcal_sync_queue where user_id = '${C}';
+  insert into public.gcal_sync_queue (user_id, dirty_at, attempts, next_retry_at)
+  values ('${C}', '2026-12-01 12:00:00+00', 0, '2026-12-01 12:00:00+00');
+  if (public.gcal_claim_sync('${C}')->>'claimed') is distinct from 'true' then
+    raise exception 'first claim failed';
+  end if;
+  if (public.gcal_claim_sync('${C}')->>'claimed') is distinct from 'false' then
+    raise exception 'overlapping claim was allowed';
+  end if;
+  update public.gcal_sync_queue set dirty_at = '2026-12-01 12:05:00+00' where user_id = '${C}';
+  if (public.gcal_finish_sync('${C}', '2026-12-01 12:00:00+00', true)->>'kept') is distinct from 'true' then
+    raise exception 'newer dirty mark was cleared';
+  end if;
+  if (select count(*) from public.gcal_sync_queue where user_id = '${C}') <> 1 then
+    raise exception 'queue row disappeared after a mid-sync edit';
+  end if;
+  if (select sync_locked_until from public.gcal_connections where user_id = '${C}') is null then
+    raise exception 'finish cleared the lock; release owns that';
+  end if;
 end $$;
 
 do $$
@@ -244,6 +279,12 @@ begin
   begin
     perform public.gcal_events_for_user('${T}');
     raise exception 'authenticated listed another calendar';
+  exception when insufficient_privilege then
+    null;
+  end;
+  begin
+    perform public.gcal_claim_sync('${C}');
+    raise exception 'authenticated claimed a sync lock';
   exception when insufficient_privilege then
     null;
   end;

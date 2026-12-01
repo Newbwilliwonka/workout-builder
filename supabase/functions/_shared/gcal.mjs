@@ -191,6 +191,35 @@ export function sourceKey(event) {
   return String(event && (event.source_key || event.id) || '')
 }
 
+const EVENT_ID_ALPHABET = '0123456789abcdefghijklmnopqrstuv'
+
+// Google event ids are base32hex: [a-v0-9], 5 to 1024 characters.
+// The same calendar and source key always produce the same id, so a retry
+// that already inserted the event gets 409 and patches instead of duplicating.
+export async function googleEventId(calendarId, sourceKeyValue) {
+  const digest = new Uint8Array(await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(String(calendarId || '') + ':' + String(sourceKeyValue || ''))
+  ))
+  let value = 0
+  let bits = 0
+  let out = ''
+  for (let i = 0; i < digest.length; i++) {
+    value = (value << 8) | digest[i]
+    bits += 8
+    while (bits >= 5) {
+      bits -= 5
+      out += EVENT_ID_ALPHABET[(value >> bits) & 31]
+    }
+  }
+  if (bits > 0) out += EVENT_ID_ALPHABET[(value << (5 - bits)) & 31]
+  return out
+}
+
+export function validGoogleEventId(id) {
+  return /^[a-v0-9]{5,1024}$/.test(String(id || ''))
+}
+
 export function planDiff(events, mapped) {
   const byKey = new Map()
   ;(mapped || []).forEach(function (row) {
@@ -234,6 +263,10 @@ export function isInvalidGrant(json) {
 
 export function isNotFound(status) {
   return Number(status) === 404
+}
+
+export function isConflict(status) {
+  return Number(status) === 409
 }
 
 function clipError(value) {
@@ -361,6 +394,15 @@ async function hashedEvents(feed, zone) {
   return out
 }
 
+async function rememberEvent(db, userId, sourceKeyValue, googleEventIdValue, hash) {
+  await db.upsertMap({
+    user_id: userId,
+    source_key: sourceKeyValue,
+    google_event_id: googleEventIdValue,
+    payload_hash: hash
+  })
+}
+
 export async function runSync(input) {
   const db = input.db
   const google = input.google
@@ -370,93 +412,108 @@ export async function runSync(input) {
   if (!connection || !connection.refresh_token) return { ok: true, skipped: true }
   if (connection.status === 'needs_reconnect') return { ok: false, needsReconnect: true, skipped: true }
 
-  const token = await accessFor(connection, google, material, db)
-  if (token.needsReconnect) return { ok: false, needsReconnect: true }
+  const claim = await db.claimSync(userId)
+  if (!claim || !claim.claimed) return { ok: true, skipped: true, locked: true }
+  const lockToken = claim.lock_token
 
-  const feed = await db.listEvents(userId)
-  const zone = feed && feed.timezone ? feed.timezone : 'UTC'
-  let events = await hashedEvents(feed, zone)
-  let map = await db.listMap(userId)
-  let calendarId = connection.calendar_id || ''
-  let recreated = false
+  try {
+    const token = await accessFor(connection, google, material, db)
+    if (token.needsReconnect) return { ok: false, needsReconnect: true }
 
-  async function recreate() {
-    if (recreated) throw new Error('Coach Trainer calendar could not be recreated.')
-    recreated = true
-    const created = await google.createCalendar(token.access, zone)
-    if (!created.ok || !created.json || !created.json.id) {
+    let seenDirty = claim.dirty_at || null
+    let recreated = false
+    let calendarId = connection.calendar_id || ''
+    let kept = false
+
+    async function pushOnce() {
+      const feed = await db.listEvents(userId)
+      const zone = feed && feed.timezone ? feed.timezone : 'UTC'
+      let events = await hashedEvents(feed, zone)
+      let map = await db.listMap(userId)
+
+      async function recreate() {
+        if (recreated) throw new Error('Coach Trainer calendar could not be recreated.')
+        recreated = true
+        const created = await google.createCalendar(token.access, zone)
+        if (!created.ok || !created.json || !created.json.id) {
+          throw new Error('Coach Trainer calendar could not be recreated.')
+        }
+        calendarId = created.json.id
+        await db.saveCalendar(userId, calendarId, CALENDAR_SUMMARY)
+        await db.clearMap(userId)
+        map = []
+      }
+
+      if (!calendarId) await recreate()
+
+      for (let pass = 0; pass < 2; pass++) {
+        const plan = planDiff(events, map)
+        let missingCalendar = false
+        const writes = []
+        plan.insert.forEach(function (event) { writes.push({ op: 'insert', event: event }) })
+        plan.patch.forEach(function (event) { writes.push({ op: 'patch', event: event }) })
+        plan.remove.forEach(function (row) { writes.push({ op: 'delete', row: row }) })
+
+        for (let i = 0; i < writes.length; i++) {
+          const write = writes[i]
+          if (write.op === 'insert') {
+            const eventId = await googleEventId(calendarId, write.event.source_key)
+            const body = Object.assign({ id: eventId }, googleEvent(write.event, zone))
+            let res = await google.insertEvent(token.access, calendarId, body)
+            if (isNotFound(res.status)) { missingCalendar = true; break }
+            if (isConflict(res.status)) {
+              res = await google.patchEvent(token.access, calendarId, eventId, googleEvent(write.event, zone))
+            }
+            if (!res.ok) throw new Error(clipError(res.json && res.json.error && (res.json.error.message || res.json.error)))
+            await rememberEvent(db, userId, write.event.source_key, (res.json && res.json.id) || eventId, write.event.hash)
+          } else if (write.op === 'patch') {
+            const res = await google.patchEvent(token.access, calendarId, write.event.google_event_id, googleEvent(write.event, zone))
+            if (isNotFound(res.status)) {
+              const probe = await google.getCalendar(token.access, calendarId)
+              if (isNotFound(probe.status)) { missingCalendar = true; break }
+              const eventId = await googleEventId(calendarId, write.event.source_key)
+              let inserted = await google.insertEvent(token.access, calendarId, Object.assign({ id: eventId }, googleEvent(write.event, zone)))
+              if (isConflict(inserted.status)) {
+                inserted = await google.patchEvent(token.access, calendarId, eventId, googleEvent(write.event, zone))
+              }
+              if (!inserted.ok) throw new Error('Could not update a workout on Google Calendar.')
+              await rememberEvent(db, userId, write.event.source_key, (inserted.json && inserted.json.id) || eventId, write.event.hash)
+            } else if (!res.ok) {
+              throw new Error(clipError(res.json && res.json.error && res.json.error.message))
+            } else {
+              await rememberEvent(db, userId, write.event.source_key, write.event.google_event_id, write.event.hash)
+            }
+          } else {
+            const res = await google.deleteEvent(token.access, calendarId, write.row.google_event_id)
+            if (isNotFound(res.status)) {
+              const probe = await google.getCalendar(token.access, calendarId)
+              if (isNotFound(probe.status)) { missingCalendar = true; break }
+            } else if (!res.ok && res.status !== 410) {
+              throw new Error(clipError(res.json && res.json.error && res.json.error.message))
+            }
+            await db.deleteMap(userId, write.row.source_key)
+          }
+        }
+
+        if (!missingCalendar) return
+        await recreate()
+      }
       throw new Error('Coach Trainer calendar could not be recreated.')
     }
-    calendarId = created.json.id
-    await db.saveCalendar(userId, calendarId, CALENDAR_SUMMARY)
-    await db.clearMap(userId)
-    map = []
-  }
 
-  if (!calendarId) await recreate()
-
-  for (let pass = 0; pass < 2; pass++) {
-    const plan = planDiff(events, map)
-    let missingCalendar = false
-    const writes = []
-    plan.insert.forEach(function (event) { writes.push({ op: 'insert', event: event }) })
-    plan.patch.forEach(function (event) { writes.push({ op: 'patch', event: event }) })
-    plan.remove.forEach(function (row) { writes.push({ op: 'delete', row: row }) })
-
-    for (let i = 0; i < writes.length; i++) {
-      const write = writes[i]
-      if (write.op === 'insert') {
-        const res = await google.insertEvent(token.access, calendarId, googleEvent(write.event, zone))
-        if (isNotFound(res.status)) { missingCalendar = true; break }
-        if (!res.ok || !res.json || !res.json.id) throw new Error(clipError(res.json && res.json.error && res.json.error.message))
-        await db.upsertMap({
-          user_id: userId,
-          source_key: write.event.source_key,
-          google_event_id: res.json.id,
-          payload_hash: write.event.hash
-        })
-      } else if (write.op === 'patch') {
-        const res = await google.patchEvent(token.access, calendarId, write.event.google_event_id, googleEvent(write.event, zone))
-        if (isNotFound(res.status)) {
-          const probe = await google.getCalendar(token.access, calendarId)
-          if (isNotFound(probe.status)) { missingCalendar = true; break }
-          const inserted = await google.insertEvent(token.access, calendarId, googleEvent(write.event, zone))
-          if (!inserted.ok || !inserted.json || !inserted.json.id) throw new Error('Could not update a workout on Google Calendar.')
-          await db.upsertMap({
-            user_id: userId,
-            source_key: write.event.source_key,
-            google_event_id: inserted.json.id,
-            payload_hash: write.event.hash
-          })
-        } else if (!res.ok) {
-          throw new Error(clipError(res.json && res.json.error && res.json.error.message))
-        } else {
-          await db.upsertMap({
-            user_id: userId,
-            source_key: write.event.source_key,
-            google_event_id: write.event.google_event_id,
-            payload_hash: write.event.hash
-          })
-        }
-      } else {
-        const res = await google.deleteEvent(token.access, calendarId, write.row.google_event_id)
-        if (isNotFound(res.status)) {
-          const probe = await google.getCalendar(token.access, calendarId)
-          if (isNotFound(probe.status)) { missingCalendar = true; break }
-        } else if (!res.ok && res.status !== 410) {
-          throw new Error(clipError(res.json && res.json.error && res.json.error.message))
-        }
-        await db.deleteMap(userId, write.row.source_key)
-      }
+    await pushOnce()
+    let finished = await db.markSynced(userId, seenDirty)
+    kept = !!(finished && finished.kept)
+    if (kept) {
+      seenDirty = finished.dirty_at || null
+      await pushOnce()
+      finished = await db.markSynced(userId, seenDirty)
+      kept = !!(finished && finished.kept)
     }
-
-    if (!missingCalendar) {
-      await db.markSynced(userId)
-      return { ok: true, recreated: recreated, calendarId: calendarId }
-    }
-    await recreate()
+    return { ok: true, recreated: recreated, calendarId: calendarId, queued: kept }
+  } finally {
+    try { await db.releaseSync(userId, lockToken) } catch (_err) {}
   }
-  throw new Error('Coach Trainer calendar could not be recreated.')
 }
 
 export async function disconnectUser(input) {
