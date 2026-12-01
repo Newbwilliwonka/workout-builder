@@ -234,9 +234,6 @@
     }
     return mine.concat(guestEntries());
   }
-  function schedulable(items) {
-    return (items || []).filter(function (row) { return row && !row.guestCircuit; });
-  }
   function workoutById(id) {
     if (!id) return null;
     var found = null;
@@ -439,6 +436,30 @@
     var label = extra ? 'Completed, not scheduled' : 'Completed';
     return '<span class="' + cls + '" aria-label="' + label + '">✓</span>';
   }
+  // Week and month show at most one green and one amber on the date.
+  // Green means any scheduled workout that day was completed. Amber means
+  // any unscheduled workout that day was completed. Day rows stay per workout.
+  function dateMarks(items, extras, tracked) {
+    var green = (items || []).some(function (row) { return row && P.entryDone(row, tracked); });
+    var amber = !!(extras && extras.length);
+    return { green: green, amber: amber };
+  }
+  function dateChecksHtml(marks) {
+    var html = '';
+    if (marks && marks.green) html += check();
+    if (marks && marks.amber) html += check(true);
+    if (!html) return '';
+    return '<span class="pv-date-checks">' + html + '</span>';
+  }
+  function completionAria(marks) {
+    var text = '';
+    if (marks && marks.green) text += ', completed';
+    if (marks && marks.amber) text += ', completed, not scheduled';
+    return text;
+  }
+  function monthDateRow(dayNum, marks) {
+    return '<span class="pv-date-row"><span class="pv-num">' + dayNum + '</span>' + dateChecksHtml(marks) + '</span>';
+  }
   function onDay(date) { return P.byStart(entries().filter(function (row) { return row.date === date; })); }
   function shownScope() {
     return { owners: peopleShown(), selfId: (state && state.userId) || 'self' };
@@ -483,16 +504,6 @@
       '<div class="name">' + esc(name) + '</div>' + check(true) + '</div>' +
       (who ? '<div class="pv-who" data-client-slot="1">' + esc(who) + '</div>' : '') + '</div>';
   }
-  function extraMonthHtml(rows) {
-    var h = '';
-    (rows || []).forEach(function (row) {
-      var name = loggedName(row);
-      var who = rowClientLabel(row);
-      h += '<span class="pv-extra" data-logged="' + esc(row.id) + '"><span class="pv-uname">' + esc(name) + '</span>' +
-        (who ? '<span class="pv-who" data-client-slot="1">' + esc(who) + '</span>' : '') + check(true) + '</span>';
-    });
-    return h;
-  }
   function presenceChoice(name, selected, entryId) {
     function opt(value, label) {
       var on = selected === value ? ' checked' : '';
@@ -508,6 +519,15 @@
     return '<div class="pv-legend"><span>' + ico('trainer') + 'Trainer present</span><span>' + ico('solo') + 'Solo</span><span>' + check() + 'Completed</span><span>' + check(true) + 'Unscheduled</span></div>';
   }
   var MONTH_ICON_CAP = 6;
+  // Phone month cells are 40px. Three 12px icons fit on one line. A +N badge
+  // needs the third slot, so a busier day shows two icons and the badge.
+  function monthIconLimit(total) {
+    var narrow = false;
+    try { narrow = window.matchMedia('(max-width: 859px)').matches; } catch (e1) { narrow = false; }
+    if (!narrow) return MONTH_ICON_CAP;
+    if (total <= 3) return total;
+    return 2;
+  }
   function presenceKind(row) {
     return row && row.presence === 'trainer' ? 'trainer' : 'solo';
   }
@@ -528,7 +548,7 @@
     var kinds = [];
     (items || []).forEach(function (row) { kinds.push(presenceKind(row)); });
     (extras || []).forEach(function () { kinds.push('solo'); });
-    var shown = kinds.slice(0, MONTH_ICON_CAP);
+    var shown = kinds.slice(0, monthIconLimit(kinds.length));
     var more = kinds.length - shown.length;
     var html = '';
     shown.forEach(function (kind) { html += ico(kind); });
@@ -567,8 +587,9 @@
       var items = onDay(date);
       var extras = unscheduledFor(date);
       var today = date === todayIso();
-      h += '<div class="pv-day' + (today ? ' today' : '') + '" data-date="' + date + '" data-day="' + date + '"><div class="pv-day-h"><div><div class="pv-dow">' + DOWS[i] + '</div><div class="pv-num">' + d.getDate() + (today ? '<span class="pv-today-label mute"> Today</span>' : '') + '</div></div>' +
-        (P.dayDone(schedulable(items), tracked) ? check() : '') + '</div>';
+      var marks = dateMarks(items, extras, tracked);
+      h += '<div class="pv-day' + (today ? ' today' : '') + '" data-date="' + date + '" data-day="' + date + '"><div class="pv-day-h"><div class="pv-dow">' + DOWS[i] + '</div><div class="pv-date-line"><span class="pv-num">' + d.getDate() + '</span>' +
+        (today ? '<span class="pv-today-label mute">Today</span>' : '') + dateChecksHtml(marks) + '</div></div>';
       if (viewingAll()) {
         items.forEach(function (row) { h += allWeekCard(row, false); });
         extras.forEach(function (row) { h += allWeekCard(row, true); });
@@ -599,16 +620,16 @@
       var extras = unscheduledFor(date);
       var outside = d.getMonth() !== month;
       var today = date === todayIso();
+      var doneMarks = dateMarks(items, extras, tracked);
       if (viewingAll()) {
         var marks = allMonthMarks(items, extras);
         var ariaAll = DOWS[(d.getDay() + 6) % 7] + ' ' + d.getDate();
         if (marks.count) ariaAll += ', ' + marks.count + (marks.count === 1 ? ' workout' : ' workouts');
-        if (extras.length) ariaAll += ', completed, not scheduled';
+        ariaAll += completionAria(doneMarks);
         h += '<button type="button" class="pv-cell' + (outside ? ' is-out' : '') + (today ? ' today' : '') + ((items.length || extras.length) ? ' has' : '') + '" data-month-day="' + date + '" data-date="' + date + '" aria-label="' + esc(ariaAll) + '">' +
-          '<span class="pv-num">' + d.getDate() + '</span>' +
+          monthDateRow(d.getDate(), doneMarks) +
           (marks.html ? '<span class="pv-icons">' + marks.html + '</span>' : '') + '</button>';
       } else {
-      var done = P.dayDone(schedulable(items), tracked);
       var kinds = {};
       var names = [];
       var seenName = {};
@@ -622,9 +643,9 @@
       if (kinds.trainer) icons += ico('trainer');
       if (kinds.solo) icons += ico('solo');
       var nameHtml = names.length ? '<span class="pv-names" data-client-slot="1" title="' + esc(names.join(', ')) + '">' + esc(names.join(' · ')) + '</span>' : '';
-      var aria = DOWS[(d.getDay() + 6) % 7] + ' ' + d.getDate() + (names.length ? ', ' + names.join(', ') : '') + (extraNames.length ? ', ' + extraNames.join(', ') + ', completed, not scheduled' : '') + (done ? ', completed' : '');
+      var aria = DOWS[(d.getDay() + 6) % 7] + ' ' + d.getDate() + (names.length ? ', ' + names.join(', ') : '') + (extraNames.length ? ', ' + extraNames.join(', ') : '') + completionAria(doneMarks);
       h += '<button type="button" class="pv-cell' + (outside ? ' is-out' : '') + (today ? ' today' : '') + ((items.length || extras.length) ? ' has' : '') + '" data-month-day="' + date + '" data-date="' + date + '" aria-label="' + esc(aria) + '">' +
-        '<span class="pv-num">' + d.getDate() + '</span><span class="pv-marks">' + icons + (done ? check() : '') + '</span>' + nameHtml + extraMonthHtml(extras) + '</button>';
+        monthDateRow(d.getDate(), doneMarks) + (icons ? '<span class="pv-icons">' + icons + '</span>' : '') + nameHtml + '</button>';
       }
     }
     return h + '</div>';

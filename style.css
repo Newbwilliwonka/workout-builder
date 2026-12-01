@@ -618,7 +618,11 @@ body.pv-on main{max-width:1240px;padding-bottom:32px}
 .pv-rail{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;padding-bottom:8px;touch-action:pan-x}
 .pv-rail .card{flex:0 0 168px;width:168px;min-height:124px;margin:0;scroll-snap-align:start}
 .pv-rail .pv-pick-card{touch-action:pan-x}
-.pv-day-h{display:flex;align-items:center;justify-content:space-between;gap:6px;background:#fff;border-radius:12px;padding:8px 10px;margin-bottom:8px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.pv-day-h{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:0;background:#fff;border-radius:12px;padding:8px 10px;margin-bottom:8px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.pv-date-line{display:flex;align-items:center;gap:3px;max-width:100%;min-width:0;white-space:nowrap}
+.pv-date-checks{display:inline-flex;align-items:center;gap:1px;flex:none;line-height:1}
+.pv-today-label{margin-left:2px}
+.pv-date-row{display:flex;align-items:center;justify-content:space-between;gap:1px;width:100%;min-width:0;flex:none;white-space:nowrap;line-height:1}
 .pv-day.today .pv-day-h{box-shadow:0 0 0 2px var(--pri)}
 .pv-day.pv-over .pv-day-h{box-shadow:0 0 0 2px var(--pri)}
 .pv-dow{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--mute)}
@@ -725,11 +729,11 @@ button.pv-cell.has{background:#fff}
 button.pv-cell.today{box-shadow:0 0 0 2px var(--pri)}
 button.pv-cell.is-out{opacity:.4}
 .pv-dots{display:flex;flex-wrap:wrap;gap:2px;align-items:center;min-height:16px}
-.pv-icons{display:flex;flex-wrap:wrap;align-items:center;align-content:flex-start;gap:1px 2px;width:100%;min-width:0}
+.pv-icons{display:flex;flex-wrap:wrap;align-items:center;align-content:flex-start;gap:1px 2px;width:100%;min-width:0;flex:none}
 .pv-more{font-size:10px;font-weight:700;line-height:12px;color:var(--mute);flex:none}
 .pv-cell .pv-ico{width:12px;height:12px;min-width:12px;min-height:12px}
 .pv-cell .pv-ico svg{width:12px;height:12px}
-.pv-cell .pv-check{font-size:13px}
+.pv-cell .pv-check{font-size:11px}
 .pv-marks{display:flex;align-items:center;gap:2px;max-width:100%;min-width:0}
 .pv-names{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9px;font-weight:700;line-height:1.15;color:var(--ink)}
 .pv-marks .pv-check{flex:none}
@@ -744,13 +748,18 @@ button.pv-cell.is-out{opacity:.4}
   .pv-week-scroll{overflow-x:auto;overflow-y:hidden;container-type:inline-size;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;touch-action:pan-x}
   .pv-week{display:flex;gap:4px;width:max-content}
   .pv-day{flex:0 0 calc((100cqw - 16px) / 5);width:calc((100cqw - 16px) / 5);scroll-snap-align:start;overflow:hidden;background:#fff;border-radius:10px;padding:4px 2px}
-  .pv-day-h{padding:4px 2px;margin-bottom:4px;box-shadow:none}
+  .pv-day-h{padding:2px 1px;margin-bottom:4px;box-shadow:none;gap:0}
+  .pv-day-h .pv-date-line{gap:1px}
+  .pv-day-h .pv-date-checks{gap:0}
+  .pv-day-h .pv-check{font-size:13px}
   .pv-day .name{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;overflow-wrap:break-word;word-break:normal;font-size:13px;line-height:1.25}
   .pv-day .pv-when,.pv-day .mute,.pv-day .pv-who{font-size:11px;overflow-wrap:break-word;word-break:normal}
   .pv-day .pv-who{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .pv-day .pv-session{padding:2px 0;touch-action:pan-x}
-  .pv-dow{font-size:11px}
+  .pv-dow{font-size:11px;letter-spacing:0}
   .pv-num{font-size:12px}
+  .pv-icons{flex-wrap:nowrap;gap:1px}
+  button.pv-cell{padding:1px 2px}
   body.pv-on{overflow-x:hidden}
 }
 @media (min-width:860px){
