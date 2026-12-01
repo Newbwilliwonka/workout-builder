@@ -142,7 +142,7 @@ console.log('MODEL OK');
   await require('./allow.js')(p);
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   p.on('dialog', dl => dl.type() === 'prompt' ? dl.accept('UI Test') : dl.accept());
-  await p.goto(process.argv[2] || 'http://127.0.0.1:8787/');
+  await p.goto((process.argv[2] || 'http://127.0.0.1:8787/') + '#/workouts');
   const click = async sel => { await p.click(sel); await new Promise(r => setTimeout(r, 60)); };
   const type = async (b, v) => { await p.$eval(`[data-b="${b}"]`, el => el.value = ''); await p.type(`[data-b="${b}"]`, v); };
   await click('[data-a=new]');
@@ -190,7 +190,7 @@ console.log('MODEL OK');
   assert.ok(!(await p.$eval('[data-a=play]', b => b.disabled))); // Start enabled when workout has exercises
   // home: workout reorder persists (same ▲/▼ style as exercises)
   await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('wb.data.v1')); if (d.workouts.length < 2) { d.workouts.push(JSON.parse(JSON.stringify(d.workouts[0]))); d.workouts[1].id = 'w-copy'; d.workouts[1].name = 'Copy'; localStorage.setItem('wb.data.v1', JSON.stringify(d)); } });
-  await p.goto((process.argv[2] || 'http://127.0.0.1:8787/') + '#/'); await p.reload(); await new Promise(r => setTimeout(r, 200));
+  await p.goto((process.argv[2] || 'http://127.0.0.1:8787/') + '#/workouts'); await p.reload(); await new Promise(r => setTimeout(r, 200));
   const before = await p.evaluate(k => JSON.parse(localStorage.getItem(k)).workouts.map(w => w.id), M.STORAGE_KEY);
   assert.ok(before.length >= 2); assert.ok(await p.$('[data-a=wup]')); assert.ok(await p.$('[data-a=wdown]'));
   await p.click('[data-a=wdown]'); await new Promise(r => setTimeout(r, 100));
