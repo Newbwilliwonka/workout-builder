@@ -495,6 +495,52 @@ async function shotEl(page, sel, file) {
   });
   await enthusiast.screenshot({ path: path.join(ART, 'checks_month_390.png'), clip: monthPort });
 
+  async function desktopMarks(page) {
+    await showWeek(page);
+    return page.evaluate(function () {
+      function read(day) {
+        var head = day.querySelector('.pv-day-h');
+        var checks = head.querySelector('.pv-date-checks');
+        var today = head.querySelector('.pv-today-label');
+        var db = day.getBoundingClientRect();
+        var hb = head.getBoundingClientRect();
+        var cb = checks ? checks.getBoundingClientRect() : null;
+        var tb = today ? today.getBoundingClientRect() : null;
+        var next = day.nextElementSibling;
+        var nb = next ? next.getBoundingClientRect() : null;
+        return {
+          inHeader: !!cb && cb.left >= hb.left - 1 && cb.right <= hb.right + 1 && cb.bottom <= hb.bottom + 1,
+          inDay: !!cb && cb.right <= db.right + 1 && hb.right <= db.right + 1,
+          clearOfNext: !cb || !nb || cb.right <= nb.left + 1,
+          todayInHeader: !tb || (tb.right <= hb.right + 1 && tb.bottom <= hb.bottom + 1),
+          todayShown: !!(today && getComputedStyle(today).display !== 'none')
+        };
+      }
+      var today = document.querySelector('.pv-day.today');
+      var both = document.querySelector('.pv-day .pv-date-checks .pv-check.is-extra');
+      both = both ? both.closest('.pv-day') : null;
+      return { today: read(today), both: both ? read(both) : null };
+    });
+  }
+  for (const width of [860, 1100]) {
+    await enthusiast.setViewport({ width: width, height: 900 });
+    const desk = await desktopMarks(enthusiast);
+    assert.strictEqual(desk.today.todayShown, true, 'Today label at ' + width);
+    assert.strictEqual(desk.today.inHeader, true, 'today checks inside header at ' + width);
+    assert.strictEqual(desk.today.inDay, true, 'today checks inside day at ' + width);
+    assert.strictEqual(desk.today.clearOfNext, true, 'today checks spill at ' + width);
+    assert.strictEqual(desk.today.todayInHeader, true, 'Today label spills at ' + width);
+    assert.strictEqual(desk.both.inHeader, true, 'both checks inside header at ' + width);
+    assert.strictEqual(desk.both.clearOfNext, true, 'both checks spill at ' + width);
+  }
+  await enthusiast.setViewport({ width: 860, height: 900 });
+  await showWeek(enthusiast);
+  await enthusiast.evaluate(function () {
+    var day = document.querySelector('.pv-day.today');
+    if (day) day.scrollIntoView({ block: 'center', inline: 'center' });
+  });
+  await shotEl(enthusiast, '.pv-week', path.join(ART, 'checks_week_desktop_860.png'));
+
   const free = await browser.newPage();
   free.on('pageerror', function (err) { errors.push('free ' + err); });
   await free.setViewport(phone);

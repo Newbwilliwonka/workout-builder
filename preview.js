@@ -589,7 +589,7 @@
       var today = date === todayIso();
       var marks = dateMarks(items, extras, tracked);
       h += '<div class="pv-day' + (today ? ' today' : '') + '" data-date="' + date + '" data-day="' + date + '"><div class="pv-day-h"><div class="pv-dow">' + DOWS[i] + '</div><div class="pv-date-line"><span class="pv-num">' + d.getDate() + '</span>' +
-        (today ? '<span class="pv-today-label mute">Today</span>' : '') + dateChecksHtml(marks) + '</div></div>';
+        dateChecksHtml(marks) + '</div>' + (today ? '<span class="pv-today-label mute">Today</span>' : '') + '</div>';
       if (viewingAll()) {
         items.forEach(function (row) { h += allWeekCard(row, false); });
         extras.forEach(function (row) { h += allWeekCard(row, true); });
