@@ -1521,31 +1521,32 @@
       }, function () { return []; });
     },
     programEntries: function (ownerId) {
-      var base = 'local_id,owner_id,workout_local_id,workout_name,items,day,presence,updated_at';
-      function query(cols) {
+      // id is the page key. A single select stops at PostgREST's 1000-row cap,
+      // and a short page would look like those calendar rows were deleted.
+      var base = 'id,local_id,owner_id,workout_local_id,workout_name,items,day,presence,updated_at';
+      function load(cols) {
         return db().then(function (c) {
-          return c.from('program_entries').select(cols).eq('owner_id', ownerId);
-        });
-      }
-      function read(cols) {
-        return query(cols).then(function (res) {
-          if (res.error && cols.indexOf('invitees') !== -1 && inviteColumnMissing(res.error)) {
-            return read(cols.replace(',invitees', ''));
+          return pagedRows(c, 'program_entries', cols, function (q) {
+            return q.eq('owner_id', ownerId);
+          });
+        }).then(function (page) {
+          if (page && page.error && cols.indexOf('invitees') !== -1 && inviteColumnMissing(page.error)) {
+            return load(cols.replace(',invitees', ''));
           }
-          return res;
+          return page;
         });
       }
-      return read(base + ',invitees,starts_at,ends_at').then(function (res) {
-        if (res.error && timeColumnMissing(res.error)) {
-          return read(base + ',invitees').then(function (res2) {
-            if (res2.error) throw programError(res2.error);
-            var rows = Array.isArray(res2.data) ? res2.data : [];
+      return load(base + ',invitees,starts_at,ends_at').then(function (page) {
+        if (page && page.error && timeColumnMissing(page.error)) {
+          return load(base + ',invitees').then(function (page2) {
+            if (!page2 || page2.error) throw programError(page2 && page2.error);
+            var rows = Array.isArray(page2.data) ? page2.data : [];
             rows.timesPending = true;
             return rows;
           });
         }
-        if (res.error) throw programError(res.error);
-        return Array.isArray(res.data) ? res.data : [];
+        if (!page || page.error) throw programError(page && page.error);
+        return Array.isArray(page.data) ? page.data : [];
       });
     },
     // One read for every calendar the trainer is allowed to open. Callers
@@ -2125,4 +2126,4 @@
     return out;
   }
   root.WBAuth = api;
-})(window);
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -961,6 +961,8 @@
     function thin() {
       return soft(auth, 'mySchedule', { unavailable: true, entries: [] });
     }
+    // programEntries pages with the same keyset helper as programEntriesFor.
+    // One unpaged select would stop at 1000 rows and the merge would drop the rest.
     if (!auth || typeof auth.programEntries !== 'function') return thin();
     return soft(auth, 'programEntries', [], [userId]).then(function (result) {
       if (!result || result.ok === false) return result;

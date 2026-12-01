@@ -769,6 +769,106 @@ function authOf(map) {
   assert.ok(thinText.indexOf('OTHER_LOCAL_CALENDAR') === -1);
   assert.ok(thinText.indexOf('TEMPLATE_EXERCISE_SECRET') === -1);
   assert.ok(thinText.indexOf('FREE_TEMPLATE_SECRET') === -1);
+
+  // PostgREST stops a bare select at 1000 rows. programEntries must page so the
+  // 1001st calendar row is not treated as a server deletion.
+  const authSrc = fs.readFileSync(path.join(root, 'auth.js'), 'utf8');
+  const programFn = authSrc.slice(authSrc.indexOf('programEntries: function'), authSrc.indexOf('programEntriesFor:'));
+  assert.ok(programFn.indexOf('pagedRows') !== -1, 'programEntries pages past 1000 rows');
+  assert.ok(programFn.indexOf('workout_name') !== -1);
+  assert.ok(programFn.indexOf('starts_at') !== -1);
+  global.WBHistory = require(path.join(root, 'history.js'));
+  const pages = [];
+  const scheduleRows = [];
+  for (let n = 1; n <= 1001; n++) {
+    const id = String(n).padStart(5, '0');
+    scheduleRows.push({
+      id: id,
+      local_id: 'day-' + n,
+      owner_id: USER,
+      workout_local_id: 'wo',
+      workout_name: 'Page Row ' + n,
+      day: '2026-01-01',
+      presence: 'solo',
+      starts_at: '09:00:00',
+      ends_at: '10:00:00',
+      updated_at: '2026-12-01T00:00:00.000Z',
+      items: []
+    });
+  }
+  function pageQuery() {
+    const state = { cols: '', owner: '', limit: 0, after: '' };
+    const q = {
+      select: function (cols) { state.cols = cols; return q; },
+      eq: function (col, val) { if (col === 'owner_id') state.owner = val; return q; },
+      order: function () { return q; },
+      limit: function (n) { state.limit = n; return q; },
+      gt: function (col, val) { if (col === 'id') state.after = val; return q; },
+      then: function (resolve, reject) {
+        pages.push({ cols: state.cols, owner: state.owner, limit: state.limit, after: state.after });
+        let list = scheduleRows.filter(function (row) { return !state.after || row.id > state.after; });
+        if (state.limit) list = list.slice(0, state.limit);
+        return Promise.resolve({ data: list, error: null }).then(resolve, reject);
+      }
+    };
+    return q;
+  }
+  global.__wbTestDb = { from: function () { return pageQuery(); } };
+  require(path.join(root, 'auth.js'));
+  const fetched = await global.WBAuth.programEntries(USER);
+  assert.strictEqual(fetched.length, 1001);
+  assert.strictEqual(pages.length, 2, 'expected a second page after 1000 rows');
+  assert.strictEqual(pages[0].limit, 1000);
+  assert.strictEqual(pages[0].after, '');
+  assert.strictEqual(pages[0].owner, USER);
+  assert.ok(pages[0].cols.indexOf('workout_name') !== -1);
+  assert.ok(pages[0].cols.indexOf('starts_at') !== -1);
+  assert.strictEqual(pages[1].after, '01000');
+  assert.strictEqual(pages[1].owner, USER);
+  assert.strictEqual(fetched[1000].workout_name, 'Page Row 1001');
+  const pagedAuth = {
+    session: function () { return Promise.resolve({ user: { id: USER, email: 'me.private@example.com' } }); },
+    profile: function () { return Promise.resolve({ id: USER, membership: 'enthusiast', display_name: 'Ada' }); },
+    clientInfo: function () { return Promise.resolve(null); },
+    biometrics: function () { return Promise.resolve(null); },
+    myHistory: function () { return Promise.resolve({ sessions: [], sets: [] }); },
+    accountPull: function () { return Promise.resolve([]); },
+    workoutCopies: function () { return Promise.resolve([]); },
+    programEntries: function (id) { return global.WBAuth.programEntries(id); }
+  };
+  const pagedBundle = await api.collect({
+    auth: pagedAuth,
+    now: NOW,
+    local: function () {
+      return {
+        workouts: [],
+        sessions: [],
+        programs: [{
+          id: 'day-1001',
+          ownerId: USER,
+          workoutId: 'wo',
+          workoutName: 'Local Copy Of Last Page',
+          date: '2026-01-01',
+          synced: true,
+          updatedAt: Date.parse('2026-11-01T00:00:00.000Z')
+        }, {
+          id: 'gone',
+          ownerId: USER,
+          workoutName: 'DROPPED_SYNCED_ROW',
+          date: '2026-02-02',
+          synced: true,
+          pending: false,
+          updatedAt: 1
+        }]
+      };
+    }
+  });
+  assert.strictEqual(pagedBundle.data.calendar.length, 1001);
+  assert.ok(pagedBundle.data.calendar.some(function (row) {
+    return row.workout_name === 'Page Row 1001' && row.start_time === '09:00' && row.end_time === '10:00';
+  }));
+  assert.ok(JSON.stringify(pagedBundle.data).indexOf('DROPPED_SYNCED_ROW') === -1);
+  delete global.__wbTestDb;
 })().catch(function (err) {
   console.error(err);
   process.exit(1);
