@@ -66,11 +66,23 @@ assert.deepStrictEqual(grants.split('\n').filter(function (line) { return line.l
 const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const auth = fs.readFileSync(path.join(root, 'auth.js'), 'utf8');
 assert.ok(app.indexOf("if (!currentId) h += \"<p class=\\\"foot\\\">You'll finish payment on Stripe Checkout.</p>\";") !== -1);
+assert.ok(app.indexOf("titleEl.textContent = 'Change subscription';") !== -1);
+assert.strictEqual(app.indexOf("titleEl.textContent = 'Subscriptions';"), -1);
+assert.strictEqual(app.indexOf('Upgrade subscription'), -1);
 (function () {
   var start = app.indexOf('function drawSubscriptions(');
   var end = app.indexOf('function renderSimpleAccount(');
   assert.ok(start > 0 && end > start);
-  assert.strictEqual(app.slice(start, end).indexOf('redeemCard'), -1);
+  var body = app.slice(start, end);
+  assert.strictEqual(body.indexOf('redeemCard'), -1);
+  assert.ok(body.indexOf("if (t.id === 'free_client' || t.inviteOnly) return;") !== -1);
+  var landStart = app.indexOf('function landingPlansHtml(');
+  var landEnd = app.indexOf('function fillLandingPlans(');
+  assert.ok(landStart > 0 && landEnd > landStart);
+  var land = app.slice(landStart, landEnd);
+  assert.ok(land.indexOf('WBMembership.TIERS.forEach') !== -1);
+  assert.strictEqual(land.indexOf("t.id === 'free_client'"), -1);
+  assert.strictEqual(land.indexOf('inviteOnly) return'), -1);
 })();
 assert.ok(app.indexOf('Starting checkout…') !== -1);
 assert.ok(app.indexOf('Payment received, your plan is activating.') !== -1);

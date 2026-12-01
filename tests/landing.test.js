@@ -81,6 +81,8 @@ const plansEnd = appSrc.indexOf('function fillLandingPlans(');
 assert.ok(plansStart > 0 && plansEnd > plansStart);
 const plans = appSrc.slice(plansStart, plansEnd);
 assert.ok(plans.indexOf('WBMembership.TIERS.forEach') !== -1);
+assert.strictEqual(plans.indexOf("t.id === 'free_client'"), -1);
+assert.strictEqual(plans.indexOf('inviteOnly) return'), -1);
 assert.ok(plans.indexOf('t.available.forEach') !== -1);
 assert.ok(plans.indexOf('t.priceLabel') !== -1);
 assert.ok(plans.indexOf('t.name') !== -1);
