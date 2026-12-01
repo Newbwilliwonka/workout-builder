@@ -644,6 +644,87 @@ function read(rel) {
   assert.ok(!Object.prototype.hasOwnProperty.call(queueUpdate.payload, 'next_retry_at'), JSON.stringify(queueUpdate.payload));
   assert.deepStrictEqual(queueUpdate.filters, [['user_id', user], ['dirty_at', newerAt]]);
 
+  const freshCalls = [];
+  function freshQuery(table, queueRow) {
+    const state = { table: table, op: '', payload: null, filters: [] };
+    const api = {
+      select: function () { state.op = 'select'; return api; },
+      update: function (payload) { state.op = 'update'; state.payload = payload; return api; },
+      insert: function (payload) {
+        state.op = 'insert';
+        state.payload = payload;
+        freshCalls.push(state);
+        return Promise.resolve({ error: null });
+      },
+      eq: function (column, value) { state.filters.push([column, value]); return api; },
+      maybeSingle: function () {
+        freshCalls.push(state);
+        return Promise.resolve({ data: table === 'gcal_sync_queue' ? queueRow : null, error: null });
+      },
+      then: function (resolve, reject) {
+        freshCalls.push(state);
+        return Promise.resolve({ error: null }).then(resolve, reject);
+      }
+    };
+    return api;
+  }
+  const freshAdmin = {
+    rpc: function () { return Promise.resolve({ data: null, error: null }); },
+    from: function (table) { return freshQuery(table, { attempts: 0, dirty_at: newerAt }); }
+  };
+  await handlers.supabaseDb(freshAdmin).failQueue(user, 'Google was down', null);
+  await handlers.supabaseDb(freshAdmin).failQueue(user, 'Google was down', '');
+  const freshUpdates = freshCalls.filter(function (row) {
+    return row.table === 'gcal_sync_queue' && row.op === 'update';
+  });
+  assert.strictEqual(freshUpdates.length, 2);
+  freshUpdates.forEach(function (row) {
+    assert.ok(!Object.prototype.hasOwnProperty.call(row.payload, 'next_retry_at'), JSON.stringify(row.payload));
+    assert.deepStrictEqual(row.filters, [['user_id', user], ['dirty_at', newerAt]]);
+  });
+
+  const followDb = memory();
+  const followUser = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+  followDb.bag.connections[followUser] = {
+    user_id: followUser,
+    refresh_token: await gcal.encryptSecret('refresh-follow', material),
+    access_token: await gcal.encryptSecret('access-follow', material),
+    token_expires_at: new Date(Date.now() + 3600000).toISOString(),
+    calendar_id: 'cal-follow',
+    status: 'connected',
+    calendar_summary: 'Coach Trainer'
+  };
+  followDb.bag.events[followUser] = {
+    timezone: 'UTC',
+    events: [{ id: 'src-follow', title: 'Follow', day: '2026-11-12', start: '09:00', end: '10:00' }]
+  };
+  followDb.claimSync = async function () {
+    return { claimed: true, dirty_at: claimedAt, lock_token: 'lock-follow' };
+  };
+  let followReads = 0;
+  followDb.listEvents = async function () {
+    followReads += 1;
+    if (followReads > 1) throw new Error('second pass failed');
+    return followDb.bag.events[followUser];
+  };
+  followDb.markSynced = async function () {
+    return { kept: true, dirty_at: newerAt };
+  };
+  const followFailures = [];
+  followDb.failQueue = async function (id, message, dirtyAt) {
+    followFailures.push({ id: id, dirtyAt: dirtyAt });
+  };
+  const followResult = await handlers.syncOne({
+    db: followDb,
+    env: env,
+    fetchImpl: function (target, init) {
+      if (init && init.method === 'POST') return jsonResponse(200, { id: JSON.parse(init.body).id });
+      return jsonResponse(200, {});
+    }
+  }, followUser);
+  assert.strictEqual(followResult.ok, false);
+  assert.deepStrictEqual(followFailures, [{ id: followUser, dirtyAt: newerAt }]);
+
   console.log('gcal ok');
 })().catch(function (err) {
   console.error(err);

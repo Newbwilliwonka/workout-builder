@@ -46,7 +46,8 @@ function rpcJson(data) {
 }
 
 function dirtyMoved(current, claimed) {
-  if (!claimed || current == null) return false
+  if (current == null) return false
+  if (claimed == null || claimed === '') return true
   const left = Date.parse(current)
   const right = Date.parse(claimed)
   if (isFinite(left) && isFinite(right)) return left > right

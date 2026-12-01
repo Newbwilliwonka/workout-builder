@@ -415,13 +415,12 @@ export async function runSync(input) {
   const claim = await db.claimSync(userId)
   if (!claim || !claim.claimed) return { ok: true, skipped: true, locked: true }
   const lockToken = claim.lock_token
-  const claimedDirty = claim.dirty_at || null
+  let seenDirty = claim.dirty_at || null
 
   try {
     const token = await accessFor(connection, google, material, db)
     if (token.needsReconnect) return { ok: false, needsReconnect: true }
 
-    let seenDirty = claim.dirty_at || null
     let recreated = false
     let calendarId = connection.calendar_id || ''
     let kept = false
@@ -513,7 +512,7 @@ export async function runSync(input) {
     }
     return { ok: true, recreated: recreated, calendarId: calendarId, queued: kept }
   } catch (err) {
-    if (err && typeof err === 'object') err.gcalDirtyAt = claimedDirty
+    if (err && typeof err === 'object') err.gcalDirtyAt = seenDirty
     throw err
   } finally {
     try { await db.releaseSync(userId, lockToken) } catch (_err) {}
