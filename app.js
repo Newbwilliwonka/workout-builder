@@ -5036,7 +5036,8 @@
       h += settingsRow('account-billing', 'money', 'Manage billing', 'Payment method, invoices, and plan billing',
         '<span class="settings-ext" aria-hidden="true">' + settingsIcon('ext') + '</span>', 'button');
     }
-    h += settingsRow('settings-download', 'down', 'Download my data', 'Export a copy of your workouts and history', soonPill(), 'div');
+    h += settingsRow('settings-download', 'down', 'Download my data', 'Export a copy of your account and training data',
+      '<span class="settings-chev" aria-hidden="true">›</span>', 'button');
     h += settingsRow('settings-delete', 'trash', 'Delete account', 'Permanently wipe your data and close your account',
       '<span class="settings-chev" aria-hidden="true">›</span>', 'button');
     h += '</div>';
@@ -5113,8 +5114,115 @@
     app.onchange = null;
     app.onclick = function (e) {
       if (e.target && e.target.closest && e.target.closest('#account-billing')) return openAccountBilling(e);
+      if (e.target && e.target.closest && e.target.closest('#settings-download')) return openDownloadData(profile || {});
       if (e.target && e.target.closest && e.target.closest('#settings-delete')) return openDeleteAccount(profile || {});
     };
+  }
+  var downloadBusy = false;
+  var downloadToken = 0;
+  function localExportData() {
+    var stored = null;
+    try {
+      if (window.WB && WB.load) stored = WB.load(localStorage);
+    } catch (e) { stored = null; }
+    if (!stored) {
+      try {
+        var raw = localStorage.getItem('wb.data.v1');
+        stored = raw ? JSON.parse(raw) : null;
+      } catch (e2) { stored = null; }
+    }
+    stored = stored || {};
+    var live = data || {};
+    var liveReady = Array.isArray(live.workouts) || Array.isArray(live.programs) || Array.isArray(live.sessions);
+    function list(key) {
+      if (liveReady && Array.isArray(live[key])) return live[key];
+      return Array.isArray(stored[key]) ? stored[key] : [];
+    }
+    var drops = live.programDrops || stored.programDrops || {};
+    return {
+      workouts: list('workouts'),
+      sessions: list('sessions'),
+      programs: list('programs'),
+      programDrops: drops && typeof drops === 'object' ? drops : {}
+    };
+  }
+  function closeDownloadData() {
+    if (downloadBusy) return;
+    var sheet = document.getElementById('download-data-sheet');
+    if (sheet) sheet.remove();
+  }
+  function showDownloadError(msg) {
+    var host = document.querySelector('#download-data-sheet .pv-sheet-card');
+    if (!host) return;
+    var old = document.getElementById('download-data-err');
+    if (old) old.remove();
+    var go = document.getElementById('download-data-go');
+    var html = '<p class="errs" id="download-data-err">' + esc(msg) + '</p>';
+    if (go) go.insertAdjacentHTML('beforebegin', html);
+    else host.insertAdjacentHTML('beforeend', html);
+  }
+  function paintDownloadSheet(profile) {
+    if (!accountSettingsPage() || !window.WBDownload) return;
+    var old = document.getElementById('download-data-sheet');
+    if (old) old.remove();
+    app.insertAdjacentHTML('beforeend', WBDownload.sheetHtml(profile || {}));
+    var sheet = document.getElementById('download-data-sheet');
+    if (!sheet) return;
+    sheet.addEventListener('click', function (e) {
+      if (e.target && e.target.id === 'download-data-sheet') closeDownloadData();
+    });
+    sheet.addEventListener('click', function (e) {
+      if (e.target && e.target.closest && e.target.closest('#download-data-cancel')) return closeDownloadData();
+      if (e.target && e.target.closest && e.target.closest('#download-data-go')) return submitDownload();
+    });
+  }
+  function openDownloadData(profile) {
+    if (document.getElementById('download-data-sheet') || downloadBusy) return;
+    paintDownloadSheet(profile || {});
+  }
+  function submitDownload() {
+    if (downloadBusy || !window.WBDownload) return;
+    downloadBusy = true;
+    var token = ++downloadToken;
+    var sheet = document.getElementById('download-data-sheet');
+    var btn = document.getElementById('download-data-go');
+    var cancel = document.getElementById('download-data-cancel');
+    var oldErr = document.getElementById('download-data-err');
+    if (oldErr) oldErr.remove();
+    if (sheet) sheet.classList.add('is-busy');
+    if (cancel) cancel.disabled = true;
+    if (btn) {
+      btn.disabled = true;
+      btn.setAttribute('aria-busy', 'true');
+      btn.innerHTML = window.WBSpinner ? WBSpinner.html({ label: 'Preparing download' }) : 'Preparing…';
+    }
+    var run = WBDownload.collect({
+      auth: WBAuth,
+      local: localExportData,
+      now: new Date()
+    });
+    Promise.resolve(run).then(function (bundle) {
+      var saved = WBDownload.saveZip(bundle);
+      if (saved === false) throw new Error('Could not download your data.');
+      if (token !== downloadToken) return;
+      downloadBusy = false;
+      var open = document.getElementById('download-data-sheet');
+      if (open) open.remove();
+    }).catch(function (err) {
+      if (token !== downloadToken) return;
+      downloadBusy = false;
+      var open = document.getElementById('download-data-sheet');
+      var go = document.getElementById('download-data-go');
+      var stop = document.getElementById('download-data-cancel');
+      if (open) open.classList.remove('is-busy');
+      if (stop) stop.disabled = false;
+      if (go) {
+        go.disabled = false;
+        go.removeAttribute('aria-busy');
+        go.textContent = 'Download .zip';
+      }
+      showDownloadError((err && err.message) || 'Could not load your data for download.');
+    });
   }
   var deleteBusy = false;
   function deleteNoteInput(profile) {

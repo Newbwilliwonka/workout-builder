@@ -294,7 +294,9 @@ const names = { free_client: 'Free Client', enthusiast: 'Enthusiast', trainer: '
   });
   assert.strictEqual(freeView.rows[3].icoColor, 'rgb(248, 113, 113)');
   assert.strictEqual(freeView.rows[1].soonTag, 'SPAN');
-  assert.strictEqual(freeView.rows[2].tag, 'DIV');
+  assert.strictEqual(freeView.rows[2].tag, 'BUTTON');
+  assert.strictEqual(freeView.rows[2].soon, false);
+  assert.strictEqual(freeView.rows[2].line, 'Export a copy of your account and training data');
   await free.setViewport({ width: 320, height: 700, isMobile: true });
   const narrow = await free.$eval('#settings-upgrade', function (el) {
     var box = el.getBoundingClientRect();
