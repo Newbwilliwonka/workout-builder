@@ -2805,8 +2805,6 @@
     var wasOpen = btn.getAttribute('aria-expanded') === 'true';
     body.hidden = !open;
     btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-    var chev = btn.querySelector('.chev');
-    if (chev) chev.textContent = open ? '\u25BE' : '\u25B8';
     if (open && !wasOpen && window.WBPlaces && WBPlaces.invalidateProfilePin) WBPlaces.invalidateProfilePin();
   }
   function collapseProfileMapFrame() {

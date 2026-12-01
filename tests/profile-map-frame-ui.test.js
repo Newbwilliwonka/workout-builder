@@ -31,6 +31,20 @@ const PIN = {
       window.__servicePin = start.servicePin || null;
       window.__clientPin = start.clientPin || null;
       window.__mapInvalidations = 0;
+      window.__foldChev = function (el) {
+        var s = getComputedStyle(el);
+        var m = /matrix\(([^)]+)\)/.exec(s.transform);
+        var parts = m ? m[1].split(',') : [];
+        var deg = parts.length >= 2 ? Math.round(Math.atan2(Number(parts[1]), Number(parts[0])) * 180 / Math.PI) : null;
+        return {
+          text: el.textContent,
+          w: s.width,
+          h: s.height,
+          border: s.borderRightWidth + ' ' + s.borderRightStyle + ' ' + s.borderRightColor,
+          bottom: s.borderBottomWidth + ' ' + s.borderBottomStyle,
+          deg: deg
+        };
+      };
       var placesApi = null;
       Object.defineProperty(window, 'WBPlaces', {
         configurable: true,
@@ -148,7 +162,7 @@ const PIN = {
       return {
         title: document.getElementById('pin-map-title').textContent,
         expanded: toggle.getAttribute('aria-expanded'),
-        chev: toggle.querySelector('.chev').textContent,
+        chev: window.__foldChev(toggle.querySelector('.chev')),
         bodyHidden: body.hidden,
         sectionTitle: String(title.childNodes[0].textContent || '').replace(/^\s+|\s+$/g, ''),
         nameText: nameLabel.innerText,
@@ -190,7 +204,14 @@ const PIN = {
   const collapsed = await frameState(saved);
   assert.strictEqual(collapsed.title, 'Service map');
   assert.strictEqual(collapsed.expanded, 'false');
-  assert.strictEqual(collapsed.chev, '▸');
+  assert.deepStrictEqual(collapsed.chev, {
+    text: '',
+    w: '8px',
+    h: '8px',
+    border: '2px solid rgb(107, 114, 128)',
+    bottom: '2px solid',
+    deg: 45
+  });
   assert.strictEqual(collapsed.bodyHidden, true);
   assert.strictEqual(collapsed.sectionTitle, 'Service location');
   assert.strictEqual(collapsed.nameText.indexOf('Required'), -1);
@@ -224,7 +245,14 @@ const PIN = {
   });
   const expanded = await frameState(saved);
   assert.strictEqual(expanded.expanded, 'true');
-  assert.strictEqual(expanded.chev, '▾');
+  assert.deepStrictEqual(expanded.chev, {
+    text: '',
+    w: '8px',
+    h: '8px',
+    border: '2px solid rgb(107, 114, 128)',
+    bottom: '2px solid',
+    deg: -135
+  });
   assert.strictEqual(expanded.bodyHidden, false);
   assert.strictEqual(expanded.searchIn, true);
   assert.strictEqual(expanded.mapIn, true);
@@ -274,7 +302,7 @@ const PIN = {
   await searchOff.waitForFunction(function () {
     var pin = document.getElementById('profile-pin');
     var toggle = document.getElementById('pin-map-toggle');
-    return pin && pin.hidden && toggle && toggle.getAttribute('aria-expanded') === 'false' && toggle.querySelector('.chev').textContent === '▸';
+    return pin && pin.hidden && toggle && toggle.getAttribute('aria-expanded') === 'false' && toggle.querySelector('.chev').textContent === '';
   });
   await searchOff.close();
 
@@ -298,7 +326,7 @@ const PIN = {
     var toggle = document.getElementById('pin-map-toggle');
     var loading = document.getElementById('pin-loading');
     return toggle && toggle.getAttribute('aria-expanded') === 'true'
-      && toggle.querySelector('.chev').textContent === '▾'
+      && window.__foldChev(toggle.querySelector('.chev')).deg === -135
       && document.getElementById('pin-map-title').textContent === 'Location map'
       && !document.getElementById('pin-required')
       && document.getElementById('name-required').hidden
@@ -392,7 +420,7 @@ const PIN = {
   await collapse.waitForFunction(function () {
     var sheet = document.getElementById('profile-sheet');
     var toggle = document.getElementById('pin-map-toggle');
-    return sheet && toggle && toggle.getAttribute('aria-expanded') === 'false' && toggle.querySelector('.chev').textContent === '▸';
+    return sheet && toggle && toggle.getAttribute('aria-expanded') === 'false' && window.__foldChev(toggle.querySelector('.chev')).deg === 45;
   });
   await collapse.waitForFunction(function () { return !document.getElementById('profile-sheet'); });
   assert.strictEqual(await collapse.evaluate(function () { return window.__saved.display_name; }), 'Ace');

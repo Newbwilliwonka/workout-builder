@@ -189,7 +189,9 @@ assert.ok(inPerson.indexOf('id="pin-required" hidden') === -1);
 assert.ok(inPerson.indexOf('id="name-required" hidden') > 0);
 assert.ok(inPerson.indexOf('id="pin-map-title">Service map</span>') > 0);
 assert.ok(inPerson.indexOf('id="pin-map-toggle" aria-expanded="true"') > 0);
-assert.ok(inPerson.indexOf('>▾</span>') > 0);
+assert.ok(inPerson.indexOf('<span class="chev" aria-hidden="true"></span>') > 0);
+assert.ok(inPerson.indexOf('▸') === -1);
+assert.ok(inPerson.indexOf('▾') === -1);
 assert.ok(inPerson.indexOf('id="pin-map-body" hidden') === -1);
 assert.ok(inPerson.indexOf('id="pin-place"') < inPerson.indexOf('id="pin-frame"'));
 assert.ok(inPerson.indexOf('id="pin-frame"') < inPerson.indexOf('id="pin-query"'));
@@ -219,7 +221,8 @@ assert.ok(pinned.indexOf('id="pin-remove" hidden') === -1);
 assert.ok(pinned.indexOf('id="pin-required" hidden') > 0);
 assert.ok(pinned.indexOf('id="pin-map-body" hidden') > 0);
 assert.ok(pinned.indexOf('aria-expanded="false"') > 0);
-assert.ok(pinned.indexOf('>▸</span>') > 0);
+assert.ok(pinned.indexOf('<span class="chev" aria-hidden="true"></span>') > 0);
+assert.ok(pinned.indexOf('▸') === -1);
 assert.ok(pinned.indexOf('id="pin-map-title">Service map</span>') > 0);
 
 function assertBefore(html, parts) {

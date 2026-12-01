@@ -361,7 +361,7 @@
     h += '<div class="pin-frame" id="pin-frame">';
     h += '<button type="button" class="pin-frame-h" id="pin-map-toggle" aria-expanded="' + (open ? 'true' : 'false') + '" aria-controls="pin-map-body">';
     h += '<span class="pin-frame-title" id="pin-map-title">' + (client ? 'Location map' : 'Service map') + '</span>';
-    h += '<span class="chev" aria-hidden="true">' + (open ? '▾' : '▸') + '</span></button>';
+    h += '<span class="chev" aria-hidden="true"></span></button>';
     h += '<div class="pin-frame-body" id="pin-map-body"' + (open ? '' : ' hidden') + '>';
     h += '<form id="pin-search" autocomplete="off">';
     h += '<label for="pin-query">Address or city</label>';
