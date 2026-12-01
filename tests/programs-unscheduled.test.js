@@ -120,7 +120,7 @@ function entry(id, ownerId, wo, start, end, presence, when) {
   }
 
   async function boot(page, data) {
-    await page.goto(URL + '#/', { waitUntil: 'domcontentloaded' });
+    await page.goto(URL + '#/workouts', { waitUntil: 'domcontentloaded' });
     return page.evaluate(function (key, value) {
       var stored = JSON.parse(value);
       var now = new Date();

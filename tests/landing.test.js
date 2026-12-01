@@ -547,7 +547,7 @@ function assertCopyBlock(card, i, size, headGap, h2Line, valueLine) {
     signedIn.on('pageerror', function (err) { errors.push(String(err)); });
     await stubAuth(signedIn);
     await signedIn.goto(URL, { waitUntil: 'domcontentloaded' });
-    await signedIn.waitForSelector('[data-a=new]');
+    await signedIn.waitForSelector('#account-card');
     assert.strictEqual(await signedIn.evaluate(function () {
       var el = document.getElementById('landing');
       return !!(el && el.isConnected && getComputedStyle(el).display === 'none');
@@ -590,7 +590,7 @@ function assertCopyBlock(card, i, size, headGap, h2Line, valueLine) {
       return p.evaluateOnNewDocument(function () {
         localStorage.setItem('sb-thyrgloermygnezfareg-auth-token', '{"access_token":"abc"}');
       }).then(function () { return stubAuth(p); });
-    }, URL, function () { return !!document.querySelector('[data-a=new]'); });
+    }, URL, function () { return !!document.getElementById('account-card'); });
     await neverShowsLanding(function (p) { return stubAuth(p, { session: null }); }, URL + '?invite=ABCD2345', function () {
       var h = document.querySelector('h2');
       return location.hash === '#/join' && h && h.textContent === 'Create your account';

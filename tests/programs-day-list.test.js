@@ -79,7 +79,7 @@ async function stub(page, extra) {
   });
 
   async function boot(page) {
-    await page.goto(URL + '#/', { waitUntil: 'domcontentloaded' });
+    await page.goto(URL + '#/workouts', { waitUntil: 'domcontentloaded' });
     await page.evaluate(function (key, value) {
       var data = JSON.parse(value);
       var now = new Date();
@@ -313,7 +313,7 @@ async function stub(page, extra) {
       items: midday.items, date: 'TODAY', presence: 'solo', start: '11:30', end: '12:00', updatedAt: 2
     }
   ];
-  await trainer.goto(URL + '#/', { waitUntil: 'domcontentloaded' });
+  await trainer.goto(URL + '#/workouts', { waitUntil: 'domcontentloaded' });
   await trainer.evaluate(function (key, value) {
     var data = JSON.parse(value);
     var now = new Date();

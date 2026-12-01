@@ -307,7 +307,7 @@ const paying = {
   assert.strictEqual(await pastDue.$('#current-plan'), null);
   assert.ok(await pastDue.$('[data-plan=trainer]'));
   assert.strictEqual(await pastDue.evaluate(function () { return document.body.innerText.indexOf('past due'); }), -1);
-  await show(pastDue, '#/');
+  await show(pastDue, '#/workouts');
   await pastDue.waitForFunction(function () {
     return location.hash === '#/subscriptions' && document.getElementById('plan-ended-hold') && !document.querySelector('[data-a=new]');
   });
@@ -345,29 +345,29 @@ const paying = {
   await show(success, '#/account?checkout=success');
   await success.waitForFunction(function () {
     var note = document.getElementById('checkout-note');
-    var plan = document.getElementById('your-plan');
+    var card = document.getElementById('account-card');
     return note && note.textContent === 'Payment received, your plan is activating.'
-      && plan && note.compareDocumentPosition(plan) === Node.DOCUMENT_POSITION_FOLLOWING
-      && document.getElementById('your-plan-name').textContent === 'Trainer'
-      && document.getElementById('your-plan-price').textContent === '$19.99 / month'
-      && !document.getElementById('your-plan-ends')
-      && document.getElementById('account-billing').textContent === 'Manage billing'
-      && document.getElementById('account-upgrade').textContent === 'Upgrade subscription'
-      && document.getElementById('account-upgrade').getAttribute('href') === '#/subscriptions'
-      && location.hash === '#/account'
-      && document.getElementById('account-card');
+      && card && note.compareDocumentPosition(card) === Node.DOCUMENT_POSITION_FOLLOWING
+      && !document.getElementById('your-plan')
+      && location.hash === '#/account';
   });
   await success.screenshot({ path: OUT + '/account-success.png' });
+  await show(success, '#/account/settings');
+  await success.waitForFunction(function () {
+    return document.getElementById('settings-plan-line').textContent === 'Trainer · $19.99 / month'
+      && !document.getElementById('settings-plan-line').textContent.match(/Ends/)
+      && document.getElementById('account-billing').textContent.indexOf('Manage billing') !== -1
+      && document.getElementById('settings-upgrade').textContent === 'Upgrade subscription'
+      && document.getElementById('settings-upgrade').getAttribute('href') === '#/subscriptions';
+  });
   const ending = await open(Object.assign({}, paying, { cancel_at: '2099-12-27T12:00:00.000Z' }));
-  await show(ending, '#/account');
+  await show(ending, '#/account/settings');
   await ending.waitForFunction(function () {
-    var line = document.getElementById('your-plan-ends');
-    return line && line.className.indexOf('mute') !== -1
-      && line.textContent === 'Ends Dec 27'
-      && document.getElementById('your-plan-name').textContent === 'Trainer'
-      && document.getElementById('your-plan-price').textContent === '$19.99 / month';
+    var line = document.getElementById('settings-plan-line');
+    return line && line.textContent === 'Trainer · $19.99 / month · Ends Dec 27';
   });
   await ending.close();
+  await show(success, '#/account/settings');
   await success.evaluate(function () {
     var n = 0;
     window.WBAuth.openBilling = function () {
@@ -389,7 +389,7 @@ const paying = {
   await success.click('#account-billing');
   await waitHit(success, 'https://billing.stripe.com/p/session/acct_retry');
   assert.strictEqual(await success.evaluate(function () { return window.__billingTaps; }), 2);
-  assert.strictEqual(await success.$eval('#account-billing', function (el) { return el.tagName; }), 'A');
+  assert.strictEqual(await success.$eval('#account-billing', function (el) { return el.tagName; }), 'BUTTON');
 
   const early = await open(none);
   await show(early, '#/account?checkout=success');
@@ -399,9 +399,8 @@ const paying = {
   });
   assert.strictEqual(await early.$('#level-lock'), null);
   assert.strictEqual(await early.$('#invite-code'), null);
+  assert.strictEqual(await early.$('#your-plan'), null);
   assert.strictEqual(await early.$('#account-billing'), null);
-  assert.strictEqual(await early.$eval('#your-plan-name', function (el) { return el.textContent; }), 'Free');
-  assert.strictEqual(await early.$eval('#account-upgrade', function (el) { return el.textContent; }), 'Upgrade subscription');
   assert.strictEqual(await early.evaluate(function () { return sessionStorage.getItem('wb.checkout.wait'); }), null);
 
   const already = await open(none);
@@ -468,6 +467,7 @@ const paying = {
       window.WBAuth.roster = function () { return Promise.resolve({ role: null, clients: [] }); };
       window.WBAuth.clientInfo = function () { return Promise.resolve(null); };
     }, conn);
+    await show(p, '#/workouts');
     await show(p, '#/account');
     await p.waitForSelector('#account-card');
     return p;
@@ -477,23 +477,26 @@ const paying = {
     null
   );
   await freeAccount.waitForSelector('#invite-code');
-  assert.strictEqual(await freeAccount.$('#account-billing'), null);
-  assert.strictEqual(await freeAccount.$eval('#your-plan-name', function (el) { return el.textContent; }), 'Free Client');
-  assert.strictEqual(await freeAccount.$eval('#your-plan-price', function (el) { return el.textContent; }), 'Free');
+  assert.strictEqual(await freeAccount.$('#your-plan'), null);
   assert.strictEqual(await freeAccount.$('[data-invite=end-self]'), null);
   assert.ok((await freeAccount.evaluate(function () { return document.body.innerText; })).indexOf('Your trainer') === -1);
   await freeAccount.evaluate(function () { document.getElementById('redeem').scrollIntoView({ block: 'center' }); });
   await freeAccount.screenshot({ path: OUT + '/account-free-unlinked.png' });
+  await show(freeAccount, '#/account/settings');
+  await freeAccount.waitForSelector('#settings-plan-line');
+  assert.strictEqual(await freeAccount.$('#account-billing'), null);
+  assert.strictEqual(await freeAccount.$eval('#settings-plan-line', function (el) { return el.textContent; }), 'Free Client · Free');
 
   const compAccount = await accountOf(
     { id: 'payer', email: 'ada@example.com', membership: 'trainer', intended_plan: 'trainer', complimentary: true, billing_status: null, stripe_customer_id: null, access_approved: true, display_name: 'Ada Coach' },
     null
   );
-  await compAccount.waitForSelector('#your-plan');
+  assert.strictEqual(await compAccount.$('#your-plan'), null);
+  await show(compAccount, '#/account/settings');
+  await compAccount.waitForSelector('#settings-plan-line');
   assert.strictEqual(await compAccount.$('#account-billing'), null);
-  assert.strictEqual(await compAccount.$eval('#your-plan-name', function (el) { return el.textContent; }), 'Trainer');
-  assert.strictEqual(await compAccount.$eval('#your-plan-price', function (el) { return el.textContent; }), 'Complimentary');
-  assert.strictEqual(await compAccount.$eval('#account-upgrade', function (el) { return el.getAttribute('href'); }), '#/subscriptions');
+  assert.strictEqual(await compAccount.$eval('#settings-plan-line', function (el) { return el.textContent; }), 'Trainer · Complimentary');
+  assert.strictEqual(await compAccount.$eval('#settings-upgrade', function (el) { return el.getAttribute('href'); }), '#/subscriptions');
 
   const linkedAccount = await accountOf(
     { id: 'payer', email: 'ada@example.com', membership: 'free_client', intended_plan: null, access_approved: true, display_name: 'Ada Client' },

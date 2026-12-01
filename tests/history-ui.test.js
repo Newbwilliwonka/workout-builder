@@ -80,7 +80,7 @@ async function shot(page, name) {
   await page.evaluateOnNewDocument(function (key, value) {
     localStorage.setItem(key, value);
   }, M.STORAGE_KEY, JSON.stringify(data));
-  await page.goto(URL + '#/', { waitUntil: 'domcontentloaded' });
+  await page.goto(URL + '#/workouts', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#tracking-open');
   await page.waitForFunction(function () { return document.body.innerText.indexOf('Lower strength') >= 0; });
   const placed = await page.$eval('#tracking-open', function (el) {

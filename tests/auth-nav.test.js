@@ -34,7 +34,7 @@ const URL = process.argv[2] || 'http://127.0.0.1:8787/';
   await p.click('[data-auth=in]');
   await p.evaluate(() => {
     window.WBAuth.session = function () { return Promise.resolve({ user: { id: 'u', email: 'kinisiathletics@gmail.com' } }); };
-    location.hash = '#/';
+    location.hash = '#/workouts';
   });
   await p.waitForSelector('[data-a=new]');
   await p.evaluate(() => window.__gate.reject(new Error('Invalid login credentials')));
@@ -71,7 +71,7 @@ const URL = process.argv[2] || 'http://127.0.0.1:8787/';
   await p.evaluate(() => {
     window.WBAuth.session = function () { return Promise.resolve({ user: { id: 'u', email: 'HempleD@gmail.com' } }); };
     window.WBAuth.profile = function () { return Promise.resolve({ membership: 'none', intended_plan: 'trainer' }); };
-    location.hash = '#/';
+    location.hash = '#/workouts';
   });
   await p.waitForSelector('[data-a=new]');
   await p.evaluate(() => window.__gate.reject(new Error('Could not save that plan')));
@@ -136,7 +136,7 @@ const URL = process.argv[2] || 'http://127.0.0.1:8787/';
   await wait(300);
   assert.strictEqual(await p.evaluate(() => location.hash), '#/subscriptions');
   await p.screenshot({ path: '/tmp/signed-in-subscriptions-412.png' });
-  await p.evaluate(() => { location.hash = '#/'; });
+  await p.evaluate(() => { location.hash = '#/workouts'; });
   await p.waitForFunction(() => location.hash === '#/subscriptions' && !document.querySelector('[data-a=new]'));
 
   // The two allowed emails land on workouts after sign-in, even if a plan was already chosen.
@@ -151,9 +151,11 @@ const URL = process.argv[2] || 'http://127.0.0.1:8787/';
   await p.type('#acct-email', 'hempled@gmail.com');
   await p.type('#acct-pass', 'secret1234');
   await p.click('[data-auth=in]');
-  await p.waitForSelector('[data-a=new]');
-  assert.strictEqual(await p.evaluate(() => location.hash), '#/');
+  await p.waitForSelector('#account-card');
+  assert.strictEqual(await p.evaluate(() => location.hash), '#/account');
   await p.screenshot({ path: '/tmp/allowlisted-after-signin-412.png' });
+  await p.evaluate(() => { location.hash = '#/workouts'; });
+  await p.waitForSelector('[data-a=new]');
   await p.click('[data-a=new]');
   await p.waitForSelector('[data-a=add]');
   await p.click('[data-a=add]');
@@ -174,8 +176,8 @@ const URL = process.argv[2] || 'http://127.0.0.1:8787/';
   await p.type('#acct-email', 'kinisiathletics@gmail.com');
   await p.type('#acct-pass', 'secret1234');
   await p.click('[data-auth=in]');
-  await p.waitForSelector('[data-a=new]');
-  assert.strictEqual(await p.evaluate(() => location.hash), '#/');
+  await p.waitForSelector('#account-card');
+  assert.strictEqual(await p.evaluate(() => location.hash), '#/account');
 
   await p.evaluate(() => {
     window.WBAuth.signUp = function () { return Promise.resolve({ session: { user: { email: 'kinisiathletics@gmail.com' } }, needsConfirmation: false }); };
@@ -187,8 +189,8 @@ const URL = process.argv[2] || 'http://127.0.0.1:8787/';
   await p.type('#acct-pass', 'secret1234');
   await p.type('#confirm-pass', 'secret1234');
   await p.click('[data-auth=up]');
-  await p.waitForSelector('[data-a=new]');
-  assert.strictEqual(await p.evaluate(() => location.hash), '#/');
+  await p.waitForSelector('#account-card');
+  assert.strictEqual(await p.evaluate(() => location.hash), '#/account');
 
   await p.evaluate(() => {
     window.WBAuth.signUp = function () { return Promise.resolve({ session: { user: { email: 'ada@example.com' } }, needsConfirmation: false }); };
@@ -207,5 +209,5 @@ const URL = process.argv[2] || 'http://127.0.0.1:8787/';
   assert.deepStrictEqual(errs, []);
   console.log('AUTH NAV OK');
   await b.close();
-  function locationHashIsHome(h) { return h === '' || h === '#' || h === '#/'; }
+  function locationHashIsHome(h) { return h === '' || h === '#' || h === '#/workouts'; }
 })().catch(e => { console.error(e); process.exit(1); });

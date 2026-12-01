@@ -60,7 +60,7 @@ async function stub(page, extra) {
     roster: { role: null, clients: [] },
     status: {}
   });
-  await enthusiast.goto(URL);
+  await enthusiast.goto(URL + '#/workouts');
   await enthusiast.evaluate(function (key, value) {
     const data = JSON.parse(value);
     const now = new Date();
@@ -533,7 +533,7 @@ async function stub(page, extra) {
     roster: { role: null, clients: [] },
     status: {}
   });
-  await client.goto(URL);
+  await client.goto(URL + '#/workouts');
   await client.evaluate(function (key, value) { localStorage.setItem(key, value); }, M.STORAGE_KEY, before);
   await client.reload();
   await client.click('#calendar-open');
@@ -689,7 +689,7 @@ async function stub(page, extra) {
       sam: { shared: true, enthusiast: true, linked: true, plan: 'Enthusiast' }
     }
   });
-  await trainer.goto(URL);
+  await trainer.goto(URL + '#/workouts');
   await trainer.evaluate(function (key, value) { localStorage.setItem(key, value); }, M.STORAGE_KEY, JSON.stringify(base));
   await trainer.reload();
   await trainer.click('#calendar-open');
@@ -768,7 +768,7 @@ async function stub(page, extra) {
     roster: { role: 'trainer', clients: [] },
     status: {}
   });
-  await lone.goto(URL);
+  await lone.goto(URL + '#/workouts');
   await lone.evaluate(function (key, value) { localStorage.setItem(key, value); }, M.STORAGE_KEY, JSON.stringify(base));
   await lone.reload();
   await lone.click('#calendar-open');

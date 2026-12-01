@@ -227,7 +227,7 @@ const E = '33333333-3333-4333-8333-333333333333';
       var title = document.getElementById('title');
       return title && title.textContent.indexOf(next) !== -1;
     }, {}, name);
-    await page.evaluate(function () { location.hash = '#/'; });
+    await page.evaluate(function () { location.hash = '#/workouts'; });
     await page.waitForSelector('[data-a="open"][data-id="' + id + '"]');
   }
   async function shot(name, sel) {
@@ -359,7 +359,7 @@ const E = '33333333-3333-4333-8333-333333333333';
   assert.strictEqual(await page.evaluate(function () { return localStorage.getItem('wb.ownSessions.v1'); }), '{');
   assert.deepStrictEqual(await page.evaluate(function () { return window.__pushes; }), []);
 
-  await boot({ who: 'enthusiast', linked: true, mode: 'ok', on: true, builder: true }, '#/', ownData());
+  await boot({ who: 'enthusiast', linked: true, mode: 'ok', on: true, builder: true }, '#/workouts', ownData());
   await page.waitForSelector('[data-a="new"]');
   assert.strictEqual(await page.$('#share-account'), null);
   await page.waitForFunction(function () { return window.__pushes.length === 1; });
@@ -379,7 +379,7 @@ const E = '33333333-3333-4333-8333-333333333333';
   await page.evaluate(function () { location.hash = '#/w/wo_sat'; });
   await page.waitForFunction(function () { return !window.__wbPlayer || window.__wbPlayer.done == null; });
   assert.strictEqual(await page.evaluate(function () { return localStorage.getItem('wb.ownSessions.v1'); }), null);
-  await page.evaluate(function () { location.hash = '#/'; });
+  await page.evaluate(function () { location.hash = '#/workouts'; });
   await page.waitForSelector('[data-a="del"][data-id="from"]');
   page.once('dialog', function (dialog) { return dialog.accept(); });
   await page.click('[data-a="del"][data-id="from"]');
@@ -396,7 +396,7 @@ const E = '33333333-3333-4333-8333-333333333333';
   assert.ok((await page.evaluate(function () { return JSON.stringify(window.__pushes); })).indexOf('leak2') === -1);
   assert.ok((await page.evaluate(function () { return JSON.stringify(window.__pushes); })).indexOf('Secret') === -1);
 
-  await boot({ who: 'enthusiast', linked: true, mode: 'push-slow-fail', on: true, builder: true }, '#/', ownData());
+  await boot({ who: 'enthusiast', linked: true, mode: 'push-slow-fail', on: true, builder: true }, '#/workouts', ownData());
   await page.waitForSelector('[data-a="open"][data-id="wo_sat"]');
   await page.waitForFunction(function () { return window.__pushes.length === 1; });
   await renameWorkout('wo_sat', 'Saturday hard');
@@ -410,7 +410,7 @@ const E = '33333333-3333-4333-8333-333333333333';
   var still = JSON.parse(await page.evaluate(function (k) { return localStorage.getItem(k); }, 'wb.data.v1'));
   assert.strictEqual(still.workouts[0].name, 'Saturday hard');
 
-  await boot({ who: 'enthusiast', linked: true, mode: 'retry', on: true, builder: true }, '#/', ownData());
+  await boot({ who: 'enthusiast', linked: true, mode: 'retry', on: true, builder: true }, '#/workouts', ownData());
   await page.waitForSelector('[data-a="new"]');
   await page.waitForFunction(function () { return window.__settingCalls === 1; });
   assert.deepStrictEqual(await page.evaluate(function () { return window.__pushes; }), []);
@@ -425,7 +425,7 @@ const E = '33333333-3333-4333-8333-333333333333';
   var afterRetry = JSON.parse(await page.evaluate(function (k) { return localStorage.getItem(k); }, 'wb.data.v1'));
   assert.strictEqual(afterRetry.workouts[0].updatedAt, 5);
 
-  await boot({ who: 'enthusiast', linked: true, mode: 'retry-hold', on: true, builder: true }, '#/', ownData());
+  await boot({ who: 'enthusiast', linked: true, mode: 'retry-hold', on: true, builder: true }, '#/workouts', ownData());
   await page.waitForFunction(function () { return window.__settingCalls === 1; });
   await wait(50);
   await page.evaluate(function () {
@@ -465,7 +465,7 @@ const E = '33333333-3333-4333-8333-333333333333';
   await page.click('#share-account');
   await page.waitForFunction(function () { return document.getElementById('share-account').disabled; });
   var during = await page.evaluate(function () { return window.__settingCalls; });
-  await page.evaluate(function () { location.hash = '#/'; });
+  await page.evaluate(function () { location.hash = '#/workouts'; });
   await page.waitForSelector('[data-a="open"][data-id="wo_sat"]');
   await renameWorkout('wo_sat', 'Saturday later');
   await page.evaluate(function () { location.hash = '#/account'; });

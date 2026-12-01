@@ -102,7 +102,7 @@ function today() {
   ];
 
   async function boot() {
-    await page.goto(URL + '#/', { waitUntil: 'domcontentloaded' });
+    await page.goto(URL + '#/workouts', { waitUntil: 'domcontentloaded' });
     await page.evaluate((key, value) => {
       const stored = JSON.parse(value);
       const now = new Date();
@@ -135,14 +135,14 @@ function today() {
   await page.waitForSelector('.pl-screen');
   assert.strictEqual(await page.evaluate(() => location.hash), '#/play/' + lift.id);
   await page.evaluate(() => history.back());
-  await page.waitForFunction(() => location.hash === '#/' || location.hash === '#');
+  await page.waitForFunction(() => location.hash === '#/workouts' || location.hash === '#');
   await page.waitForSelector('#calendar-open');
   assert.strictEqual(await page.$('.pl-screen'), null);
 
   await openPrograms();
   // Top-level Programs has no back arrow. Workouts in the link row leaves the calendar.
   await page.click('#workouts-nav');
-  await page.waitForFunction(() => (location.hash === '#/' || location.hash === '#') && document.querySelector('[data-a=new]'));
+  await page.waitForFunction(() => (location.hash === '#/workouts' || location.hash === '#') && document.querySelector('[data-a=new]'));
   assert.strictEqual(await page.$('#pv-root'), null);
 
   await openPrograms();
@@ -231,7 +231,7 @@ function today() {
 
   // Confirm consumed the overlay entry. One more back leaves Programs and does not reopen the player.
   await page.evaluate(() => history.back());
-  await page.waitForFunction(() => (location.hash === '#/' || location.hash === '#') && document.querySelector('[data-a=new]') && !document.querySelector('.pl-screen'));
+  await page.waitForFunction(() => (location.hash === '#/workouts' || location.hash === '#') && document.querySelector('[data-a=new]') && !document.querySelector('.pl-screen'));
   await page.screenshot({ path: path.join(ART, 'programs_back_returns_to_workouts.png') });
 
   // In-app End and the player back arrow still show the summary, then Done returns to Programs.
@@ -253,7 +253,7 @@ function today() {
   await page.waitForSelector('#pv-root');
   await page.waitForFunction(() => !history.state || history.state.wbProgramsOverlay !== 1);
   await page.evaluate(() => history.back());
-  await page.waitForFunction(() => (location.hash === '#/' || location.hash === '#') && document.querySelector('[data-a=new]') && !document.querySelector('.pl-screen') && !document.getElementById('pv-day-sheet'));
+  await page.waitForFunction(() => (location.hash === '#/workouts' || location.hash === '#') && document.querySelector('[data-a=new]') && !document.querySelector('.pl-screen') && !document.getElementById('pv-day-sheet'));
 
   // Day window: month view and selected client survive browser back, and the entry does not linger.
   await openPrograms();
@@ -304,7 +304,7 @@ function today() {
   });
   await page.screenshot({ path: path.join(ART, 'programs_day_same_client_month.png') });
   await page.evaluate(() => history.back());
-  await page.waitForFunction(() => (location.hash === '#/' || location.hash === '#') && document.querySelector('[data-a=new]') && !document.getElementById('pv-sheet'));
+  await page.waitForFunction(() => (location.hash === '#/workouts' || location.hash === '#') && document.querySelector('[data-a=new]') && !document.getElementById('pv-sheet'));
 
   // Closing the day window with the in-app backdrop also drops the history entry.
   await openPrograms();
@@ -333,7 +333,7 @@ function today() {
   await page.evaluate(function () { return window.WBPreview.back(); });
   await page.waitForFunction(function () { return !document.getElementById('pv-day-sheet'); });
   await page.evaluate(() => history.back());
-  await page.waitForFunction(() => (location.hash === '#/' || location.hash === '#') && !document.getElementById('pv-day-sheet'));
+  await page.waitForFunction(() => (location.hash === '#/workouts' || location.hash === '#') && !document.getElementById('pv-day-sheet'));
 
   // View-only player: browser back closes it and stays on Programs, without the End prompt.
   await openPrograms();

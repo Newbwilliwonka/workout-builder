@@ -149,7 +149,7 @@ assert.ok(html.indexOf('id="feedback-open" hidden') !== -1);
 
   await p.evaluate(function () {
     window.__mode = 'in';
-    location.hash = '#/';
+    location.hash = '#/workouts';
   });
   await p.waitForFunction(function () {
     var btn = document.getElementById('feedback-open');
@@ -182,7 +182,7 @@ assert.ok(html.indexOf('id="feedback-open" hidden') !== -1);
     history.replaceState(null, '', '#/circuits/abc/run');
     window.WBFeedback.sync({ signedIn: true });
     var hidden = document.getElementById('feedback-open').hidden;
-    history.replaceState(null, '', before || '#/');
+    history.replaceState(null, '', before || '#/workouts');
     window.WBFeedback.sync({ signedIn: true });
     return hidden && !document.getElementById('feedback-open').hidden;
   });

@@ -133,7 +133,7 @@ const ART = '/opt/cursor/artifacts';
       set: function (v) { current = patch(v); }
     });
   });
-  await otherDevice.goto(URL + '#/', { waitUntil: 'networkidle0' });
+  await otherDevice.goto(URL + '#/workouts', { waitUntil: 'networkidle0' });
   await otherDevice.waitForFunction(function () {
     return window.__redeemCode === 'ABCD2345' && window.__forgot === true && document.body.innerText.indexOf('You are connected as a Free Client') !== -1;
   });
@@ -268,11 +268,11 @@ const ART = '/opt/cursor/artifacts';
       set: function (v) { current = patch(v); }
     });
   });
-  await flaky.goto(URL + '#/', { waitUntil: 'networkidle0' });
+  await flaky.goto(URL + '#/workouts', { waitUntil: 'networkidle0' });
   await flaky.waitForFunction(function () {
     return window.__tries === 1 && window.__forgot == null && sessionStorage.getItem('wb.invite') === 'ABCD2345' && document.body.innerText.indexOf('Failed to fetch') !== -1;
   });
-  await flaky.evaluate(function () { location.hash = '#/?retry=1'; });
+  await flaky.evaluate(function () { location.hash = '#/workouts?retry=1'; });
   await flaky.waitForFunction(function () {
     return window.__tries === 2 && window.__forgot === 1 && sessionStorage.getItem('wb.invite') == null && document.body.innerText.indexOf('You are connected as a Free Client') !== -1;
   });
@@ -309,12 +309,12 @@ const ART = '/opt/cursor/artifacts';
       set: function (v) { current = patch(v); }
     });
   });
-  await dead.goto(URL + '#/', { waitUntil: 'networkidle0' });
+  await dead.goto(URL + '#/workouts', { waitUntil: 'networkidle0' });
   await dead.waitForFunction(function () {
     return window.__tries === 1 && window.__forgot === 1 && sessionStorage.getItem('wb.invite') == null && document.body.innerText.indexOf('That invite could not be used.') !== -1;
   });
-  await dead.evaluate(function () { location.hash = '#/?again=1'; });
-  await dead.waitForFunction(function () { return location.hash === '#/?again=1' && window.__tries === 1; });
+  await dead.evaluate(function () { location.hash = '#/workouts?again=1'; });
+  await dead.waitForFunction(function () { return location.hash === '#/workouts?again=1' && window.__tries === 1; });
   await dead.close();
 
   const linked = await page();
@@ -350,12 +350,12 @@ const ART = '/opt/cursor/artifacts';
       set: function (v) { current = patch(v); }
     });
   });
-  await linked.goto(URL + '#/', { waitUntil: 'networkidle0' });
+  await linked.goto(URL + '#/workouts', { waitUntil: 'networkidle0' });
   await linked.waitForFunction(function () {
     return window.__tries === 1 && window.__forgot === 1 && sessionStorage.getItem('wb.invite') == null;
   });
-  await linked.evaluate(function () { location.hash = '#/?linked-again=1'; });
-  await linked.waitForFunction(function () { return location.hash === '#/?linked-again=1' && window.__tries === 1; });
+  await linked.evaluate(function () { location.hash = '#/workouts?linked-again=1'; });
+  await linked.waitForFunction(function () { return location.hash === '#/workouts?linked-again=1' && window.__tries === 1; });
   await linked.close();
 
   const odd = await page();
@@ -389,13 +389,13 @@ const ART = '/opt/cursor/artifacts';
       set: function (v) { current = patch(v); }
     });
   });
-  await odd.goto(URL + '#/', { waitUntil: 'networkidle0' });
+  await odd.goto(URL + '#/workouts', { waitUntil: 'networkidle0' });
   await odd.waitForFunction(function () {
     return window.__tries === 1 && window.__forgot == null && sessionStorage.getItem('wb.invite') === 'ABCD2345' && document.body.innerText.indexOf('That check expired') !== -1;
   });
-  await odd.evaluate(function () { location.hash = '#/?odd-again=1'; });
+  await odd.evaluate(function () { location.hash = '#/workouts?odd-again=1'; });
   await odd.waitForFunction(function () {
-    return location.hash === '#/?odd-again=1' && window.__tries === 2 && window.__forgot == null && sessionStorage.getItem('wb.invite') === 'ABCD2345';
+    return location.hash === '#/workouts?odd-again=1' && window.__tries === 2 && window.__forgot == null && sessionStorage.getItem('wb.invite') === 'ABCD2345';
   });
   await odd.close();
 
@@ -428,7 +428,7 @@ const ART = '/opt/cursor/artifacts';
       set: function (v) { current = patch(v); }
     });
   });
-  await kept.goto(URL + '#/', { waitUntil: 'networkidle0' });
+  await kept.goto(URL + '#/workouts', { waitUntil: 'networkidle0' });
   await kept.waitForSelector('#access-wait');
   await kept.evaluate(function () {
     window.__failProfile = true;
@@ -443,14 +443,14 @@ const ART = '/opt/cursor/artifacts';
     window.__profile.access_approved = true;
     window.__profile.membership = 'free_client';
     sessionStorage.removeItem('wb.invite');
-    location.hash = '#/?approved-flag=1';
+    location.hash = '#/workouts?approved-flag=1';
   });
   await kept.waitForSelector('[data-a=new]');
   await kept.evaluate(function () {
     window.__failProfile = true;
     window.__redeemed = 0;
     sessionStorage.setItem('wb.invite', 'EFGH6789');
-    location.hash = '#/?keep-true=1';
+    location.hash = '#/workouts?keep-true=1';
   });
   await kept.waitForFunction(function () {
     return window.__redeemed === 1 && document.querySelector('[data-a=new]') && !document.getElementById('access-wait');

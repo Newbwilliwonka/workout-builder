@@ -98,7 +98,7 @@ const URL = process.argv[2] || 'http://127.0.0.1:8787/';
   await p.type('#acct-email', 'new@example.com');
   await p.type('#acct-pass', 'secret1234');
   await p.click('[data-auth=in]');
-  await p.waitForFunction(() => location.hash === '#/' && document.body.innerText.includes('You are connected as a Free Client') && document.querySelector('[data-a=new]'));
+  await p.waitForFunction(() => location.hash === '#/account' && document.body.innerText.includes('You are connected as a Free Client') && document.getElementById('account-card') && !document.querySelector('[data-a=new]'));
   await p.screenshot({ path: '/tmp/invite-redeem-412.png' });
   assert.strictEqual(await p.evaluate(() => window.__inviteBook.state.users.n1.membership), 'free_client');
   await p.evaluate(() => { location.hash = '#/account?linked=1'; });

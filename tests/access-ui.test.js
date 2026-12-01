@@ -130,7 +130,7 @@ const ART = '/opt/cursor/artifacts';
     });
   });
 
-  await p.goto(URL + '#/', { waitUntil: 'networkidle0' });
+  await p.goto(URL + '#/workouts', { waitUntil: 'networkidle0' });
   await p.waitForSelector('#access-wait');
   const waiting = await p.evaluate(function () {
     var gate = document.getElementById('access-wait');
@@ -242,7 +242,7 @@ const ART = '/opt/cursor/artifacts';
   });
   await p.waitForSelector('#account-label');
   assert.strictEqual(await p.$('#admin-open'), null);
-  await p.evaluate(function () { location.hash = '#/'; });
+  await p.evaluate(function () { location.hash = '#/workouts'; });
   await p.waitForFunction(function () { return !document.getElementById('access-wait') && document.getElementById('title').textContent !== 'Waiting for access'; });
 
   await p.evaluate(function () {
@@ -298,9 +298,9 @@ const ART = '/opt/cursor/artifacts';
   await p.waitForFunction(function () {
     return location.hash === '#/subscriptions' && !document.getElementById('access-wait') && sessionStorage.getItem('wb.invite') === 'ABCD2345';
   });
-  await p.evaluate(function () { location.hash = '#/'; });
+  await p.evaluate(function () { location.hash = '#/workouts'; });
   await p.waitForFunction(function () {
-    return window.__redeemed === 2 && location.hash === '#/' && !document.getElementById('access-wait') && sessionStorage.getItem('wb.invite') == null;
+    return window.__redeemed === 2 && location.hash === '#/workouts' && !document.getElementById('access-wait') && sessionStorage.getItem('wb.invite') == null;
   });
   assert.strictEqual(await p.evaluate(function () { return window.__redeemCode; }), 'ABCD2345');
 

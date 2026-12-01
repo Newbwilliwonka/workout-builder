@@ -340,8 +340,8 @@ function birthdayIso() {
   await page.click('#client-goals-save');
   await page.waitForFunction(function () { return (window.__infoSaves || 0) === 6; });
 
-  await page.evaluate(function () { window.__infoFail = true; location.hash = '#/'; });
-  await page.waitForFunction(function () { return location.hash === '#/' || location.hash === ''; });
+  await page.evaluate(function () { window.__infoFail = true; location.hash = '#/workouts'; });
+  await page.waitForFunction(function () { return location.hash === '#/workouts' || location.hash === ''; });
   await page.evaluate(function () { location.hash = '#/account'; });
   await page.waitForSelector('#client-metrics');
   await openFold('metrics');
@@ -351,8 +351,8 @@ function birthdayIso() {
   assert.strictEqual(await page.$('#client-info-err'), null);
   await page.evaluate(function () { window.__infoFail = false; });
 
-  await page.evaluate(function () { window.__infoLag = true; location.hash = '#/'; });
-  await page.waitForFunction(function () { return location.hash === '#/' || location.hash === ''; });
+  await page.evaluate(function () { window.__infoLag = true; location.hash = '#/workouts'; });
+  await page.waitForFunction(function () { return location.hash === '#/workouts' || location.hash === ''; });
   await page.evaluate(function () { location.hash = '#/account'; });
   await page.waitForSelector('#client-metrics');
   await openFold('metrics');
@@ -366,8 +366,8 @@ function birthdayIso() {
   assert.strictEqual(await page.$eval('#client-lb', function (el) { return el.value; }), '161');
   await page.evaluate(function () { window.__infoLag = false; });
 
-  await page.evaluate(function () { window.__infoDelay = true; location.hash = '#/'; });
-  await page.waitForFunction(function () { return location.hash === '#/' || location.hash === ''; });
+  await page.evaluate(function () { window.__infoDelay = true; location.hash = '#/workouts'; });
+  await page.waitForFunction(function () { return location.hash === '#/workouts' || location.hash === ''; });
   await page.evaluate(function () { location.hash = '#/account'; });
   await page.waitForSelector('#client-metrics');
   await openFold('metrics');
@@ -383,17 +383,17 @@ function birthdayIso() {
     window.__infoDelay = false;
     window.__userId = '33333333-3333-4333-8333-333333333333';
     window.__infoHold = true;
-    location.hash = '#/';
+    location.hash = '#/workouts';
   });
-  await page.waitForFunction(function () { return location.hash === '#/' || location.hash === ''; });
+  await page.waitForFunction(function () { return location.hash === '#/workouts' || location.hash === ''; });
   await page.evaluate(function () { location.hash = '#/account'; });
   await page.waitForSelector('#client-metrics');
   await openFold('metrics');
   await openFold('goals');
   assert.strictEqual(await page.$eval('#client-birthday', function (el) { return el.value; }), '');
   assert.strictEqual(await page.$eval('#client-other', function (el) { return el.value; }), '');
-  await page.evaluate(function () { window.__infoHold = false; window.__infoFail = true; location.hash = '#/'; });
-  await page.waitForFunction(function () { return location.hash === '#/' || location.hash === ''; });
+  await page.evaluate(function () { window.__infoHold = false; window.__infoFail = true; location.hash = '#/workouts'; });
+  await page.waitForFunction(function () { return location.hash === '#/workouts' || location.hash === ''; });
   await page.evaluate(function () { location.hash = '#/account'; });
   await page.waitForFunction(function () {
     var err = document.getElementById('client-info-err');
@@ -432,8 +432,8 @@ function birthdayIso() {
   });
   assert.strictEqual(mapped, 'Height must be between 1 ft and 9 ft 2 in.');
 
-  await page.goto(URL + '?plan=free_client#/');
-  await page.waitForFunction(function () { return location.hash === '#/' || location.hash === ''; });
+  await page.goto(URL + '?plan=free_client#/workouts');
+  await page.waitForFunction(function () { return location.hash === '#/workouts' || location.hash === ''; });
   await page.evaluate(function (id) {
     window.__userId = id;
     window.__infoByUser = {};
@@ -487,9 +487,9 @@ function birthdayIso() {
       goals_other: 'Keep me'
     };
     window.__infoHold = true;
-    location.hash = '#/';
+    location.hash = '#/workouts';
   }, USER);
-  await page.waitForFunction(function () { return location.hash === '#/' || location.hash === ''; });
+  await page.waitForFunction(function () { return location.hash === '#/workouts' || location.hash === ''; });
   await page.evaluate(function () { location.hash = '#/account?held=1'; });
   await page.waitForSelector('#client-metrics');
   await openFold('metrics');
@@ -537,8 +537,8 @@ function birthdayIso() {
   await page.waitForFunction(function () { return (window.__bioSaves || 0) === 1; });
   await page.evaluate(function () { window.__saveDelay = false; });
   await page.waitForFunction(function (n) { return (window.__infoSaves || 0) > n; }, {}, infoBefore);
-  await page.evaluate(function () { window.__infoHold = true; location.hash = '#/'; });
-  await page.waitForFunction(function () { return location.hash === '#/' || location.hash === ''; });
+  await page.evaluate(function () { window.__infoHold = true; location.hash = '#/workouts'; });
+  await page.waitForFunction(function () { return location.hash === '#/workouts' || location.hash === ''; });
   await page.evaluate(function () { location.hash = '#/account?after-bio=1'; });
   await page.waitForSelector('#client-metrics');
   await openFold('metrics');

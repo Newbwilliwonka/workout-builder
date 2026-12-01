@@ -395,7 +395,7 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
     window.__mode = 'trainer';
     try { sessionStorage.setItem('wb.testMode', 'trainer'); } catch (e) {}
   });
-  await p.goto(URL + '#/', { waitUntil: 'domcontentloaded' });
+  await p.goto(URL + '#/workouts', { waitUntil: 'domcontentloaded' });
   await p.waitForSelector('#hub-nav .request-count');
   const unseenHub = await p.evaluate(function () {
     var hub = document.querySelector('#hub-nav .request-count');
@@ -454,7 +454,7 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
   });
   await p.screenshot({ path: ART + '/trainer-requests.png' });
 
-  await p.goto(URL + '#/', { waitUntil: 'domcontentloaded' });
+  await p.goto(URL + '#/workouts', { waitUntil: 'domcontentloaded' });
   await p.waitForSelector('#messages-nav');
   const navBadge = await p.evaluate(function () {
     var hub = document.querySelector('#hub-nav .request-count');
@@ -473,7 +473,7 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
     window.__hubWatch();
   });
   await p.waitForFunction(function () {
-    var home = location.hash === '' || location.hash === '#' || location.hash === '#/';
+    var home = location.hash === '' || location.hash === '#' || location.hash === '#/workouts';
     var hub = document.querySelector('#hub-nav .request-count');
     return home && hub && hub.textContent === '1';
   });
@@ -482,14 +482,14 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
     if (window.__hubWatch) window.__hubWatch();
   });
   await p.waitForFunction(function () {
-    var home = location.hash === '' || location.hash === '#' || location.hash === '#/';
+    var home = location.hash === '' || location.hash === '#' || location.hash === '#/workouts';
     return home && !document.querySelector('#hub-nav .request-count');
   });
   await p.evaluate(function () { location.hash = '#/messages'; });
   await p.waitForFunction(function () {
     return location.hash.indexOf('#/messages') === 0 && !document.querySelector('#messages-nav .request-count');
   });
-  await p.evaluate(function () { location.hash = '#/'; });
+  await p.evaluate(function () { location.hash = '#/workouts'; });
   await p.waitForSelector('#messages-nav');
 
   await p.evaluate(function () {
@@ -503,14 +503,16 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
     location.hash = '#/account';
   });
   await p.waitForFunction(function () { return typeof window.__countGate === 'function'; });
-  await p.waitForSelector('#account-signout');
+  await p.waitForSelector('#account-me');
+  await p.click('#account-me');
+  await p.waitForSelector('#menu-signout');
   await p.evaluate(function () {
     window.WBAuth.signOut = function () {
       try { sessionStorage.setItem('wb.testSignedOut', '1'); } catch (e) {}
       return Promise.resolve();
     };
   });
-  await p.click('#account-signout');
+  await p.click('#menu-signout');
   await p.waitForFunction(function () {
     return window.WBAuth && location.hash === '#/signin' && !document.querySelector('#messages-nav .request-count');
   });
@@ -524,7 +526,7 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
     sessionStorage.setItem('wb.testMode', 'trainer');
     window.__mode = 'trainer';
     window.WBAuth.trainerRequestCount = function () { return Promise.resolve(2); };
-    location.hash = '#/';
+    location.hash = '#/workouts';
   });
   await p.waitForSelector('#messages-nav');
   await p.evaluate(function () { if (window.__countGate) window.__countGate(9); });

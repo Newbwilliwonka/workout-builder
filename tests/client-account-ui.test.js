@@ -236,8 +236,8 @@ function birthdayForAge(age) {
   await boot(ada, '#/account');
   await page.waitForSelector('[data-client-view="' + ADA + '"]');
   assert.strictEqual(await page.$eval('#title', function (el) { return el.textContent; }), 'Account');
-  assert.strictEqual(await page.$eval('#account-signout', function (el) { return el.hidden; }), false);
-  assert.ok(await page.$('#your-plan'));
+  assert.strictEqual(await page.$eval('#account-signout', function (el) { return el.hidden; }), true);
+  assert.strictEqual(await page.$('#your-plan'), null);
   assert.ok(await page.$('#profile-edit'));
   assert.strictEqual(await page.$eval('#back', function (el) { return el.hidden; }), true);
   await page.screenshot({ path: ART + '/trainer_account_roster.png' });
@@ -417,9 +417,9 @@ function birthdayForAge(age) {
   await page.click('#back');
   await page.waitForSelector('#invites');
   assert.strictEqual(await page.evaluate(function () { return location.hash; }), '#/account');
-  assert.strictEqual(await page.$eval('#account-signout', function (el) { return el.hidden; }), false);
+  assert.strictEqual(await page.$eval('#account-signout', function (el) { return el.hidden; }), true);
   assert.strictEqual(await page.$eval('#title', function (el) { return el.textContent; }), 'Account');
-  assert.ok(await page.$('#your-plan'));
+  assert.strictEqual(await page.$('#your-plan'), null);
 
   await page.goto(URL + '#/client/' + ADA, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#client-view');

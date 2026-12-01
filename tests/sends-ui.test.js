@@ -255,7 +255,7 @@ function armSlow() {
     var fri = document.querySelector('[data-pick-workout="wo_friday"]');
     return window.__wbVisit === 1 && sat && sat.classList.contains('on') && fri && !fri.classList.contains('on');
   });
-  await trainer.evaluate(function () { location.hash = '#/'; });
+  await trainer.evaluate(function () { location.hash = '#/workouts'; });
   await trainer.waitForSelector('[data-a=new]');
   assert.strictEqual(await trainer.evaluate(function () { return window.__wbVisit; }), 1);
   await trainer.evaluate(function () { location.hash = '#/send'; });
@@ -371,7 +371,7 @@ function armSlow() {
   await trainer.click('#send-go');
   await trainer.waitForFunction(function () { return document.getElementById('send-go').disabled; });
   assert.strictEqual(box.calls.filter(function (call) { return call.name === 'Friday full body'; }).length > 0, true);
-  await trainer.goto(URL + '#/');
+  await trainer.goto(URL + '#/workouts');
   await trainer.waitForSelector('[data-a=new]');
   assert.strictEqual(await trainer.$('#received-open'), null);
   releaseNav();
@@ -515,7 +515,7 @@ function armSlow() {
   });
   box.holds = [];
 
-  await trainer.evaluate(function () { window.__wbVisit = 2; location.hash = '#/'; });
+  await trainer.evaluate(function () { window.__wbVisit = 2; location.hash = '#/workouts'; });
   await trainer.waitForSelector('[data-a=new]');
   assert.strictEqual(await trainer.evaluate(function () { return window.__wbVisit; }), 2);
   await trainer.evaluate(function () { location.hash = '#/send'; });
@@ -605,7 +605,7 @@ function armSlow() {
   await enthusiast.waitForFunction(function () {
     return !document.getElementById('send-go') && (document.getElementById('level-note') || document.getElementById('send-locked'));
   });
-  await enthusiast.goto(URL + '#/');
+  await enthusiast.goto(URL + '#/workouts');
   await enthusiast.waitForFunction(function () {
     return document.body.innerText.indexOf('From Trainer') === -1 &&
       document.body.innerText.indexOf('Friday full body') !== -1 &&
@@ -647,7 +647,7 @@ function armSlow() {
   await client.goto(URL + '#/subscriptions');
   await client.waitForSelector('#workouts-nav');
   assert.strictEqual(await client.$('[data-a=new], [data-a=run], .pl-screen'), null);
-  await client.goto(URL + '#/');
+  await client.goto(URL + '#/workouts');
   await client.waitForFunction(function () {
     return document.body.innerText.indexOf('From Trainer') === -1 &&
       document.body.innerText.indexOf('Friday full body') !== -1 &&
@@ -673,12 +673,12 @@ function armSlow() {
   closed.on('pageerror', function (e) { errs.push('closed ' + e); });
   await closed.setViewport({ width: 412, height: 915, isMobile: true, deviceScaleFactor: 2 });
   await install(closed, { id: T, email: 'kinisiathletics@gmail.com', membership: 'trainer' }, { unavailable: true });
-  await closed.goto(URL + '#/');
+  await closed.goto(URL + '#/workouts');
   await closed.waitForSelector('[data-a=new]');
   await closed.goto(URL + '#/send');
   await closed.waitForFunction(function () { return document.body.innerText.indexOf('Not available yet') !== -1; });
   assert.ok(await closed.$('#feature-wait'));
-  await closed.goto(URL + '#/');
+  await closed.goto(URL + '#/workouts');
   await closed.waitForSelector('[data-a=new]');
   assert.ok((await closed.evaluate(function () { return document.body.innerText; })).indexOf('New workout') !== -1);
 
@@ -691,13 +691,13 @@ function armSlow() {
   await unknown.setViewport({ width: 412, height: 915, isMobile: true, deviceScaleFactor: 2 });
   await install(unknown, { id: E, email: 'hempled@gmail.com', membership: 'enthusiast', intended: 'enthusiast' }, { uncertainProfile: true });
   await seed(unknown, localCopy(LOCAL, 'Local edit'));
-  await unknown.goto(URL + '#/');
+  await unknown.goto(URL + '#/workouts');
   await unknown.waitForFunction(function () {
     return location.hash === '#/subscriptions' && document.getElementById('level-lock') && document.getElementById('back').hidden && document.getElementById('nav-links').hidden;
   });
   assert.ok((await unknown.evaluate(function () { return localStorage.getItem('wb.data.v1'); })).indexOf('Local edit') !== -1);
   box.profileDown = false;
-  await unknown.evaluate(function () { location.hash = '#/'; });
+  await unknown.evaluate(function () { location.hash = '#/workouts'; });
   await unknown.waitForFunction(function () {
     var text = document.body.innerText;
     return text.indexOf('Local edit') !== -1 && text.indexOf('You can edit it') !== -1 && text.indexOf('Server copy') === -1;
@@ -713,7 +713,7 @@ function armSlow() {
   await pending.setViewport({ width: 412, height: 915, isMobile: true, deviceScaleFactor: 2 });
   await install(pending, { id: E, email: 'hempled@gmail.com', membership: 'enthusiast', intended: 'enthusiast' });
   await seed(pending, localCopy(PENDING, 'Pending edit'));
-  await pending.goto(URL + '#/');
+  await pending.goto(URL + '#/workouts');
   await pending.waitForFunction(function () {
     var text = document.body.innerText;
     return text.indexOf('Pending edit') !== -1 && text.indexOf('You can edit it') !== -1 && text.indexOf('Server name') === -1;

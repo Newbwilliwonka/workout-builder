@@ -163,7 +163,7 @@ async function shot(page, name) {
   enthusiast.on('pageerror', function (err) { errors.push('enthusiast ' + err); });
   await enthusiast.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
   await stub(enthusiast, 'enthusiast');
-  await enthusiast.goto(URL + '#/');
+  await enthusiast.goto(URL + '#/workouts');
   await enthusiast.waitForSelector('#calendar-open');
   assert.strictEqual(await enthusiast.$('#circuits-open'), null);
   await shot(enthusiast, 'home-before.png');
@@ -172,7 +172,7 @@ async function shot(page, name) {
   trainerOnly.on('pageerror', function (err) { errors.push('trainer ' + err); });
   await trainerOnly.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
   await stub(trainerOnly, 'trainer', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
-  await trainerOnly.goto(URL + '#/');
+  await trainerOnly.goto(URL + '#/workouts');
   await trainerOnly.waitForSelector('#circuits-open');
   await trainerOnly.click('#circuits-open');
   await trainerOnly.waitForSelector('#level-note');
@@ -210,7 +210,7 @@ async function shot(page, name) {
     localStorage.removeItem('wb.workoutOwner.v1');
     localStorage.setItem(key, raw);
   }, M.STORAGE_KEY, JSON.stringify(seeded));
-  await page.goto(URL + '#/');
+  await page.goto(URL + '#/workouts');
   await page.waitForSelector('#circuits-open');
   const home = await page.$eval('#circuits-open', function (el) {
     return { text: el.textContent, action: el.getAttribute('data-a'), type: el.type };
@@ -636,7 +636,7 @@ async function shot(page, name) {
   await page.waitForSelector('#circuit-new');
   await page.click('[data-act=run]');
   await page.waitForFunction(function () { return location.hash.indexOf('/prepare') !== -1; });
-  await page.evaluate(function () { location.hash = '#/'; });
+  await page.evaluate(function () { location.hash = '#/workouts'; });
   await page.waitForSelector('#calendar-open');
   await page.evaluate(function () {
     window.__circuits.push({
@@ -658,7 +658,7 @@ async function shot(page, name) {
   });
   assert.strictEqual(await page.$eval('[data-circuit="22222222-2222-4222-8222-222222222222"] [data-act=up]', function (el) { return el.disabled; }), true);
   assert.strictEqual(await page.$eval('[data-circuit="11111111-1111-4111-8111-111111111111"] [data-act=down]', function (el) { return el.disabled; }), true);
-  await page.evaluate(function () { location.hash = '#/'; });
+  await page.evaluate(function () { location.hash = '#/workouts'; });
   await page.waitForSelector('#calendar-open');
   await page.evaluate(function () { location.hash = '#/circuits'; });
   await page.waitForFunction(function () {
@@ -670,7 +670,7 @@ async function shot(page, name) {
     return document.getElementById('toast').textContent === 'Deleted' && document.querySelectorAll('[data-circuit]').length === 1;
   });
 
-  await page.evaluate(function () { location.hash = '#/'; });
+  await page.evaluate(function () { location.hash = '#/workouts'; });
   await page.waitForSelector('#calendar-open');
   await page.click('#calendar-open');
   await page.waitForSelector('#pv-client');
@@ -768,7 +768,7 @@ async function shot(page, name) {
         return row && row.pending && row.invites && row.invites.indexOf('22222222-2222-4222-8222-222222222222') !== -1;
       });
   });
-  await page.evaluate(function () { window.__failEntry = 'Invite only linked clients.'; window.__calls = []; location.hash = '#/'; });
+  await page.evaluate(function () { window.__failEntry = 'Invite only linked clients.'; window.__calls = []; location.hash = '#/workouts'; });
   await page.waitForSelector('#calendar-open');
   await page.evaluate(function () { location.hash = '#/programs'; });
   await page.waitForFunction(function () {
@@ -779,7 +779,7 @@ async function shot(page, name) {
       && rows.some(function (row) { return row && row.pending && row.invites && row.invites.length; });
   });
   await page.evaluate(function () { window.__failEntry = false; window.__calls = []; });
-  await page.evaluate(function () { location.hash = '#/'; });
+  await page.evaluate(function () { location.hash = '#/workouts'; });
   await page.waitForSelector('#calendar-open');
   await page.evaluate(function () { location.hash = '#/programs'; });
   await page.waitForFunction(function () {
@@ -1068,7 +1068,7 @@ async function shot(page, name) {
       circuit_name: 'Evening class',
       trainer_name: 'Coach Lee'
     }];
-    location.hash = '#/';
+    location.hash = '#/workouts';
   });
   await enthusiast.waitForSelector('#calendar-open');
   await enthusiast.evaluate(function () { location.hash = '#/programs'; });

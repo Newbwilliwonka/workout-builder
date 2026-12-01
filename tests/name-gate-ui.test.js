@@ -113,7 +113,7 @@ const TIERS = ['free_client', 'enthusiast', 'trainer', 'master_trainer'];
   }
 
   async function locked(p) {
-    await p.goto(URL + '#/', { waitUntil: 'domcontentloaded' });
+    await p.goto(URL + '#/workouts', { waitUntil: 'domcontentloaded' });
     await p.waitForFunction(function () {
       var sheet = document.getElementById('profile-sheet');
       return location.hash.indexOf('#/account') === 0

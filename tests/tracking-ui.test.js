@@ -95,7 +95,7 @@ async function openPage(browser, membership, payload) {
   });
   const payload = remoteHistory();
   const page = await openPage(browser, 'enthusiast', payload);
-  await page.goto(URL + '#/', { waitUntil: 'domcontentloaded' });
+  await page.goto(URL + '#/workouts', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#tracking-open');
   await page.setViewport({ width: 320, height: 700, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   const narrow = await page.$eval('#tracking-open', function (el) {
