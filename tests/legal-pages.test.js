@@ -36,6 +36,14 @@ var tocRule = css.slice(css.indexOf('.legal-toc{'), css.indexOf('}', css.indexOf
 assert.strictEqual(tocRule.indexOf('border:1px'), -1);
 assert.strictEqual(tocRule.indexOf('background:#f8fafc'), -1);
 assert.strictEqual(css.indexOf('.legal-who'), -1);
+assert.ok(css.indexOf('html.legal-page,html.legal-page body{background:#ffffff') !== -1);
+var barRule = css.slice(css.indexOf('.legal-bar{'), css.indexOf('}', css.indexOf('.legal-bar{')));
+assert.ok(barRule.indexOf('background:#ffffff') !== -1, barRule);
+assert.ok(barRule.indexOf('border-bottom:1px solid #e5e7eb') !== -1, barRule);
+assert.strictEqual(barRule.indexOf('background:#111827'), -1);
+assert.ok(css.indexOf('.legal-card a{color:#374151') !== -1);
+assert.ok(css.indexOf('.legal-date{margin:8px 0 0;color:#6b7280') !== -1);
+assert.strictEqual(css.indexOf('.legal-brand b{color:#60a5fa'), -1);
 
 function pageOk(html, title, otherHref, otherLabel) {
   assert.ok(html.indexOf('<html lang="en" class="legal-page">') === 0 || html.indexOf('<html lang="en" class="legal-page">') > 0);

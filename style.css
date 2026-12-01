@@ -1087,43 +1087,44 @@ select.fb-pill.is-fixed{background-color:#dcfce7;color:#166534}
 .fb-note{margin:6px 0 0;color:var(--mute);font-size:13px}
 .fb-reply textarea{min-height:88px}
 
-/* Standalone privacy and terms pages. They share the site type and the dark bar. */
-html.legal-page{background:#c5d4e6}
+/* Standalone privacy and terms pages: a plain white document, not the app chrome. */
+html.legal-page,html.legal-page body{background:#ffffff;color:#1f2937}
 html.legal-page body::before,
 html.legal-page body::after{content:none;background:none}
-html.legal-page main.legal-main{max-width:720px;margin:0 auto;padding:20px 16px 56px}
-.legal-bar{position:sticky;top:0;z-index:6;background:#111827;color:#fff}
+html.legal-page main.legal-main{max-width:720px;margin:0 auto;padding:28px 20px 64px}
+.legal-bar{position:sticky;top:0;z-index:6;background:#ffffff;color:#111827;border-bottom:1px solid #e5e7eb}
 .legal-bar .legal-shell{display:flex;align-items:center;gap:8px;min-height:52px;max-width:1100px;margin:0 auto;padding:0 12px 0 16px}
-.legal-brand{flex:1;min-width:0;font-size:17px;font-weight:800;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff}
-.legal-brand b{color:#60a5fa;font-weight:800}
-.legal-bar a{flex:0 1 auto;max-width:58%;color:#fff;font-size:14px;font-weight:600;line-height:1.25;text-align:right;text-decoration:none;padding:8px 0 8px 8px;white-space:normal}
-.legal-card{background:transparent;color:var(--ink);border:0;border-radius:0;box-shadow:none;padding:4px 0 8px;font-size:15px;line-height:1.6;overflow-wrap:break-word}
-.legal-card h1{margin:0;font-size:28px;line-height:1.2;letter-spacing:-.02em;font-weight:800}
-.legal-date{margin:8px 0 0;color:var(--mute);font-size:14px;font-weight:600}
+.legal-brand{flex:1;min-width:0;font-size:17px;font-weight:700;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#111827}
+.legal-brand b{color:#111827;font-weight:700}
+.legal-bar a{flex:0 1 auto;max-width:58%;color:#374151;font-size:14px;font-weight:500;line-height:1.25;text-align:right;text-decoration:underline;text-underline-offset:2px;padding:8px 0 8px 8px;white-space:normal}
+.legal-bar a:hover{color:#111827}
+.legal-card{background:transparent;color:#1f2937;border:0;border-radius:0;box-shadow:none;padding:4px 0 8px;font-size:15px;line-height:1.6;overflow-wrap:break-word}
+.legal-card h1{margin:0;font-size:28px;line-height:1.2;letter-spacing:-.02em;font-weight:700;color:#111827}
+.legal-date{margin:8px 0 0;color:#6b7280;font-size:14px;font-weight:500}
 .legal-also{margin:12px 0 0}
-.legal-card a{color:var(--pri);font-weight:600;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
-.legal-card a:hover{text-decoration:underline}
-.legal-toc{margin:28px 0 4px;padding:18px 0 0;background:none;border:0;border-top:1px solid rgba(17,24,39,.14);border-radius:0}
-.legal-toc>p:not(.legal-toc-more){margin:0 0 10px;font-size:18px;line-height:1.3;font-weight:800;letter-spacing:-.01em;text-transform:none;color:var(--ink)}
+.legal-card a{color:#374151;font-weight:500;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
+.legal-card a:hover{color:#111827}
+.legal-toc{margin:28px 0 4px;padding:18px 0 0;background:none;border:0;border-top:1px solid #e5e7eb;border-radius:0}
+.legal-toc>p:not(.legal-toc-more){margin:0 0 10px;font-size:18px;line-height:1.3;font-weight:700;letter-spacing:-.01em;text-transform:none;color:#111827}
 .legal-toc ol{margin:0;padding:0 0 0 1.25em;columns:2;column-gap:28px}
 .legal-toc li{margin:0 0 6px;break-inside:avoid}
-.legal-toc a,.legal-toc-more a{font-weight:600;font-size:15px}
+.legal-toc a,.legal-toc-more a{font-weight:500;font-size:15px}
 .legal-toc-more{margin:8px 0 0;font-size:15px}
-.legal-card h2{margin:0 0 8px;padding-top:22px;border-top:1px solid rgba(17,24,39,.14);font-size:18px;line-height:1.3;font-weight:800;letter-spacing:-.01em;scroll-margin-top:84px}
+.legal-card h2{margin:0 0 8px;padding-top:22px;border-top:1px solid #e5e7eb;font-size:18px;line-height:1.3;font-weight:700;letter-spacing:-.01em;color:#111827;scroll-margin-top:84px}
 .legal-card section{margin-top:26px}
-.legal-card h3{margin:16px 0 6px;font-size:15px;line-height:1.35;font-weight:800}
+.legal-card h3{margin:16px 0 6px;font-size:15px;line-height:1.35;font-weight:700;color:#111827}
 .legal-card p{margin:8px 0}
-.legal-contact{margin:4px 0 8px;font-weight:400;line-height:1.45}
+.legal-contact{margin:4px 0 8px;font-weight:400;line-height:1.45;color:#1f2937}
 .legal-card ul{margin:8px 0 12px;padding-left:1.25em}
 .legal-card li{margin:5px 0}
 .legal-card section[id]{scroll-margin-top:84px}
 .legal-table-wrap{overflow-x:auto;margin:12px 0 4px;-webkit-overflow-scrolling:touch}
 .legal-table{width:100%;border-collapse:collapse;font-size:14px;line-height:1.45}
-.legal-table th,.legal-table td{text-align:left;vertical-align:top;padding:8px 12px 8px 0;border:0;border-bottom:1px solid rgba(17,24,39,.12)}
-.legal-table thead th{font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--mute);font-weight:800}
-.legal-table tbody th{width:34%;font-size:14px;letter-spacing:0;text-transform:none;color:var(--ink);font-weight:700}
+.legal-table th,.legal-table td{text-align:left;vertical-align:top;padding:8px 12px 8px 0;border:0;border-bottom:1px solid #e5e7eb}
+.legal-table thead th{font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#6b7280;font-weight:700}
+.legal-table tbody th{width:34%;font-size:14px;letter-spacing:0;text-transform:none;color:#111827;font-weight:700}
 .legal-policies ul{margin-bottom:0}
-.legal-card :focus-visible{outline:2px solid #93c5fd;outline-offset:2px}
+.legal-card :focus-visible{outline:2px solid #9ca3af;outline-offset:2px}
 @media (max-width:380px){
   .legal-bar .legal-shell{flex-wrap:wrap;row-gap:0;padding-top:8px;padding-bottom:6px}
   .legal-brand{flex:1 1 auto}
