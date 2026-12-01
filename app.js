@@ -3507,12 +3507,25 @@
     document.documentElement.classList.remove('wb-landing');
     syncChrome();
   }
+  function paintDeletedNotice() {
+    if (!landingEl) return;
+    var existing = document.getElementById('landing-deleted');
+    if (existing) return;
+    var msg = '';
+    try { msg = sessionStorage.getItem('wb.account.deleted') || ''; } catch (e) { msg = ''; }
+    if (!msg) return;
+    try { sessionStorage.removeItem('wb.account.deleted'); } catch (e2) {}
+    var wrap = landingEl.querySelector('.landing-wrap');
+    if (!wrap) return;
+    wrap.insertAdjacentHTML('afterbegin', '<p class="landing-deleted" id="landing-deleted">' + esc(msg) + '</p>');
+  }
   function showLanding() {
     if (!landingEl) return;
     document.documentElement.classList.remove('wb-app');
     document.documentElement.classList.add('wb-landing');
     fillLandingPlans();
     bindLandingShots();
+    paintDeletedNotice();
     backBtn.hidden = true;
     syncChrome();
   }
@@ -3885,6 +3898,18 @@
       if (!session) return goSignedOutHome();
       WBAuth.profile().then(function (profile) {
         if (!ownAccountPage()) return;
+        var settle = profile && profile.trainer_left_grace_until && WBAuth.settleTrainerGrace
+          ? WBAuth.settleTrainerGrace()
+          : Promise.resolve(null);
+        return Promise.resolve(settle).then(function (settled) {
+          if (settled && profile) {
+            if (settled.membership) profile.membership = settled.membership;
+            profile.trainer_left_grace_until = settled.trainerLeftGraceUntil || null;
+          }
+          return profile;
+        }, function () { return profile; });
+      }).then(function (profile) {
+        if (!profile || !ownAccountPage()) return;
         if (!WBMembership.hasDesignated(profile) && hashParam('checkout') !== 'success') return go('#/subscriptions');
         var rosterP = WBAuth.roster ? WBAuth.roster() : Promise.resolve({ role: null });
         var connP = WBAuth.myConnection ? WBAuth.myConnection() : Promise.resolve(null);
@@ -5012,7 +5037,8 @@
         '<span class="settings-ext" aria-hidden="true">' + settingsIcon('ext') + '</span>', 'button');
     }
     h += settingsRow('settings-download', 'down', 'Download my data', 'Export a copy of your workouts and history', soonPill(), 'div');
-    h += settingsRow('settings-delete', 'trash', 'Delete account', 'Permanently wipe your data and close your account', soonPill(), 'div');
+    h += settingsRow('settings-delete', 'trash', 'Delete account', 'Permanently wipe your data and close your account',
+      '<span class="settings-chev" aria-hidden="true">›</span>', 'button');
     h += '</div>';
     return h;
   }
@@ -5087,7 +5113,155 @@
     app.onchange = null;
     app.onclick = function (e) {
       if (e.target && e.target.closest && e.target.closest('#account-billing')) return openAccountBilling(e);
+      if (e.target && e.target.closest && e.target.closest('#settings-delete')) return openDeleteAccount(profile || {});
     };
+  }
+  var deleteBusy = false;
+  function deleteNoteInput(profile) {
+    var membership = profile && profile.membership;
+    return {
+      paidStripe: stripePaid(profile),
+      betaLocked: !!(profile && profile.beta_locked === true),
+      trainer: membership === 'trainer' || membership === 'master_trainer'
+    };
+  }
+  function closeDeleteAccount() {
+    if (deleteBusy) return;
+    var sheet = document.getElementById('delete-account-sheet');
+    if (sheet) sheet.remove();
+  }
+  function syncDeleteSubmit() {
+    var btn = document.getElementById('delete-account-go');
+    var password = document.getElementById('delete-password');
+    var confirmText = document.getElementById('delete-confirm');
+    if (!btn || !window.WBDeleteAccount) return;
+    btn.disabled = deleteBusy || !WBDeleteAccount.canSubmit(password && password.value, confirmText && confirmText.value);
+  }
+  function showDeleteError(msg) {
+    var host = document.querySelector('#delete-account-sheet .pv-sheet-card');
+    if (!host) return;
+    var old = document.getElementById('delete-account-err');
+    if (old) old.remove();
+    var go = document.getElementById('delete-account-go');
+    var html = '<p class="errs" id="delete-account-err">' + esc(msg) + '</p>';
+    if (go) go.insertAdjacentHTML('beforebegin', html);
+    else host.insertAdjacentHTML('beforeend', html);
+  }
+  function paintDeleteSheet(profile, admin) {
+    if (!accountSettingsPage()) return;
+    var old = document.getElementById('delete-account-sheet');
+    if (old) old.remove();
+    var h = '<div class="pv-sheet" id="delete-account-sheet">';
+    h += '<div class="pv-sheet-card" role="dialog" aria-modal="true" aria-labelledby="delete-account-title">';
+    h += '<h3 id="delete-account-title">Delete account</h3>';
+    if (admin) {
+      h += '<p class="delete-admin" id="delete-admin-note">The admin account cannot be deleted from the app.</p>';
+      h += '<button type="button" id="delete-account-cancel">Cancel</button>';
+    } else {
+      var notes = window.WBDeleteAccount ? WBDeleteAccount.deleteNotes(deleteNoteInput(profile)) : [];
+      h += '<div class="delete-warn" id="delete-warn">';
+      notes.forEach(function (note) {
+        h += '<p data-note="' + esc(note.id) + '">' + esc(note.text) + '</p>';
+      });
+      h += '</div>';
+      h += '<label for="delete-password">Password</label>';
+      h += '<input id="delete-password" type="password" autocomplete="current-password" required>';
+      h += '<label for="delete-confirm">Type DELETE to confirm</label>';
+      h += '<input id="delete-confirm" type="text" autocomplete="off" spellcheck="false" required>';
+      h += '<button type="button" id="delete-account-go" disabled>Delete my account</button>';
+      h += '<button type="button" id="delete-account-cancel">Cancel</button>';
+    }
+    h += '</div></div>';
+    app.insertAdjacentHTML('beforeend', h);
+    var sheet = document.getElementById('delete-account-sheet');
+    if (!sheet) return;
+    sheet.addEventListener('click', function (e) {
+      if (e.target && e.target.id === 'delete-account-sheet') closeDeleteAccount();
+    });
+    sheet.addEventListener('input', syncDeleteSubmit);
+    sheet.addEventListener('click', function (e) {
+      if (e.target && e.target.closest && e.target.closest('#delete-account-cancel')) return closeDeleteAccount();
+      if (e.target && e.target.closest && e.target.closest('#delete-account-go')) return submitDeleteAccount();
+    });
+  }
+  function openDeleteAccount(profile) {
+    if (document.getElementById('delete-account-sheet') || deleteBusy) return;
+    var sessionP = WBAuth.session ? WBAuth.session() : Promise.resolve(null);
+    var adminP = WBAuth.accountIsAdmin ? WBAuth.accountIsAdmin() : Promise.resolve(false);
+    Promise.all([
+      Promise.resolve(sessionP).then(function (session) { return session; }, function () { return null; }),
+      Promise.resolve(adminP).then(function (flag) { return flag === true; }, function () { return false; })
+    ]).then(function (pair) {
+      if (!accountSettingsPage()) return;
+      var session = pair[0];
+      var mail = session && session.user && session.user.email;
+      var admin = pair[1] || !!(window.WBProfile && WBProfile.isAdminEmail(mail));
+      paintDeleteSheet(profile, admin);
+    });
+  }
+  function clearStoredAccount() {
+    try {
+      var keys = [];
+      for (var i = 0; i < localStorage.length; i++) {
+        var key = localStorage.key(i) || '';
+        if (key.indexOf('wb.') === 0 || key.indexOf('-auth-token') !== -1) keys.push(key);
+      }
+      keys.forEach(function (key) { localStorage.removeItem(key); });
+    } catch (e) {}
+  }
+  function finishDeletedAccount() {
+    signingOut = true;
+    signedInNow = false;
+    deleteBusy = false;
+    var sheet = document.getElementById('delete-account-sheet');
+    if (sheet) sheet.remove();
+    var done = WBAuth.signOut ? WBAuth.signOut() : Promise.resolve();
+    return Promise.resolve(done).then(function () {}, function () {}).then(function () {
+      return wipeDeviceData();
+    }).then(function () {
+      clearStoredAccount();
+      try { sessionStorage.setItem('wb.account.deleted', 'Your account has been deleted.'); } catch (e) {}
+      signingOut = false;
+      if (location.hash === '' || location.hash === '#') showLanding();
+      else location.hash = '';
+    });
+  }
+  function submitDeleteAccount() {
+    if (deleteBusy || !window.WBDeleteAccount) return;
+    var passwordEl = document.getElementById('delete-password');
+    var confirmEl = document.getElementById('delete-confirm');
+    var password = passwordEl ? passwordEl.value : '';
+    var confirmText = confirmEl ? confirmEl.value : '';
+    if (!WBDeleteAccount.canSubmit(password, confirmText)) return;
+    if (!WBAuth.deleteAccount) {
+      showDeleteError('Account deletion is not available yet.');
+      return;
+    }
+    deleteBusy = true;
+    var sheet = document.getElementById('delete-account-sheet');
+    var btn = document.getElementById('delete-account-go');
+    if (sheet) sheet.classList.add('is-busy');
+    if (btn) {
+      btn.disabled = true;
+      btn.setAttribute('aria-busy', 'true');
+      btn.innerHTML = window.WBSpinner ? WBSpinner.html({ label: 'Deleting account' }) : 'Deleting…';
+    }
+    Promise.resolve(WBAuth.deleteAccount(password, confirmText)).then(function () {
+      return finishDeletedAccount();
+    }, function (err) {
+      deleteBusy = false;
+      if (sheet) sheet.classList.remove('is-busy');
+      if (btn) {
+        btn.removeAttribute('aria-busy');
+        btn.textContent = 'Delete my account';
+      }
+      syncDeleteSubmit();
+      var status = err && err.status;
+      var msg = (err && err.message) || 'Could not delete the account.';
+      if (status === 401) msg = 'That password is incorrect.';
+      if (status === 403) msg = 'The admin account cannot be deleted.';
+      showDeleteError(msg);
+    });
   }
   function drawAccount(session, profile, roster, conn) {
     var uid = (session && session.user && session.user.id) || '';
@@ -5110,6 +5284,14 @@
     var ent = WBMembership.entitlements(profile);
     var plan = ent.active ? ent.tier : WBMembership.tier(profile && profile.intended_plan);
     var h = '<div class="account-page">';
+    if (window.WBDeleteAccount && WBDeleteAccount.graceVisible(profile, conn, Date.now())) {
+      var grace = WBDeleteAccount.graceCopy(profile.trainer_left_grace_until, Date.now());
+      h += '<section class="grace-banner" id="trainer-left-banner">';
+      h += '<h3>' + esc(grace.title) + '</h3>';
+      h += '<p id="trainer-left-copy">' + esc(grace.body) + '</p>';
+      h += '<div class="actions"><button type="button" class="pri" id="trainer-left-find">Find a new trainer</button>';
+      h += '<button type="button" id="trainer-left-plan">Change subscription</button></div></section>';
+    }
     var pinMiss = takePinMiss();
     if (returned) h += '<div class="card" id="checkout-note">' + esc(returned) + '</div>';
     if (pinMiss) h += '<div class="errs" id="pin-save-note">' + esc(pinMiss) + '</div>';
@@ -5152,6 +5334,8 @@
       if (e.target.closest('#client-bio-save')) return saveBiometricsFromForm();
       if (e.target.closest('#bio-upgrade')) return go('#/subscriptions');
       if (e.target.closest('#bio-not-now')) { setFold('bio', false); return; }
+      if (e.target.closest('#trainer-left-find')) return go('#/hub/find');
+      if (e.target.closest('#trainer-left-plan')) return go('#/subscriptions');
       if (e.target.closest('#trainer-connected')) { openTrainerEnd(profile); return; }
       if (e.target.id === 'trainer-end' || e.target.closest('#trainer-end-no')) {
         var endModal = document.getElementById('trainer-end');
