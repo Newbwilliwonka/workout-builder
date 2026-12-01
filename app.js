@@ -3519,7 +3519,7 @@
   function renderSubscriptions(message, isError) {
     checkoutGen++;
     planBusy = false;
-    titleEl.textContent = 'Subscriptions';
+    titleEl.textContent = 'Change subscription';
     backBtn.hidden = true;
     showHeaderSignIn(false);
     app.innerHTML = '<p class="mute">Loading…</p>';
@@ -3577,7 +3577,9 @@
     if (pickedTier) h += '<p class="note" id="plan-pick">' + esc(planPickLine(pickedTier)) + '</p>';
     h += '<p class="beta-note">Beta pricing for the first 100 members.</p>';
     if (returned) h += '<div class="card" id="checkout-note">' + esc(returned) + '</div>';
+    if (titleEl) titleEl.textContent = 'Change subscription';
     WBMembership.TIERS.forEach(function (t) {
+      if (t.id === 'free_client' || t.inviteOnly) return;
       h += '<article class="card plan' + (t.recommended ? ' recommended' : '') + '">';
       h += '<div class="row"><h3 class="grow">' + esc(t.name) + '</h3>';
       var pills = '';
@@ -5003,7 +5005,7 @@
   function accountSettingsHtml(profile) {
     var h = '<div class="settings-page" id="account-settings">';
     h += settingsRow('settings-plan', 'book', 'Plan', planStatusLine(profile),
-      '<a href="#/subscriptions" id="settings-upgrade" class="settings-upgrade">Upgrade subscription</a>', 'div');
+      '<a href="#/subscriptions" id="settings-upgrade" class="settings-upgrade">Change subscription</a>', 'div');
     h += settingsRow('settings-appearance', 'sun', 'Appearance', 'Switch between light and dark mode', soonPill(), 'div');
     if (stripePaid(profile)) {
       h += settingsRow('account-billing', 'money', 'Manage billing', 'Payment method, invoices, and plan billing',

@@ -94,6 +94,31 @@ const names = { free_client: 'Free Client', enthusiast: 'Enthusiast', trainer: '
     await page.close();
   }
 
+  const PAID_PLANS = ['Enthusiast', 'Trainer', 'Master Trainer'];
+  async function menuUpgradeLabel(page) {
+    await page.click('#account-me');
+    await page.waitForSelector('#account-menu:not([hidden]) [data-menu="upgrade"]');
+    const label = await page.$eval('[data-menu="upgrade"]', function (el) {
+      return el.textContent.replace(/\s+/g, ' ').trim();
+    });
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(function () { return document.getElementById('account-menu').hidden; });
+    return label;
+  }
+  async function assertChangePage(page, label) {
+    await page.evaluate(function () { location.hash = '#/subscriptions'; });
+    await page.waitForFunction(function () {
+      return location.hash.indexOf('#/subscriptions') === 0
+        && document.getElementById('title').textContent === 'Change subscription'
+        && document.body.innerText.indexOf('Choose how you want to train') !== -1
+        && document.querySelectorAll('#app article.plan h3').length === 3;
+    });
+    const namesOnPage = await page.$$eval('#app article.plan h3', function (els) {
+      return els.map(function (el) { return el.textContent; });
+    });
+    assert.deepStrictEqual(namesOnPage, PAID_PLANS, label);
+  }
+
   const tiers = ['free_client', 'enthusiast', 'trainer', 'master_trainer'];
   for (let i = 0; i < tiers.length; i++) {
     const id = tiers[i];
@@ -104,14 +129,14 @@ const names = { free_client: 'Free Client', enthusiast: 'Enthusiast', trainer: '
     await page.waitForSelector('[data-a=new]');
     assert.strictEqual(await page.$eval('#title', function (el) { return el.textContent; }), 'Workouts');
     assert.strictEqual(await page.evaluate(function () { return location.hash; }), '#/workouts');
+    assert.strictEqual(await menuUpgradeLabel(page), 'Change subscription', id + ' menu');
     await page.evaluate(function () { location.hash = '#/tracking'; });
     await page.waitForFunction(function () { return location.hash.indexOf('#/tracking') === 0; });
     await page.evaluate(function () { location.hash = '#/messages'; });
     await page.waitForFunction(function () { return location.hash.indexOf('#/messages') === 0; });
     await page.evaluate(function () { location.hash = '#/hub'; });
     await page.waitForFunction(function () { return location.hash.indexOf('#/hub') === 0; });
-    await page.evaluate(function () { location.hash = '#/subscriptions'; });
-    await page.waitForFunction(function () { return location.hash.indexOf('#/subscriptions') === 0 && document.body.innerText.indexOf('Choose how you want to train') !== -1; });
+    await assertChangePage(page, id);
     await page.close();
   }
 
@@ -153,7 +178,7 @@ const names = { free_client: 'Free Client', enthusiast: 'Enthusiast', trainer: '
     };
   });
   assert.strictEqual(opened.expanded, 'true');
-  assert.deepStrictEqual(opened.items, ['Account', 'Account settings', 'Upgrade subscription', 'Sign out']);
+  assert.deepStrictEqual(opened.items, ['Account', 'Account settings', 'Change subscription', 'Sign out']);
   assert.strictEqual(opened.below, true);
   assert.strictEqual(opened.right, true);
   assert.strictEqual(opened.radius, '14px');
@@ -193,8 +218,13 @@ const names = { free_client: 'Free Client', enthusiast: 'Enthusiast', trainer: '
   await menuPage.click('#account-me');
   await menuPage.click('[data-menu="upgrade"]');
   await menuPage.waitForFunction(function () {
-    return location.hash === '#/subscriptions' && document.getElementById('account-menu').hidden;
+    return location.hash === '#/subscriptions'
+      && document.getElementById('account-menu').hidden
+      && document.getElementById('title').textContent === 'Change subscription';
   });
+  assert.deepStrictEqual(await menuPage.$$eval('#app article.plan h3', function (els) {
+    return els.map(function (el) { return el.textContent; });
+  }), ['Enthusiast', 'Trainer', 'Master Trainer']);
   await menuPage.click('#account-me');
   await menuPage.click('#menu-signout');
   await menuPage.waitForFunction(function () {
@@ -248,7 +278,7 @@ const names = { free_client: 'Free Client', enthusiast: 'Enthusiast', trainer: '
   const freeView = await readSettings(free);
   assert.deepStrictEqual(freeView.rows.map(function (row) { return row.id; }), ['settings-plan', 'settings-appearance', 'settings-download', 'settings-delete']);
   assert.strictEqual(freeView.rows[0].line, 'Free Client · Free');
-  assert.strictEqual(freeView.upgrade, 'Upgrade subscription');
+  assert.strictEqual(freeView.upgrade, 'Change subscription');
   assert.strictEqual(freeView.href, '#/subscriptions');
   assert.ok(freeView.weight === '500' || freeView.weight === '500');
   assert.strictEqual(freeView.deco, 'none');
@@ -280,7 +310,10 @@ const names = { free_client: 'Free Client', enthusiast: 'Enthusiast', trainer: '
     await comp.waitForSelector('#settings-plan-line');
     assert.strictEqual(await comp.$eval('#settings-plan-line', function (el) { return el.textContent; }), names[id] + ' · Complimentary');
     assert.strictEqual(await comp.$('#account-billing'), null);
+    assert.strictEqual(await comp.$eval('#settings-upgrade', function (el) { return el.textContent.trim(); }), 'Change subscription');
     assert.strictEqual(await comp.$eval('#settings-upgrade', function (el) { return el.getAttribute('href'); }), '#/subscriptions');
+    assert.strictEqual(await menuUpgradeLabel(comp), 'Change subscription', id + ' complimentary menu');
+    await assertChangePage(comp, id + ' complimentary');
     await comp.close();
 
     const bill = await settingsOf(profile(id, paid[id]));
@@ -288,6 +321,7 @@ const names = { free_client: 'Free Client', enthusiast: 'Enthusiast', trainer: '
     const order = await bill.$$eval('#account-settings > .settings-row', function (els) { return els.map(function (el) { return el.id; }); });
     assert.deepStrictEqual(order, ['settings-plan', 'settings-appearance', 'account-billing', 'settings-download', 'settings-delete']);
     assert.strictEqual(await bill.$eval('#settings-plan-line', function (el) { return el.textContent; }), names[id] + ' · ' + prices[id]);
+    assert.strictEqual(await bill.$eval('#settings-upgrade', function (el) { return el.textContent.trim(); }), 'Change subscription');
     assert.strictEqual(await bill.$eval('#account-billing .mute', function (el) { return el.textContent; }), 'Payment method, invoices, and plan billing');
     await bill.close();
   }

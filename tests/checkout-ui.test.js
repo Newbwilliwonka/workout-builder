@@ -91,8 +91,9 @@ const paying = {
       was: Array.prototype.map.call(root.querySelectorAll('.was'), function (el) { return el.textContent; }),
       now: Array.prototype.map.call(root.querySelectorAll('.now'), function (el) { return el.textContent; }),
       betaPills: root.querySelectorAll('.pill.amber').length,
-      freeName: free.querySelector('h3').textContent,
-      freeButton: !!free.querySelector('button'),
+      title: document.getElementById('title').textContent,
+      names: Array.prototype.map.call(root.querySelectorAll('article.plan h3'), function (el) { return el.textContent; }),
+      firstName: free.querySelector('h3').textContent,
       invite: !!document.getElementById('invite-code'),
       redeem: !!document.getElementById('redeem'),
       text: document.body.innerText
@@ -111,10 +112,11 @@ const paying = {
   assert.strictEqual(offered.foot, "You'll finish payment on Stripe Checkout.");
   assert.strictEqual(offered.beta, 'Beta pricing for the first 100 members.');
   assert.deepStrictEqual(offered.was, ['$19.99', '$39.99', '$59.99']);
-  assert.deepStrictEqual(offered.now, ['Free', '$9.99', '$19.99', '$29.99']);
+  assert.deepStrictEqual(offered.now, ['$9.99', '$19.99', '$29.99']);
   assert.strictEqual(offered.betaPills, 3);
-  assert.strictEqual(offered.freeName, 'Free Client');
-  assert.strictEqual(offered.freeButton, false);
+  assert.strictEqual(offered.title, 'Change subscription');
+  assert.deepStrictEqual(offered.names, ['Enthusiast', 'Trainer', 'Master Trainer']);
+  assert.strictEqual(offered.firstName, 'Enthusiast');
   assert.strictEqual(offered.invite, false);
   assert.strictEqual(offered.redeem, false);
   await fresh.screenshot({ path: OUT + '/subscriptions-no-plan.png' });
@@ -252,8 +254,8 @@ const paying = {
   assert.ok(subscribed.nextClass.indexOf('amber') !== -1);
   assert.strictEqual(subscribed.manage, 'Manage billing');
   assert.strictEqual(subscribed.color, 'rgb(37, 99, 235)');
+  assert.strictEqual(await current.$eval('#title', function (el) { return el.textContent; }), 'Change subscription');
   assert.deepStrictEqual(subscribed.articles, [
-    { name: 'Free Client', button: '', billing: '' },
     { name: 'Enthusiast', button: 'Switch to Enthusiast', billing: '' },
     { name: 'Trainer', button: 'Manage billing', billing: 'portal' },
     { name: 'Master Trainer', button: 'Upgrade to Master Trainer', billing: '' }
@@ -357,7 +359,7 @@ const paying = {
     return document.getElementById('settings-plan-line').textContent === 'Trainer · $19.99 / month'
       && !document.getElementById('settings-plan-line').textContent.match(/Ends/)
       && document.getElementById('account-billing').textContent.indexOf('Manage billing') !== -1
-      && document.getElementById('settings-upgrade').textContent === 'Upgrade subscription'
+      && document.getElementById('settings-upgrade').textContent === 'Change subscription'
       && document.getElementById('settings-upgrade').getAttribute('href') === '#/subscriptions';
   });
   const ending = await open(Object.assign({}, paying, { cancel_at: '2099-12-27T12:00:00.000Z' }));
@@ -557,13 +559,12 @@ const paying = {
   await show(switching, '#/subscriptions');
   await switching.waitForSelector('#switch-master_trainer');
   const offers = await switching.evaluate(function () {
-    var free = document.querySelector('article.plan');
     return {
       down: document.getElementById('switch-enthusiast').textContent,
       up: document.getElementById('switch-master_trainer').textContent,
       downDir: document.getElementById('switch-enthusiast').getAttribute('data-switch-dir'),
       upDir: document.getElementById('switch-master_trainer').getAttribute('data-switch-dir'),
-      freeButton: !!free.querySelector('button'),
+      names: Array.prototype.map.call(document.querySelectorAll('#app article.plan h3'), function (el) { return el.textContent; }),
       manage: document.querySelector('[data-billing=portal]').textContent
     };
   });
@@ -571,7 +572,7 @@ const paying = {
   assert.strictEqual(offers.up, 'Upgrade to Master Trainer');
   assert.strictEqual(offers.downDir, 'down');
   assert.strictEqual(offers.upDir, 'up');
-  assert.strictEqual(offers.freeButton, false);
+  assert.deepStrictEqual(offers.names, ['Enthusiast', 'Trainer', 'Master Trainer']);
   assert.strictEqual(offers.manage, 'Manage billing');
 
   await switching.click('#switch-enthusiast');
