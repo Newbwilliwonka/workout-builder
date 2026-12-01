@@ -509,29 +509,40 @@ async function shotEl(page, sel, file) {
         var next = day.nextElementSibling;
         var nb = next ? next.getBoundingClientRect() : null;
         return {
+          hasChecks: !!checks,
           inHeader: !!cb && cb.left >= hb.left - 1 && cb.right <= hb.right + 1 && cb.bottom <= hb.bottom + 1,
           inDay: !!cb && cb.right <= db.right + 1 && hb.right <= db.right + 1,
           clearOfNext: !cb || !nb || cb.right <= nb.left + 1,
+          todayOutsideLine: !today || !today.closest('.pv-date-line'),
           todayInHeader: !tb || (tb.right <= hb.right + 1 && tb.bottom <= hb.bottom + 1),
           todayShown: !!(today && getComputedStyle(today).display !== 'none')
         };
       }
       var today = document.querySelector('.pv-day.today');
-      var both = document.querySelector('.pv-day .pv-date-checks .pv-check.is-extra');
-      both = both ? both.closest('.pv-day') : null;
-      return { today: read(today), both: both ? read(both) : null };
+      var marked = [];
+      Array.prototype.forEach.call(document.querySelectorAll('.pv-day .pv-date-checks'), function (box) {
+        marked.push(read(box.closest('.pv-day')));
+      });
+      return { today: read(today), marked: marked };
     });
   }
   for (const width of [860, 1100]) {
     await enthusiast.setViewport({ width: width, height: 900 });
     const desk = await desktopMarks(enthusiast);
     assert.strictEqual(desk.today.todayShown, true, 'Today label at ' + width);
-    assert.strictEqual(desk.today.inHeader, true, 'today checks inside header at ' + width);
-    assert.strictEqual(desk.today.inDay, true, 'today checks inside day at ' + width);
-    assert.strictEqual(desk.today.clearOfNext, true, 'today checks spill at ' + width);
+    assert.strictEqual(desk.today.todayOutsideLine, true, 'Today stays off the check line at ' + width);
     assert.strictEqual(desk.today.todayInHeader, true, 'Today label spills at ' + width);
-    assert.strictEqual(desk.both.inHeader, true, 'both checks inside header at ' + width);
-    assert.strictEqual(desk.both.clearOfNext, true, 'both checks spill at ' + width);
+    assert.ok(desk.marked.length >= 3, 'marked days at ' + width);
+    desk.marked.forEach(function (row, i) {
+      assert.strictEqual(row.inHeader, true, 'checks inside header at ' + width + ' day ' + i);
+      assert.strictEqual(row.inDay, true, 'checks inside day at ' + width + ' day ' + i);
+      assert.strictEqual(row.clearOfNext, true, 'checks spill at ' + width + ' day ' + i);
+    });
+    if (desk.today.hasChecks) {
+      assert.strictEqual(desk.today.inHeader, true, 'today checks inside header at ' + width);
+      assert.strictEqual(desk.today.inDay, true, 'today checks inside day at ' + width);
+      assert.strictEqual(desk.today.clearOfNext, true, 'today checks spill at ' + width);
+    }
   }
   await enthusiast.setViewport({ width: 860, height: 900 });
   await showWeek(enthusiast);
