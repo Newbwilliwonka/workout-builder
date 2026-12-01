@@ -28,6 +28,14 @@ assert.strictEqual(landing.split('>Sign up / Sign in</a>').length - 1, 2);
 assert.strictEqual(landing.split('href="#/signin"').length - 1, 2);
 assert.ok(css.indexOf('html.wb-app #landing{display:none !important}') !== -1);
 assert.ok(css.indexOf('.landing-legal{') !== -1);
+var cardRule = css.slice(css.indexOf('.legal-card{'), css.indexOf('}', css.indexOf('.legal-card{')));
+assert.ok(cardRule.indexOf('box-shadow:none') !== -1, cardRule);
+assert.ok(cardRule.indexOf('background:transparent') !== -1, cardRule);
+assert.strictEqual(cardRule.indexOf('border-radius:14px'), -1);
+var tocRule = css.slice(css.indexOf('.legal-toc{'), css.indexOf('}', css.indexOf('.legal-toc{')));
+assert.strictEqual(tocRule.indexOf('border:1px'), -1);
+assert.strictEqual(tocRule.indexOf('background:#f8fafc'), -1);
+assert.strictEqual(css.indexOf('.legal-who'), -1);
 
 function pageOk(html, title, otherHref, otherLabel) {
   assert.ok(html.indexOf('<html lang="en" class="legal-page">') === 0 || html.indexOf('<html lang="en" class="legal-page">') > 0);
@@ -41,8 +49,21 @@ function pageOk(html, title, otherHref, otherLabel) {
   assert.ok(html.indexOf('30 N Gould St Ste N') !== -1);
   assert.ok(html.indexOf('Sheridan, WY 82801') !== -1);
   assert.ok(html.indexOf('href="mailto:support@coachtrainerapp.com"') !== -1);
-  assert.ok(html.indexOf('class="legal-who"') !== -1);
+  assert.strictEqual(html.indexOf('legal-who'), -1);
   assert.ok(html.indexOf('class="legal-toc"') !== -1);
+  var h1At = html.indexOf('<h1>');
+  var dateAt = html.indexOf('class="legal-date">Effective November 30, 2026');
+  var firstH2 = html.indexOf('<h2>');
+  assert.ok(h1At > 0 && h1At < dateAt && dateAt < firstH2);
+  var head = html.slice(h1At, firstH2);
+  assert.strictEqual(head.indexOf('30 N Gould'), -1);
+  assert.ok(head.indexOf('See also our') !== -1);
+  var contactAt = html.indexOf('id="contact"');
+  assert.ok(contactAt > firstH2);
+  var contact = html.slice(contactAt, contactAt + 700);
+  assert.ok(contact.indexOf('class="legal-contact"') !== -1);
+  assert.ok(contact.indexOf('Kinisi Athletics LLC<br>30 N Gould St Ste N, Sheridan, WY 82801') !== -1);
+  assert.ok(contact.indexOf('mailto:support@coachtrainerapp.com') !== -1);
   assert.strictEqual(html.indexOf('Draft for review'), -1);
   assert.strictEqual(html.toLowerCase().indexOf('checklist'), -1);
   assert.strictEqual(html.indexOf('supabase.js'), -1);
