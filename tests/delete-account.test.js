@@ -121,7 +121,9 @@ assert.ok(config.indexOf('[functions.delete-account]') !== -1);
   'avatars',
   'avatar.jpg',
   'grant_type=password',
-  'Do not deploy until William says so.'
+  'Do not deploy until William says so.',
+  'disconnectGoogle',
+  'disconnectUser'
 ].forEach(function (bit) {
   assert.ok(fn.indexOf(bit) !== -1 || shared.indexOf(bit) !== -1, bit);
 });
@@ -375,6 +377,24 @@ async function main() {
     return true;
   });
   assert.ok(failed.calls.some(function (row) { return row[0] === 'rollbackDeparture'; }));
+
+  const order = [];
+  const googleDb = dbMock({ profile: { membership: 'free_client' } });
+  await mod.deleteAccount({
+    userId: USER,
+    email: 'ada@example.com',
+    body: { password: 'secret', confirm: 'DELETE' },
+    db: googleDb,
+    verifyPassword: function () { return true; },
+    disconnectGoogle: async function (id) {
+      order.push('google:' + id);
+      throw new Error('google down');
+    }
+  });
+  assert.deepStrictEqual(order, ['google:' + USER]);
+  assert.ok(googleDb.calls.some(function (row) { return row[0] === 'deleteAuthUser'; }));
+  const prepareAt = googleDb.calls.findIndex(function (row) { return row[0] === 'prepareDeletion'; });
+  assert.ok(prepareAt >= 0);
 
   console.log('DELETE ACCOUNT OK');
 }

@@ -2,12 +2,13 @@
 // node tests/preview-ui.test.js [url]
 require('./programs-ui.test.js');
 
-// Add to Google Calendar sheet: computer button, phone share, and the copy fallback.
+// Google Calendar sheet: connect button, and the private-link fallback on every screen.
 const assert = require('assert');
 const M = require('../model.js');
 const pp = require('puppeteer-core');
 const URL = process.argv[2] || 'http://127.0.0.1:8787/';
-const PHONE_NOTE = 'Google\'s phone app can\'t add calendar links. Do it once on a computer: sign in at coachtrainerapp.com, tap Add to Google Calendar there, and it will sync to this phone on its own.';
+const INFO = 'We\'ll create a separate Coach Trainer calendar in your Google Calendar and keep your scheduled workouts updated automatically \u2014 without touching your personal calendar.';
+const SHEET = 'Google Calendar ' + INFO + ' Connect Google Calendar APPLE CALENDAR OR OUTLOOK Add a calendar link if you don\'t use Google Calendar. Copy link Send the link Reset link Close';
 const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
 const DESKTOP_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 const FEED_RE = /^https:\/\/thyrgloermygnezfareg\.supabase\.co\/functions\/v1\/calendar-feed\/[0-9a-f]{64}\.ics$/;
@@ -144,11 +145,12 @@ async function shareMode(page, mode) {
   await desktop.setUserAgent(DESKTOP_UA);
   await stub(desktop);
   await openSheet(desktop);
-  await desktop.waitForSelector('#pv-gcal-open');
+  await desktop.waitForSelector('#pv-gcal-connect:not([disabled])');
+  await desktop.waitForSelector('#pv-gcal-share:not([disabled])');
   const deskFeed = await feed(desktop);
   assert.ok(FEED_RE.test(deskFeed), deskFeed);
   const computer = await desktop.evaluate(function () {
-    var open = document.getElementById('pv-gcal-open');
+    var open = document.getElementById('pv-gcal-connect');
     var style = getComputedStyle(open);
     var close = document.querySelector('#pv-gcal-sheet [data-sheet=cancel]');
     return {
@@ -156,30 +158,29 @@ async function shareMode(page, mode) {
       tag: open.tagName,
       cls: open.className,
       label: open.textContent,
-      href: open.getAttribute('href') || '',
-      target: open.getAttribute('target') || '',
       bg: style.backgroundColor,
       color: style.color,
       weight: style.fontWeight,
       full: Math.abs(open.getBoundingClientRect().width - close.getBoundingClientRect().width) < 2,
       reset: document.getElementById('pv-gcal-reset').className,
       phone: window.WBPreview.calendarOnPhone(),
-      gone: !document.getElementById('pv-gcal-share') && !document.getElementById('pv-gcal-copy') && !document.getElementById('pv-gcal-link') && !document.getElementById('pv-gcal-how') && !document.getElementById('pv-gcal-phone')
+      copy: document.getElementById('pv-gcal-copy').textContent,
+      share: document.getElementById('pv-gcal-share').textContent,
+      gone: !document.getElementById('pv-gcal-open') && !document.getElementById('pv-gcal-sync') && !document.getElementById('pv-gcal-link')
     };
   });
   assert.strictEqual(computer.phone, false);
-  assert.strictEqual(computer.text, 'Add to Google Calendar Open Google Calendar Reset link Close');
-  assert.strictEqual(computer.tag, 'A');
+  assert.strictEqual(computer.text, SHEET);
+  assert.strictEqual(computer.tag, 'BUTTON');
   assert.strictEqual(computer.cls, 'pri');
-  assert.strictEqual(computer.label, 'Open Google Calendar');
-  assert.strictEqual(computer.target, '_blank');
-  assert.strictEqual(computer.href.indexOf('https://calendar.google.com/calendar/r?cid='), 0);
-  assert.strictEqual(decodeURIComponent(computer.href.split('cid=')[1]), deskFeed.replace('https://', 'webcal://'));
+  assert.strictEqual(computer.label, 'Connect Google Calendar');
   assert.strictEqual(computer.bg, 'rgb(37, 99, 235)');
   assert.strictEqual(computer.color, 'rgb(255, 255, 255)');
-  assert.strictEqual(computer.weight, '600');
+  assert.strictEqual(computer.weight, '700');
   assert.strictEqual(computer.full, true);
   assert.strictEqual(computer.reset, 'ghost');
+  assert.strictEqual(computer.copy, 'Copy link');
+  assert.strictEqual(computer.share, 'Send the link');
   assert.strictEqual(computer.gone, true);
   const helper = await desktop.evaluate(function () {
     var fn = window.WBPreview.calendarOnPhone;
@@ -209,17 +210,18 @@ async function shareMode(page, mode) {
   } catch (e) {}
   await stub(phone);
   await openSheet(phone);
-  await phone.waitForSelector('#pv-gcal-share');
+  await phone.waitForSelector('#pv-gcal-share:not([disabled])');
   const phoneFeed = await feed(phone);
   assert.ok(FEED_RE.test(phoneFeed), phoneFeed);
   const mobile = await phone.evaluate(function () {
-    var btn = document.getElementById('pv-gcal-share');
+    var btn = document.getElementById('pv-gcal-connect');
     var style = getComputedStyle(btn);
     var close = document.querySelector('#pv-gcal-sheet [data-sheet=cancel]');
     return {
       text: document.getElementById('pv-gcal-sheet').innerText.replace(/\s+/g, ' ').trim(),
-      note: document.getElementById('pv-gcal-phone').textContent,
+      note: document.getElementById('pv-gcal-info').textContent,
       label: btn.textContent,
+      share: document.getElementById('pv-gcal-share').textContent,
       cls: btn.className,
       bg: style.backgroundColor,
       color: style.color,
@@ -227,13 +229,14 @@ async function shareMode(page, mode) {
       full: Math.abs(btn.getBoundingClientRect().width - close.getBoundingClientRect().width) < 2,
       reset: document.getElementById('pv-gcal-reset').textContent,
       phone: window.WBPreview.calendarOnPhone(),
-      noOpen: !document.getElementById('pv-gcal-open') && !document.getElementById('pv-gcal-copy') && !document.getElementById('pv-gcal-link')
+      noOpen: !document.getElementById('pv-gcal-open') && !document.getElementById('pv-gcal-sync') && !document.getElementById('pv-gcal-link')
     };
   });
   assert.strictEqual(mobile.phone, true);
-  assert.strictEqual(mobile.note, PHONE_NOTE);
-  assert.strictEqual(mobile.text, 'Add to Google Calendar ' + PHONE_NOTE + ' Send the link to myself Reset link Close');
-  assert.strictEqual(mobile.label, 'Send the link to myself');
+  assert.strictEqual(mobile.note, INFO);
+  assert.strictEqual(mobile.text, SHEET);
+  assert.strictEqual(mobile.label, 'Connect Google Calendar');
+  assert.strictEqual(mobile.share, 'Send the link');
   assert.strictEqual(mobile.cls, 'pri');
   assert.strictEqual(mobile.bg, 'rgb(37, 99, 235)');
   assert.strictEqual(mobile.color, 'rgb(255, 255, 255)');

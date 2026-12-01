@@ -710,7 +710,7 @@
       (canEditHere() ? ' Drag a workout onto a day, or tap a day to choose one.' : '') + '</p>' +
       '<div class="pv-views"><div class="seg" id="pv-range-switch" role="group" aria-label="Week or month"><button type="button" data-cal="week" class="' + (state.view === 'week' ? 'on' : '') + '">Week</button>' +
       '<button type="button" data-cal="month" class="' + (state.view === 'month' ? 'on' : '') + '">Month</button></div>' +
-      '<button type="button" id="pv-gcal">Add to Google Calendar</button></div>' +
+      '<button type="button" id="pv-gcal">Google Calendar</button></div>' +
       legendHtml() + (state.view === 'month' ? monthHtml() : weekHtml()) + '</section></div>' + sheetHtml() + '</div>';
     return h;
   }
@@ -743,38 +743,73 @@
     if (touch > 1 && /Mac/i.test(ua + ' ' + platform)) return true;
     return false;
   }
-  var GCAL_PHONE_NOTE = 'Google\'s phone app can\'t add calendar links. Do it once on a computer: sign in at coachtrainerapp.com, tap Add to Google Calendar there, and it will sync to this phone on its own.';
+  var GCAL_DISCONNECT_NOTE = 'Disconnecting stops syncing and removes the Coach Trainer calendar from Google Calendar.';
+  var GCAL_RECONNECT = 'Google Calendar needs to be connected again.';
+  var GCAL_CONNECT_FAIL = 'Couldn\'t connect Google Calendar. Please try again.';
+  var GCAL_FALLBACK = 'Add a calendar link if you don\'t use Google Calendar.';
+  function gcalSpin(label) {
+    if (window.WBSpinner && WBSpinner.html) return WBSpinner.html({ label: label });
+    return '<span class="face-spin" role="status" aria-label="' + esc(label) + '"><img alt="" src="img/spinner-face.png"></span>';
+  }
   function gcalSheetHtml() {
     var sheet = state.sheet;
-    var phone = calendarOnPhone();
-    var h = '<div class="pv-sheet" id="pv-sheet"><div class="pv-sheet-card" id="pv-gcal-sheet" role="dialog" aria-label="Add to Google Calendar">';
-    h += '<h3 class="name">Add to Google Calendar</h3>';
+    var h = '<div class="pv-sheet" id="pv-sheet"><div class="pv-sheet-card" id="pv-gcal-sheet" role="dialog" aria-label="Google Calendar">';
+    h += '<h3 class="name">Google Calendar</h3>';
     if (sheet.status === 'signedout') {
-      h += '<p class="mute" id="pv-gcal-signin">Sign in to add your program to Google Calendar.</p>';
+      h += '<p class="mute" id="pv-gcal-signin">Sign in to connect Google Calendar.</p>';
       return h + '<button type="button" data-sheet="cancel">Close</button></div></div>';
     }
+    if (sheet.error) h += '<p class="errs" id="pv-gcal-error">' + esc(sheet.error) + '</p>';
     if (sheet.note) h += '<p class="mute" id="pv-gcal-note">' + esc(sheet.note) + '</p>';
-    if (sheet.error) h += '<p class="mute" id="pv-gcal-error">' + esc(sheet.error) + '</p>';
-    h += gcalActionsHtml(sheet, phone);
-    h += '<button type="button" class="ghost" data-gcal="reset" id="pv-gcal-reset">Reset link</button>';
+    if (sheet.connection === 'on') h += gcalConnectedHtml(sheet);
+    else h += gcalConnectHtml(sheet);
+    h += gcalFallbackHtml(sheet);
     h += '<button type="button" data-sheet="cancel">Close</button></div></div>';
     if (sheet.confirmReset) h += resetConfirmHtml();
+    if (sheet.confirmDisconnect) h += disconnectConfirmHtml(sheet);
     return h;
   }
-  function gcalActionsHtml(sheet, phone) {
-    var ready = sheet.status === 'ready' && sheet.url && sheet.openUrl;
-    if (phone) {
-      var note = '<p class="mute" id="pv-gcal-phone">' + esc(GCAL_PHONE_NOTE) + '</p>';
-      if (ready) return note + '<button type="button" class="pri" id="pv-gcal-share" data-gcal="share">Send the link to myself</button>';
-      if (sheet.status === 'error') return note + '<button type="button" class="pri" id="pv-gcal-share" data-gcal="retry">Send the link to myself</button>';
-      return note + '<button type="button" class="pri" id="pv-gcal-share" disabled>Send the link to myself</button>';
+  function gcalConnectHtml(sheet) {
+    var h = '<p class="gcal-info" id="pv-gcal-info">We\'ll create a separate <strong>Coach Trainer</strong> calendar in your Google Calendar and keep your scheduled workouts updated automatically \u2014 without touching your personal calendar.</p>';
+    if (sheet.busy === 'connect' || sheet.connection === 'unknown') {
+      h += '<button type="button" class="pri is-busy" id="pv-gcal-connect" disabled aria-busy="true">' + gcalSpin('Connecting') + '</button>';
+    } else {
+      h += '<button type="button" class="pri" id="pv-gcal-connect" data-gcal="connect">Connect Google Calendar</button>';
     }
-    if (ready) return '<a class="pri" id="pv-gcal-open" href="' + esc(sheet.openUrl) + '" target="_blank" rel="noopener noreferrer">Open Google Calendar</a>';
-    if (sheet.status === 'error') return '<button type="button" class="pri" id="pv-gcal-open" data-gcal="retry">Open Google Calendar</button>';
-    return '<button type="button" class="pri" id="pv-gcal-open" disabled>Open Google Calendar</button>';
+    return h;
+  }
+  function gcalConnectedHtml(sheet) {
+    var summary = sheet.summary || 'Coach Trainer';
+    var h = '<div class="gcal-status" id="pv-gcal-status"><div class="name">Connected \u00b7 ' + esc(summary) + '</div>';
+    h += '<p>Scheduled workouts sync automatically.</p></div>';
+    if (sheet.busy === 'disconnect') {
+      h += '<button type="button" class="gcal-outline is-busy" id="pv-gcal-disconnect" disabled aria-busy="true">' + gcalSpin('Disconnecting') + '</button>';
+    } else {
+      h += '<button type="button" class="gcal-outline" id="pv-gcal-disconnect" data-gcal="disconnect">Disconnect</button>';
+    }
+    h += '<p class="gcal-help" id="pv-gcal-disconnect-note">' + esc(GCAL_DISCONNECT_NOTE) + '</p>';
+    return h;
+  }
+  function gcalFallbackHtml(sheet) {
+    var ready = sheet.status === 'ready' && sheet.url;
+    var retry = sheet.status === 'error';
+    var action = ready ? '' : (retry ? 'retry' : '');
+    var disabled = !ready && !retry;
+    var h = '<div id="pv-gcal-fallback"><p class="gcal-kicker">APPLE CALENDAR OR OUTLOOK</p>';
+    h += '<p class="gcal-quiet">' + esc(GCAL_FALLBACK) + '</p><div class="gcal-row">';
+    h += '<button type="button" id="pv-gcal-copy"' + (disabled ? ' disabled' : '') + (action ? ' data-gcal="' + action + '"' : ' data-gcal="copy"') + '>Copy link</button>';
+    h += '<button type="button" id="pv-gcal-share"' + (disabled ? ' disabled' : '') + (action ? ' data-gcal="' + action + '"' : ' data-gcal="share"') + '>Send the link</button>';
+    h += '</div><button type="button" class="ghost" data-gcal="reset" id="pv-gcal-reset"' + (disabled ? ' disabled' : '') + '>Reset link</button></div>';
+    return h;
   }
   function resetConfirmHtml() {
     return '<div class="pl-modal" id="pv-gcal-reset-confirm" role="dialog" aria-label="Reset your calendar link?"><div class="card"><h3>Reset your calendar link?</h3><p class="mute">Your current link will stop working, and anyone who has it will no longer see your schedule. You\'ll need to add it to Google Calendar again on a computer.</p><button type="button" class="pri" id="pv-gcal-reset-yes" data-gcal="reset-yes">Yes, reset</button><button type="button" id="pv-gcal-reset-cancel" data-gcal="reset-cancel">Cancel</button></div></div>';
+  }
+  function disconnectConfirmHtml(sheet) {
+    var yes = sheet.busy === 'disconnect'
+      ? '<button type="button" class="gcal-danger is-busy" id="pv-gcal-disconnect-yes" disabled aria-busy="true">' + gcalSpin('Disconnecting') + '</button>'
+      : '<button type="button" class="gcal-danger" id="pv-gcal-disconnect-yes" data-gcal="disconnect-yes">Disconnect</button>';
+    return '<div class="pl-modal" id="pv-gcal-disconnect-confirm" role="dialog" aria-label="Disconnect Google Calendar?"><div class="card"><h3>Disconnect Google Calendar?</h3><p class="mute">' + esc(GCAL_DISCONNECT_NOTE) + '</p><button type="button" id="pv-gcal-disconnect-cancel" data-gcal="disconnect-cancel">Cancel</button>' + yes + '</div></div>';
   }
   function firstWord(value) {
     var raw = String(value || '').replace(/^\s+|\s+$/g, '');
@@ -1326,7 +1361,7 @@
       var id = entry ? (entry.getAttribute('data-entry') || entry.getAttribute('data-view-wo') || '') : '';
       return 'day:' + id;
     }
-    if (label === 'Add to Google Calendar') return 'gcal';
+    if (label === 'Google Calendar' || label === 'Add to Google Calendar') return 'gcal';
     return '';
   }
   function sheetStillOpen(key) {
@@ -2013,7 +2048,8 @@
     state.sheet.openUrl = WBCalendar.googleAddUrl(url);
     state.sheet.preview = !!preview;
     state.sheet.note = note || '';
-    state.sheet.error = '';
+    if (state.sheet.connection === 'reconnect' && !state.sheet.banner) state.sheet.error = GCAL_RECONNECT;
+    else state.sheet.error = state.sheet.banner || '';
     render();
   }
   function revealLinkField(url) {
@@ -2144,33 +2180,69 @@
   function showSignedOut() {
     if (!state || !state.sheet || state.sheet.type !== 'gcal') return;
     state.sheet.status = 'signedout';
+    state.sheet.connection = 'off';
     state.sheet.url = '';
     state.sheet.openUrl = '';
     state.sheet.preview = false;
     state.sheet.note = '';
     state.sheet.error = '';
+    state.sheet.busy = '';
     render();
   }
   function showFeedError() {
     if (!state || !state.sheet || state.sheet.type !== 'gcal') return;
     state.sheet.note = '';
-    state.sheet.error = FEED_FAIL_NOTE;
-    state.sheet.status = state.sheet.openUrl ? 'ready' : 'error';
+    state.sheet.error = state.sheet.banner || FEED_FAIL_NOTE;
+    state.sheet.status = state.sheet.url ? 'ready' : 'error';
     render();
   }
-  function openCalendar() {
+  function applyGoogleStatus(row) {
+    if (!state || !state.sheet || state.sheet.type !== 'gcal') return;
+    var connected = !!(row && row.connected && !row.needs_reconnect);
+    var reconnect = !!(row && row.needs_reconnect);
+    state.sheet.connection = connected ? 'on' : (reconnect ? 'reconnect' : 'off');
+    state.sheet.summary = (row && row.calendar_summary) || 'Coach Trainer';
+    if (reconnect && !state.sheet.banner) state.sheet.error = GCAL_RECONNECT;
+  }
+  function openCalendar(extra) {
     if (!state || !window.WBCalendar) return;
+    extra = extra || {};
     var zone = WBCalendar.deviceZone();
     var userId = state.userId || '';
     var saved = userId ? feedSaved(userId) : null;
-    state.sheet = { type: 'gcal', status: 'loading', url: '', openUrl: '', preview: false, note: '', error: '' };
+    state.sheet = {
+      type: 'gcal',
+      status: 'loading',
+      connection: 'unknown',
+      summary: 'Coach Trainer',
+      url: '',
+      openUrl: '',
+      preview: false,
+      note: '',
+      error: extra.banner || '',
+      banner: extra.banner || '',
+      confirmReset: false,
+      confirmDisconnect: false,
+      busy: ''
+    };
     render();
     if (!userId) { showSignedOut(); return; }
     var load = options && options.loadCalendar;
-    var pending = load
+    var loadGoogle = options && options.loadGoogle;
+    var feedP = load
       ? Promise.resolve().then(function () { return load(zone, saved && saved.token); })
       : Promise.reject(localFeedErr());
-    pending.then(function (row) {
+    var googleP = loadGoogle
+      ? Promise.resolve().then(function () { return loadGoogle(); })
+      : Promise.resolve({ connected: false, needs_reconnect: false, calendar_summary: 'Coach Trainer' });
+    googleP.then(function (row) {
+      applyGoogleStatus(row);
+      if (state && state.sheet && state.sheet.type === 'gcal') render();
+    }, function () {
+      applyGoogleStatus(null);
+      if (state && state.sheet && state.sheet.type === 'gcal') render();
+    });
+    feedP.then(function (row) {
       if (!row || !WBCalendar.validToken(row.token)) throw localFeedErr();
       feedRemember(userId, row);
       showFeed(row, !!row.preview, '');
@@ -2184,6 +2256,64 @@
         return;
       }
       showFeedError();
+    });
+  }
+  function connectGoogle() {
+    if (!state || !state.sheet || state.sheet.type !== 'gcal' || state.sheet.busy) return;
+    if (!state.userId) { showSignedOut(); return; }
+    var start = options && options.startGoogle;
+    state.sheet.busy = 'connect';
+    state.sheet.confirmDisconnect = false;
+    render();
+    var origin = '';
+    try { origin = location.origin; } catch (e) {}
+    var pending = start
+      ? Promise.resolve().then(function () { return start(origin); })
+      : Promise.reject(new Error(GCAL_CONNECT_FAIL));
+    pending.then(function (row) {
+      if (!row || !row.url) throw new Error(GCAL_CONNECT_FAIL);
+      location.href = row.url;
+    }, function (err) {
+      if (!state || !state.sheet || state.sheet.type !== 'gcal') return;
+      state.sheet.busy = '';
+      state.sheet.error = (err && err.message) || GCAL_CONNECT_FAIL;
+      render();
+    });
+  }
+  function askDisconnect() {
+    if (!state || !state.sheet || state.sheet.type !== 'gcal' || state.sheet.busy) return;
+    if (state.sheet.connection !== 'on') return;
+    state.sheet.confirmDisconnect = true;
+    render();
+  }
+  function dismissDisconnect() {
+    if (!state || !state.sheet || state.sheet.type !== 'gcal' || state.sheet.busy) return;
+    state.sheet.confirmDisconnect = false;
+    render();
+  }
+  function confirmDisconnect() {
+    if (!state || !state.sheet || state.sheet.type !== 'gcal' || state.sheet.busy) return;
+    var go = options && options.disconnectGoogle;
+    state.sheet.busy = 'disconnect';
+    state.sheet.confirmDisconnect = true;
+    render();
+    var pending = go
+      ? Promise.resolve().then(function () { return go(); })
+      : Promise.reject(new Error('Could not disconnect Google Calendar.'));
+    pending.then(function () {
+      if (!state || !state.sheet || state.sheet.type !== 'gcal') return;
+      state.sheet.busy = '';
+      state.sheet.confirmDisconnect = false;
+      state.sheet.connection = 'off';
+      state.sheet.summary = 'Coach Trainer';
+      state.sheet.error = '';
+      state.sheet.banner = '';
+      render();
+    }, function (err) {
+      if (!state || !state.sheet || state.sheet.type !== 'gcal') return;
+      state.sheet.busy = '';
+      state.sheet.error = (err && err.message) || 'Could not disconnect Google Calendar.';
+      render();
     });
   }
   function askResetCalendarLink() {
@@ -2275,15 +2405,21 @@
     var gcalBtn = e.target.closest('[data-gcal]');
     if (gcalBtn && state.sheet && state.sheet.type === 'gcal') {
       var gact = gcalBtn.getAttribute('data-gcal');
+      if (state.sheet.busy && gact !== 'disconnect-cancel') return;
       if (gact === 'reset') { askResetCalendarLink(); return; }
       if (gact === 'reset-yes') { resetCalendarLink(); return; }
       if (gact === 'reset-cancel') { dismissResetConfirm(); return; }
       if (gact === 'retry') { openCalendar(); return; }
       if (gact === 'share') { shareCalendarLink(); return; }
       if (gact === 'copy') { copyCalendarLink(); return; }
+      if (gact === 'connect') { connectGoogle(); return; }
+      if (gact === 'disconnect') { askDisconnect(); return; }
+      if (gact === 'disconnect-yes') { confirmDisconnect(); return; }
+      if (gact === 'disconnect-cancel') { dismissDisconnect(); return; }
       return;
     }
     if (e.target.closest('#pv-gcal-reset-confirm')) return;
+    if (e.target.closest('#pv-gcal-disconnect-confirm')) return;
     var invite = e.target.closest('[data-invite]');
     if (invite && state.sheet && state.sheet.type === 'add') {
       var inviteId = invite.getAttribute('data-invite');
@@ -2470,6 +2606,12 @@
     pullRemote();
     pullSessions();
     pullGuestCircuits();
+    if (options && options.gcalReturn && !state.gcalOpened) {
+      state.gcalOpened = true;
+      var flag = options.gcalReturn;
+      options.gcalReturn = '';
+      openCalendar({ banner: flag === 'error' ? GCAL_CONNECT_FAIL : '' });
+    }
   }
   function enthusiastClients() {
     return (state.clients || []).filter(isEnthusiastClient);

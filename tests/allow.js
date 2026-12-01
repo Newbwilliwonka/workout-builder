@@ -27,6 +27,9 @@ async function stubAuth(page, opts) {
       api.navMarkSeen = function () { return Promise.resolve(null); };
       api.circuits = function () { return Promise.resolve([]); };
       api.circuitGuestPlacements = function () { return Promise.resolve([]); };
+      api.googleCalendarStatus = function () {
+        return Promise.resolve({ connected: false, calendar_summary: 'Coach Trainer', needs_reconnect: false });
+      };
       return api;
     }
     Object.defineProperty(window, 'WBAuth', {

@@ -6,6 +6,8 @@ import { bridgeServiceRole } from '../_shared/stripe-env.ts'
 import { readStripeEnv, stripeClient } from '../_shared/stripe-client.ts'
 import { DeleteAccountError, deleteAccount } from '../_shared/delete-account.mjs'
 import { applyCors, preflightResponse } from '../_shared/billing-cors.mjs'
+import { disconnectUser, googleClient, tokenKeyMaterial } from '../_shared/gcal.mjs'
+import { supabaseDb } from '../_shared/gcal-handlers.mjs'
 
 bridgeServiceRole()
 
@@ -106,6 +108,21 @@ const authed = withSupabase({ auth: 'user', cors: 'disabled' }, async (req, ctx)
           const { error } = await admin.auth.admin.deleteUser(id)
           if (error) throw new Error(messageOf(error))
         }
+      },
+      disconnectGoogle: async function (id: string) {
+        await disconnectUser({
+          db: supabaseDb(admin),
+          google: googleClient({
+            fetch: fetch,
+            clientId: Deno.env.get('GOOGLE_CLIENT_ID') || '',
+            clientSecret: Deno.env.get('GOOGLE_CLIENT_SECRET') || ''
+          }),
+          userId: id,
+          material: tokenKeyMaterial({
+            GCAL_TOKEN_KEY: Deno.env.get('GCAL_TOKEN_KEY') || '',
+            GOOGLE_CLIENT_SECRET: Deno.env.get('GOOGLE_CLIENT_SECRET') || ''
+          })
+        })
       }
     })
     return json(result.status, result.body)
