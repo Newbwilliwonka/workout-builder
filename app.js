@@ -5209,21 +5209,38 @@
       keys.forEach(function (key) { localStorage.removeItem(key); });
     } catch (e) {}
   }
+  function reloadDeletedAccount() {
+    var path = location.pathname || '/';
+    if (path === '//' || path === '') path = '/';
+    // A query change forces a full load. A hash-only change would keep this
+    // page's memory, and a late library pull could write the deleted account back.
+    try { location.replace(path + '?wbout=1'); }
+    catch (e) { showLanding(); }
+  }
   function finishDeletedAccount() {
+    // Stay signed-out for the rest of this page. finishSignOut does the same
+    // until the reload, so an in-flight account pull cannot save over the wipe.
     signingOut = true;
     signedInNow = false;
     deleteBusy = false;
+    libraryAgain = false;
     var sheet = document.getElementById('delete-account-sheet');
     if (sheet) sheet.remove();
-    var done = WBAuth.signOut ? WBAuth.signOut() : Promise.resolve();
-    return Promise.resolve(done).then(function () {}, function () {}).then(function () {
+    var flight = libraryFlight;
+    var signedOut = WBAuth.signOut ? WBAuth.signOut() : Promise.resolve();
+    return Promise.all([
+      Promise.resolve(flight).then(function () {}, function () {}),
+      Promise.resolve(signedOut).then(function () {}, function () {})
+    ]).then(function () {
+      libraryAgain = false;
+      libraryFlight = null;
+      stopPushRetry();
+      stopShareRetry();
       return wipeDeviceData();
     }).then(function () {
       clearStoredAccount();
       try { sessionStorage.setItem('wb.account.deleted', 'Your account has been deleted.'); } catch (e) {}
-      signingOut = false;
-      if (location.hash === '' || location.hash === '#') showLanding();
-      else location.hash = '';
+      reloadDeletedAccount();
     });
   }
   function submitDeleteAccount() {

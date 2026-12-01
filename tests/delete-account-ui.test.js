@@ -41,6 +41,7 @@ const paid = { billing_status: 'active', stripe_customer_id: 'cus_paid', complim
       profile: row
     });
     await page.evaluateOnNewDocument(function (hooks) {
+      if (hooks && hooks.hangPull) window.__wbLibraryResumeMs = 0;
       var desc = Object.getOwnPropertyDescriptor(window, 'WBAuth');
       var prevSet = desc && desc.set;
       var prevGet = desc && desc.get;
@@ -60,8 +61,10 @@ const paid = { billing_status: 'active', stripe_customer_id: 'cus_paid', complim
           api.settleTrainerGrace = function () {
             return Promise.resolve(hooks.settle || null);
           };
+          api.freshSession = function () { return api.session(); };
           api.deleteAccount = function (password, confirmText) {
             window.__deleted = { password: password, confirm: confirmText };
+            try { sessionStorage.setItem('wb.deletedBody', JSON.stringify(window.__deleted)); } catch (e) {}
             if (hooks.fail) return Promise.reject(Object.assign(new Error('That password is incorrect.'), { status: 401 }));
             if (hooks.hold) {
               return new Promise(function (resolve) {
@@ -70,13 +73,27 @@ const paid = { billing_status: 'active', stripe_customer_id: 'cus_paid', complim
             }
             return Promise.resolve({ ok: true });
           };
-          var session = api.session;
+          var priorSession = api.session;
+          api.session = function () {
+            try { if (sessionStorage.getItem('wb.testSignedOut') === '1') return Promise.resolve(null); } catch (e) {}
+            return priorSession ? priorSession() : Promise.resolve(null);
+          };
           api.signOut = function () {
             try { sessionStorage.setItem('wb.testSignedOut', '1'); } catch (e) {}
-            api.session = function () { return Promise.resolve(null); };
             return Promise.resolve();
           };
-          if (hooks.keepSession) api.session = session;
+          if (hooks.hangPull) {
+            api.accountPull = function () {
+              window.__pullStarted = true;
+              return new Promise(function (resolve) {
+                window.__releasePull = function () {
+                  resolve([{ id: 'restored-secret', name: 'Restored Secret', items: [], updatedAt: 1 }]);
+                };
+              });
+            };
+            api.accountImport = function () { return Promise.resolve([]); };
+            api.accountPush = function () { return Promise.resolve({}); };
+          }
         }
       });
     }, hooks || {});
@@ -282,7 +299,9 @@ const paid = { billing_status: 'active', stripe_customer_id: 'cus_paid', complim
       && !localStorage.getItem('wb.keep')
       && !localStorage.getItem('sb-test-auth-token');
   });
-  const sent = await gone.evaluate(function () { return window.__deleted; });
+  const sent = await gone.evaluate(function () {
+    try { return JSON.parse(sessionStorage.getItem('wb.deletedBody') || 'null'); } catch (e) { return null; }
+  });
   assert.deepStrictEqual(sent, { password: 'secret', confirm: 'DELETE' });
   const images = await gone.evaluate(function () {
     if (!indexedDB.databases) return [];
@@ -292,6 +311,32 @@ const paid = { billing_status: 'active', stripe_customer_id: 'cus_paid', complim
   });
   assert.deepStrictEqual(images, []);
   await gone.close();
+
+  const race = await open(profile('enthusiast', paid), '#/account/settings', { hangPull: true });
+  await race.waitForSelector('#account-settings');
+  await race.evaluate(function () {
+    window.__wbLibraryResumeMs = 0;
+    window.dispatchEvent(new Event('pageshow'));
+    window.dispatchEvent(new Event('focus'));
+  });
+  await race.waitForFunction(function () { return window.__pullStarted === true; });
+  await openSheet(race);
+  await race.type('#delete-password', 'secret');
+  await race.type('#delete-confirm', 'DELETE');
+  await race.click('#delete-account-go');
+  await race.waitForFunction(function () { return sessionStorage.getItem('wb.testSignedOut') === '1'; });
+  const stillWaiting = await race.evaluate(function () {
+    return !document.getElementById('landing-deleted') && typeof window.__releasePull === 'function';
+  });
+  assert.strictEqual(stillWaiting, true);
+  await race.evaluate(function () { window.__releasePull(); });
+  await race.waitForFunction(function () {
+    var note = document.getElementById('landing-deleted');
+    return note && note.textContent === 'Your account has been deleted.'
+      && location.search.indexOf('wbout=1') !== -1
+      && JSON.stringify(localStorage).indexOf('Restored Secret') === -1;
+  });
+  await race.close();
 
   assert.deepStrictEqual(errs, []);
   await browser.close();
