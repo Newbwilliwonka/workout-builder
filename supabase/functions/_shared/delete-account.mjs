@@ -89,6 +89,11 @@ export async function deleteAccount(input) {
     await cancelSubscriptionNow(client, subId)
   }
 
+  // Best-effort. A Google failure must not block the account from closing.
+  if (typeof input.disconnectGoogle === 'function') {
+    try { await input.disconnectGoogle(userId) } catch (_google) {}
+  }
+
   let prepared = false
   try {
     await db.prepareDeletion(userId)

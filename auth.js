@@ -652,7 +652,8 @@
             throw err;
           });
         });
-      }).then(function (saved) {
+          }).then(function (saved) {
+        kickGoogleCalendar();
         return saved;
       }, function (err) { throw profileSaveError(err); });
     },
@@ -1064,13 +1065,17 @@
         if (failed) throw failed;
         var data = out.res.data;
         if (out.stored && data && typeof data === 'object') data = Object.assign({}, data, { shareStored: true });
+        kickGoogleCalendar();
         return data;
       });
     },
     shareSetting: function () { return shareRpc('share_setting'); },
     setShare: function (on) {
       if (typeof on !== 'boolean') return Promise.reject(new Error('Choose on or off.'));
-      return shareRpc('share_set', { p_on: on });
+      return shareRpc('share_set', { p_on: on }).then(function (row) {
+        kickGoogleCalendar();
+        return row;
+      });
     },
     saveTrackedSession: function (payload) {
       if (!payload || !payload.session || !Array.isArray(payload.sets)) return Promise.resolve({ ok: false });
@@ -1122,7 +1127,12 @@
         });
       });
     },
-    endConnection: function (clientId) { return rpc('invite_end', { p_client: clientId && clientId !== 'self' ? clientId : null }); },
+    endConnection: function (clientId) {
+      return rpc('invite_end', { p_client: clientId && clientId !== 'self' ? clientId : null }).then(function (row) {
+        kickGoogleCalendar();
+        return row;
+      });
+    },
     accountIsAdmin: function () {
       return db().then(function (c) {
         if (!c.rpc) return false;
@@ -1662,6 +1672,7 @@
         var dropped = withoutInvites(res, withTimes);
         if (dropped) return dropped.then(function (res2) { return finish(res2, withTimes, false); });
         if (res.error) throw programError(res.error);
+        kickGoogleCalendar();
         return true;
       }
     },
@@ -1670,8 +1681,36 @@
         return c.from('program_entries').delete().eq('owner_id', ownerId).eq('local_id', localId);
       }).then(function (res) {
         if (res.error) throw programError(res.error);
+        kickGoogleCalendar();
         return true;
       });
+    },
+    googleCalendarStatus: function () {
+      return db().then(function (c) {
+        return c.rpc('gcal_connection_status');
+      }).then(function (res) {
+        if (res.error) throw res.error;
+        var data = res.data || {};
+        return {
+          connected: !!data.connected,
+          calendar_summary: data.calendar_summary || 'Coach Trainer',
+          needs_reconnect: !!data.needs_reconnect
+        };
+      }, function () {
+        return { connected: false, calendar_summary: 'Coach Trainer', needs_reconnect: false };
+      });
+    },
+    connectGoogleCalendar: function (origin) {
+      return callGcal('start', { origin: origin || '' }).then(function (data) {
+        if (!data || !data.url) throw new Error('Couldn\'t connect Google Calendar. Please try again.');
+        return { url: data.url };
+      });
+    },
+    disconnectGoogleCalendar: function () {
+      return callGcal('disconnect', {}).then(function () { return { ok: true }; });
+    },
+    syncGoogleCalendar: function () {
+      return kickGoogleCalendar();
     },
     // preferToken is ignored. The database creates the token and discards
     // any value the browser used to send.
@@ -1699,6 +1738,7 @@
         return query.select('id,name,data,created_at,updated_at').single();
       }).then(function (res) {
         if (res.error) throw circuitError(res.error);
+        kickGoogleCalendar();
         return res.data;
       });
     },
@@ -1709,10 +1749,41 @@
       }).then(function (res) {
         if (res.error) throw circuitError(res.error);
         if (!res.data || !res.data.length) throw new Error('That circuit was not found.');
+        kickGoogleCalendar();
         return true;
       });
     }
   };
+  function kickGoogleCalendar() {
+    try {
+      var pending = db().then(function (c) {
+        if (!c || !c.functions || typeof c.functions.invoke !== 'function') return null;
+        return c.functions.invoke('gcal-sync', { body: {} });
+      });
+      if (pending && typeof pending.then === 'function') pending.then(function () {}, function () {});
+    } catch (e) {}
+    return Promise.resolve();
+  }
+  function callGcal(action, body) {
+    var payload = Object.assign({ action: action }, body || {});
+    return db().then(function (c) {
+      if (!c.functions || typeof c.functions.invoke !== 'function') {
+        throw new Error('Couldn\'t connect Google Calendar. Please try again.');
+      }
+      return c.functions.invoke('gcal-oauth', { body: payload });
+    }).then(function (res) {
+      if (res && !res.error) return res.data || {};
+      var response = res && (res.response || (res.error && res.error.context));
+      if (!response || typeof response.clone !== 'function') {
+        throw new Error((res && res.error && res.error.message) || 'Couldn\'t connect Google Calendar. Please try again.');
+      }
+      return response.clone().json().then(function (parsed) {
+        throw new Error((parsed && parsed.error) || 'Couldn\'t connect Google Calendar. Please try again.');
+      }, function () {
+        throw new Error('Couldn\'t connect Google Calendar. Please try again.');
+      });
+    });
+  }
   function feedZone(zone) {
     var z = String(zone || '').trim();
     if (/^[A-Za-z0-9_+-]{1,64}(\/[A-Za-z0-9_+-]{1,64}){0,3}$/.test(z)) return z;

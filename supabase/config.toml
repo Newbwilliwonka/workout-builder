@@ -27,3 +27,16 @@ verify_jwt = true
 
 [functions.delete-account]
 verify_jwt = true
+
+# Google redirects the browser here with no Supabase JWT.
+# start, disconnect, and status check the JWT inside the function
+# with supabase.auth.getUser. Do not deploy until the owner says so.
+
+[functions.gcal-oauth]
+verify_jwt = false
+
+# Signed-in fast path, plus the service-role or cron retry.
+# The function checks the caller. Do not deploy until the owner says so.
+
+[functions.gcal-sync]
+verify_jwt = false

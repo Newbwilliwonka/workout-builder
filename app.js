@@ -6357,7 +6357,10 @@
     return rows;
   }
   function openPrograms() {
+    var gcalReturn = '';
     try {
+      var flag = hashParam('gcal');
+      if (flag === 'connected' || flag === 'error') gcalReturn = flag;
       var u = new URL(location.href);
       var changed = false;
       if (u.searchParams.get('preview') === 'programs') {
@@ -6367,7 +6370,7 @@
       var hashQuery = (u.hash || '').split('?')[1] || '';
       if (hashQuery && new URLSearchParams(hashQuery).get('preview') === 'programs') changed = true;
       if (hashPage() !== 'programs') changed = true;
-      if (changed) {
+      if (changed || gcalReturn) {
         var search = u.searchParams.toString();
         var next = u.pathname + (search ? '?' + search : '') + '#/programs';
         history.replaceState(null, '', next);
@@ -6396,6 +6399,16 @@
       saveEntry: function (entry) { return WBAuth.saveProgramEntry ? WBAuth.saveProgramEntry(entry) : Promise.reject(new Error('programs')); },
       deleteEntry: function (entry) { return WBAuth.deleteProgramEntry ? WBAuth.deleteProgramEntry(entry.ownerId, entry.id) : Promise.reject(new Error('programs')); },
       loadCalendar: function (zone, token) { return WBAuth.calendarFeed ? WBAuth.calendarFeed(zone, token) : Promise.reject(Object.assign(new Error('local'), { local: true })); },
+      loadGoogle: function () {
+        return WBAuth.googleCalendarStatus ? WBAuth.googleCalendarStatus() : Promise.resolve({ connected: false, calendar_summary: 'Coach Trainer', needs_reconnect: false });
+      },
+      startGoogle: function (origin) {
+        return WBAuth.connectGoogleCalendar ? WBAuth.connectGoogleCalendar(origin) : Promise.reject(new Error('Couldn\'t connect Google Calendar. Please try again.'));
+      },
+      disconnectGoogle: function () {
+        return WBAuth.disconnectGoogleCalendar ? WBAuth.disconnectGoogleCalendar() : Promise.reject(new Error('Could not disconnect Google Calendar.'));
+      },
+      gcalReturn: gcalReturn,
       loadCircuits: function () { return WBAuth.circuits ? WBAuth.circuits() : Promise.resolve([]); },
       loadGuestCircuits: function (clientId) {
         return WBAuth.circuitGuestPlacements ? WBAuth.circuitGuestPlacements(clientId) : Promise.resolve([]);

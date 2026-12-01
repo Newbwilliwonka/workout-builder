@@ -1,4 +1,5 @@
-// Programs page: Add to Google Calendar. node tests/calendar-ui.test.js [url]
+// Programs page: Google Calendar sheet and the private calendar link.
+// node tests/calendar-ui.test.js [url]
 const assert = require('assert');
 const path = require('path');
 const M = require('../model.js');
@@ -6,9 +7,13 @@ const pp = require('puppeteer-core');
 const URL = process.argv[2] || 'http://127.0.0.1:8787/';
 const shots = process.argv[3] || '';
 
-const PHONE_NOTE = 'Google\'s phone app can\'t add calendar links. Do it once on a computer: sign in at coachtrainerapp.com, tap Add to Google Calendar there, and it will sync to this phone on its own.';
+const INFO = 'We\'ll create a separate Coach Trainer calendar in your Google Calendar and keep your scheduled workouts updated automatically \u2014 without touching your personal calendar.';
+const FALLBACK = 'APPLE CALENDAR OR OUTLOOK Add a calendar link if you don\'t use Google Calendar. Copy link Send the link Reset link Close';
+const SHEET = 'Google Calendar ' + INFO + ' Connect Google Calendar ' + FALLBACK;
+const SHEET_RESET = 'Google Calendar New link ready. ' + INFO + ' Connect Google Calendar ' + FALLBACK;
 const CONFIRM_BODY = 'Your current link will stop working, and anyone who has it will no longer see your schedule. You\'ll need to add it to Google Calendar again on a computer.';
 const FAIL_NOTE = 'Couldn\'t create your calendar link. Please try again.';
+const SHEET_FAIL = 'Google Calendar ' + FAIL_NOTE + ' ' + INFO + ' Connect Google Calendar ' + FALLBACK;
 const FEED_RE = /^https:\/\/thyrgloermygnezfareg\.supabase\.co\/functions\/v1\/calendar-feed\/[0-9a-f]{64}\.ics$/;
 const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
 const ANDROID_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.6099.230 Mobile Safari/537.36';
@@ -272,29 +277,34 @@ async function toastText(page) {
       phone: window.WBPreview.calendarOnPhone()
     };
   });
-  assert.strictEqual(near.label, 'Add to Google Calendar');
+  assert.strictEqual(near.label, 'Google Calendar');
   assert.strictEqual(near.phone, true);
   assert.ok(near.weekVisible && near.monthVisible && near.btnVisible, JSON.stringify(near));
   assert.ok(Math.abs(near.weekTop - near.btnTop) <= 8 && Math.abs(near.monthTop - near.btnTop) <= 8, JSON.stringify(near));
   if (shots) await phone.screenshot({ path: path.join(shots, 'programs_google_calendar_button.png') });
 
   await phone.click('#pv-gcal');
-  await phone.waitForSelector('#pv-gcal-share');
+  await phone.waitForSelector('#pv-gcal-share:not([disabled])');
   const phoneFeed = await storedFeed(phone);
   assertFeed(phoneFeed);
-  assert.strictEqual(await sheetText(phone), 'Add to Google Calendar ' + PHONE_NOTE + ' Send the link to myself Reset link Close');
-  assert.strictEqual(await phone.$eval('#pv-gcal-phone', function (el) { return el.textContent; }), PHONE_NOTE);
-  await absent(phone, '#pv-gcal-open, #pv-gcal-copy, #pv-gcal-link, #pv-gcal-how');
+  assert.strictEqual(await sheetText(phone), SHEET);
+  assert.strictEqual(await phone.$eval('#pv-gcal-info', function (el) { return el.textContent; }), INFO);
+  await absent(phone, '#pv-gcal-open, #pv-gcal-link, #pv-gcal-how, #pv-gcal-sync, #pv-gcal-status');
+  const connectBtn = await priBox(phone, 'pv-gcal-connect');
+  assert.strictEqual(connectBtn.tag, 'BUTTON');
+  assert.strictEqual(connectBtn.cls, 'pri');
+  assert.strictEqual(connectBtn.label, 'Connect Google Calendar');
+  assert.strictEqual(connectBtn.disabled, false);
+  assert.strictEqual(connectBtn.action, 'connect');
+  assert.strictEqual(connectBtn.bg, 'rgb(37, 99, 235)');
+  assert.strictEqual(connectBtn.color, 'rgb(255, 255, 255)');
+  assert.strictEqual(connectBtn.weight, '700');
+  assert.strictEqual(connectBtn.full, true);
   const shareBtn = await priBox(phone, 'pv-gcal-share');
   assert.strictEqual(shareBtn.tag, 'BUTTON');
-  assert.strictEqual(shareBtn.cls, 'pri');
-  assert.strictEqual(shareBtn.label, 'Send the link to myself');
+  assert.strictEqual(shareBtn.label, 'Send the link');
   assert.strictEqual(shareBtn.disabled, false);
   assert.strictEqual(shareBtn.action, 'share');
-  assert.strictEqual(shareBtn.bg, 'rgb(37, 99, 235)');
-  assert.strictEqual(shareBtn.color, 'rgb(255, 255, 255)');
-  assert.strictEqual(shareBtn.weight, '700');
-  assert.strictEqual(shareBtn.full, true);
   assert.strictEqual(await phone.$eval('#pv-gcal-reset', function (el) { return el.className; }), 'ghost');
   assert.strictEqual(await phone.$eval('#pv-gcal-reset', function (el) { return el.textContent; }), 'Reset link');
   if (shots) await phone.screenshot({ path: path.join(shots, 'programs_google_calendar_phone.png') });
@@ -385,7 +395,7 @@ async function toastText(page) {
   assert.strictEqual(phoneConfirm.body.indexOf('copy'), -1);
   assert.strictEqual(phoneConfirm.yes, 'Yes, reset');
   assert.strictEqual(phoneConfirm.cancel, 'Cancel');
-  assert.strictEqual(phoneConfirm.sheet, 'Add to Google Calendar ' + PHONE_NOTE + ' Send the link to myself Reset link Close');
+  assert.strictEqual(phoneConfirm.sheet, SHEET);
   assert.strictEqual(await storedFeed(phone), phoneFeed);
   await phone.click('#pv-gcal-reset-cancel');
   await phone.waitForFunction(function () { return !document.getElementById('pv-gcal-reset-confirm'); });
@@ -404,8 +414,8 @@ async function toastText(page) {
   const phoneNext = await storedFeed(phone);
   assertFeed(phoneNext);
   assert.notStrictEqual(phoneNext, phoneFeed);
-  assert.strictEqual(await sheetText(phone), 'Add to Google Calendar New link ready. ' + PHONE_NOTE + ' Send the link to myself Reset link Close');
-  await absent(phone, '#pv-gcal-open');
+  assert.strictEqual(await sheetText(phone), SHEET_RESET);
+  await absent(phone, '#pv-gcal-open, #pv-gcal-sync');
   await installShare(phone, 'ok');
   await phone.click('#pv-gcal-share');
   await phone.waitForFunction(function () { return window.__shareCalls.length === 1; });
@@ -430,22 +440,23 @@ async function toastText(page) {
   await openPrograms(desktop);
   assert.strictEqual(await desktop.evaluate(function () { return window.WBPreview.calendarOnPhone(); }), false);
   await desktop.click('#pv-gcal');
-  await desktop.waitForSelector('#pv-gcal-open');
+  await desktop.waitForSelector('#pv-gcal-connect:not([disabled])');
+  await desktop.waitForSelector('#pv-gcal-share:not([disabled])');
   const deskFeed = await storedFeed(desktop);
   assertFeed(deskFeed);
-  assert.strictEqual(await sheetText(desktop), 'Add to Google Calendar Open Google Calendar Reset link Close');
-  await absent(desktop, '#pv-gcal-share, #pv-gcal-phone, #pv-gcal-copy, #pv-gcal-link, #pv-gcal-how');
-  const openBtn = await priBox(desktop, 'pv-gcal-open');
-  assert.strictEqual(openBtn.tag, 'A');
+  assert.strictEqual(await sheetText(desktop), SHEET);
+  await absent(desktop, '#pv-gcal-open, #pv-gcal-phone, #pv-gcal-link, #pv-gcal-how, #pv-gcal-sync');
+  const openBtn = await priBox(desktop, 'pv-gcal-connect');
+  assert.strictEqual(openBtn.tag, 'BUTTON');
   assert.strictEqual(openBtn.cls, 'pri');
-  assert.strictEqual(openBtn.label, 'Open Google Calendar');
-  assert.strictEqual(openBtn.target, '_blank');
-  assert.ok(openBtn.rel.indexOf('noopener') !== -1);
-  assertOpenHref(openBtn.href, deskFeed);
+  assert.strictEqual(openBtn.label, 'Connect Google Calendar');
+  assert.strictEqual(openBtn.action, 'connect');
   assert.strictEqual(openBtn.bg, 'rgb(37, 99, 235)');
   assert.strictEqual(openBtn.color, 'rgb(255, 255, 255)');
-  assert.strictEqual(openBtn.weight, '600');
+  assert.strictEqual(openBtn.weight, '700');
   assert.strictEqual(openBtn.full, true);
+  assert.strictEqual(await desktop.$eval('#pv-gcal-share', function (el) { return el.textContent; }), 'Send the link');
+  assert.strictEqual(await desktop.$eval('#pv-gcal-copy', function (el) { return el.textContent; }), 'Copy link');
   assert.strictEqual(await desktop.$eval('#pv-gcal-reset', function (el) { return el.className + '|' + el.textContent; }), 'ghost|Reset link');
   if (shots) await desktop.screenshot({ path: path.join(shots, 'programs_google_calendar_link.png') });
 
@@ -466,7 +477,11 @@ async function toastText(page) {
       yesClass: yes.className,
       modalClass: box.className,
       card: !!box.querySelector('.card'),
-      href: document.getElementById('pv-gcal-open').getAttribute('href'),
+      feed: (function () {
+        var bag = JSON.parse(localStorage.getItem('wb.calendarFeed.v1') || '{}');
+        var row = bag['allow-test'];
+        return row && window.WBCalendar ? WBCalendar.feedUrl(row.token) : '';
+      })(),
       sheetText: document.getElementById('pv-gcal-sheet').innerText.replace(/\s+/g, ' ').trim(),
       yesBg: yesStyle.backgroundColor,
       yesColor: yesStyle.color,
@@ -484,8 +499,8 @@ async function toastText(page) {
   assert.strictEqual(confirm.yesClass, 'pri');
   assert.ok(confirm.modalClass.indexOf('pl-modal') !== -1);
   assert.strictEqual(confirm.card, true);
-  assertOpenHref(confirm.href, deskFeed);
-  assert.strictEqual(confirm.sheetText, 'Add to Google Calendar Open Google Calendar Reset link Close');
+  assert.strictEqual(confirm.feed, deskFeed);
+  assert.strictEqual(confirm.sheetText, SHEET);
   assert.strictEqual(confirm.yesBg, 'rgb(37, 99, 235)');
   assert.strictEqual(confirm.yesColor, 'rgb(255, 255, 255)');
   assert.strictEqual(confirm.yesWeight, '700');
@@ -498,27 +513,24 @@ async function toastText(page) {
   await desktop.click('#pv-gcal-reset-cancel');
   await desktop.waitForFunction(function () { return !document.getElementById('pv-gcal-reset-confirm'); });
   assert.strictEqual(await storedFeed(desktop), deskFeed);
-  assert.strictEqual(await sheetText(desktop), 'Add to Google Calendar Open Google Calendar Reset link Close');
+  assert.strictEqual(await sheetText(desktop), SHEET);
 
   await desktop.click('#pv-gcal-reset');
   await desktop.waitForSelector('#pv-gcal-reset-confirm');
-  assertOpenHref(await desktop.$eval('#pv-gcal-open', function (el) { return el.getAttribute('href'); }), deskFeed);
+  assert.strictEqual(await storedFeed(desktop), deskFeed);
   await desktop.click('#pv-gcal-reset-yes');
   await desktop.waitForFunction(function (previous) {
-    var open = document.getElementById('pv-gcal-open');
-    if (!open) return false;
-    var href = open.getAttribute('href') || '';
-    var fromHref = '';
-    try { fromHref = decodeURIComponent(href.split('cid=')[1] || '').replace(/^webcal:\/\//, 'https://'); } catch (e) { return false; }
-    var text = document.getElementById('pv-gcal-sheet').innerText;
-    return fromHref && fromHref !== previous && text.indexOf(previous) === -1 && text.indexOf('New link ready.') !== -1 && !document.getElementById('pv-gcal-reset-confirm');
+    var bag = JSON.parse(localStorage.getItem('wb.calendarFeed.v1') || '{}');
+    var row = bag['allow-test'];
+    var url = row && window.WBCalendar ? WBCalendar.feedUrl(row.token) : '';
+    var text = document.getElementById('pv-gcal-sheet') ? document.getElementById('pv-gcal-sheet').innerText : '';
+    return url && url !== previous && text.indexOf('New link ready.') !== -1 && !document.getElementById('pv-gcal-reset-confirm');
   }, {}, deskFeed);
   const afterReset = await sheetText(desktop);
-  assert.strictEqual(afterReset, 'Add to Google Calendar New link ready. Open Google Calendar Reset link Close');
+  assert.strictEqual(afterReset, SHEET_RESET);
   const deskNext = await storedFeed(desktop);
   assertFeed(deskNext);
   assert.notStrictEqual(deskNext, deskFeed);
-  assertOpenHref(await desktop.$eval('#pv-gcal-open', function (el) { return el.getAttribute('href'); }), deskNext);
   if (shots) await desktop.screenshot({ path: path.join(shots, 'programs_google_calendar_reset.png') });
   await desktop.click('[data-sheet=cancel]');
   await desktop.waitForFunction(function () { return !document.getElementById('pv-gcal-sheet'); });
@@ -535,9 +547,10 @@ async function toastText(page) {
   await openPrograms(narrow);
   assert.strictEqual(await narrow.evaluate(function () { return window.WBPreview.calendarOnPhone(); }), false);
   await narrow.click('#pv-gcal');
-  await narrow.waitForSelector('a#pv-gcal-open');
-  await absent(narrow, '#pv-gcal-share, #pv-gcal-phone, #pv-gcal-copy, #pv-gcal-link');
-  assert.strictEqual(await narrow.$eval('#pv-gcal-open', function (el) { return el.textContent; }), 'Open Google Calendar');
+  await narrow.waitForSelector('#pv-gcal-connect:not([disabled])');
+  await narrow.waitForSelector('#pv-gcal-share:not([disabled])');
+  await absent(narrow, '#pv-gcal-open, #pv-gcal-phone, #pv-gcal-link');
+  assert.strictEqual(await narrow.$eval('#pv-gcal-connect', function (el) { return el.textContent; }), 'Connect Google Calendar');
 
   const widePhone = await browser.newPage();
   watch(widePhone);
@@ -547,9 +560,9 @@ async function toastText(page) {
   await openPrograms(widePhone);
   assert.strictEqual(await widePhone.evaluate(function () { return window.WBPreview.calendarOnPhone(); }), true);
   await widePhone.click('#pv-gcal');
-  await widePhone.waitForSelector('#pv-gcal-share');
+  await widePhone.waitForSelector('#pv-gcal-share:not([disabled])');
   await absent(widePhone, '#pv-gcal-open');
-  assert.strictEqual(await widePhone.$eval('#pv-gcal-phone', function (el) { return el.textContent; }), PHONE_NOTE);
+  assert.strictEqual(await widePhone.$eval('#pv-gcal-info', function (el) { return el.textContent; }), INFO);
 
   const android = await browser.newPage();
   watch(android);
@@ -559,7 +572,7 @@ async function toastText(page) {
   await openPrograms(android);
   assert.strictEqual(await android.evaluate(function () { return window.WBPreview.calendarOnPhone(); }), true);
   await android.click('#pv-gcal');
-  await android.waitForSelector('#pv-gcal-share');
+  await android.waitForSelector('#pv-gcal-connect:not([disabled])');
   await absent(android, '#pv-gcal-open');
 
   const ipad = await browser.newPage();
@@ -570,7 +583,7 @@ async function toastText(page) {
   await openPrograms(ipad);
   assert.strictEqual(await ipad.evaluate(function () { return window.WBPreview.calendarOnPhone(); }), true);
   await ipad.click('#pv-gcal');
-  await ipad.waitForSelector('#pv-gcal-share');
+  await ipad.waitForSelector('#pv-gcal-connect:not([disabled])');
   await absent(ipad, '#pv-gcal-open');
 
   const ipadMac = await browser.newPage();
@@ -605,7 +618,7 @@ async function toastText(page) {
   assert.ok(ipadProbe.touch > 1, JSON.stringify(ipadProbe));
   assert.strictEqual(ipadProbe.phone, true, JSON.stringify(ipadProbe));
   await ipadMac.click('#pv-gcal');
-  await ipadMac.waitForSelector('#pv-gcal-share');
+  await ipadMac.waitForSelector('#pv-gcal-connect:not([disabled])');
   await absent(ipadMac, '#pv-gcal-open');
 
   const uaData = await browser.newPage();
@@ -624,7 +637,7 @@ async function toastText(page) {
   await openPrograms(uaData);
   assert.strictEqual(await uaData.evaluate(function () { return window.WBPreview.calendarOnPhone(); }), true);
   await uaData.click('#pv-gcal');
-  await uaData.waitForSelector('#pv-gcal-share');
+  await uaData.waitForSelector('#pv-gcal-connect:not([disabled])');
   await absent(uaData, '#pv-gcal-open');
 
   const cases = await desktop.evaluate(function () {
@@ -673,51 +686,47 @@ async function toastText(page) {
   const deskSize = { width: 1200, height: 800, isMobile: false, hasTouch: false, deviceScaleFactor: 1 };
 
   const loadingDesk = await openFeedMode('hang', DESKTOP_UA, deskSize);
-  await loadingDesk.waitForSelector('#pv-gcal-open[disabled]');
-  const loadingOpen = await priBox(loadingDesk, 'pv-gcal-open');
+  await loadingDesk.waitForSelector('#pv-gcal-connect:not([disabled])');
+  await loadingDesk.waitForSelector('#pv-gcal-copy[disabled]');
+  const loadingOpen = await priBox(loadingDesk, 'pv-gcal-connect');
   assert.strictEqual(loadingOpen.tag, 'BUTTON');
   assert.strictEqual(loadingOpen.cls, 'pri');
-  assert.strictEqual(loadingOpen.label, 'Open Google Calendar');
-  assert.strictEqual(loadingOpen.disabled, true);
-  assert.strictEqual(loadingOpen.action, null);
+  assert.strictEqual(loadingOpen.label, 'Connect Google Calendar');
+  assert.strictEqual(loadingOpen.disabled, false);
+  assert.strictEqual(loadingOpen.action, 'connect');
   assert.strictEqual(loadingOpen.bg, 'rgb(37, 99, 235)');
-  assert.strictEqual(await sheetText(loadingDesk), 'Add to Google Calendar Open Google Calendar Reset link Close');
-  await absent(loadingDesk, '#pv-gcal-share, #pv-gcal-copy, #pv-gcal-link');
+  assert.strictEqual(await sheetText(loadingDesk), SHEET);
+  assert.strictEqual(await loadingDesk.$eval('#pv-gcal-share', function (el) { return el.disabled; }), true);
 
   const loadingPhone = await openFeedMode('hang', IPHONE_UA, phoneSize);
   await loadingPhone.waitForSelector('#pv-gcal-share[disabled]');
   const loadingShare = await priBox(loadingPhone, 'pv-gcal-share');
-  assert.strictEqual(loadingShare.cls, 'pri');
-  assert.strictEqual(loadingShare.label, 'Send the link to myself');
+  assert.strictEqual(loadingShare.label, 'Send the link');
   assert.strictEqual(loadingShare.disabled, true);
-  assert.strictEqual(loadingShare.bg, 'rgb(37, 99, 235)');
-  assert.strictEqual(await loadingPhone.$eval('#pv-gcal-phone', function (el) { return el.textContent; }), PHONE_NOTE);
+  assert.strictEqual(await loadingPhone.$eval('#pv-gcal-info', function (el) { return el.textContent; }), INFO);
   await absent(loadingPhone, '#pv-gcal-open');
 
   const errorDesk = await openFeedMode('error', DESKTOP_UA, deskSize);
-  await errorDesk.waitForSelector('#pv-gcal-open[data-gcal=retry]');
-  const errorOpen = await priBox(errorDesk, 'pv-gcal-open');
+  await errorDesk.waitForSelector('#pv-gcal-copy[data-gcal=retry]');
+  const errorOpen = await priBox(errorDesk, 'pv-gcal-copy');
   assert.strictEqual(errorOpen.tag, 'BUTTON');
-  assert.strictEqual(errorOpen.cls, 'pri');
-  assert.strictEqual(errorOpen.label, 'Open Google Calendar');
+  assert.strictEqual(errorOpen.label, 'Copy link');
   assert.strictEqual(errorOpen.disabled, false);
   assert.strictEqual(errorOpen.action, 'retry');
-  assert.strictEqual(errorOpen.bg, 'rgb(37, 99, 235)');
   assert.strictEqual(await errorDesk.$eval('#pv-gcal-error', function (el) { return el.textContent; }), FAIL_NOTE);
-  assert.strictEqual(await sheetText(errorDesk), 'Add to Google Calendar ' + FAIL_NOTE + ' Open Google Calendar Reset link Close');
-  await absent(errorDesk, '#pv-gcal-share, #pv-gcal-copy');
-  await errorDesk.click('#pv-gcal-open');
-  await errorDesk.waitForSelector('#pv-gcal-open[data-gcal=retry]');
+  assert.strictEqual(await sheetText(errorDesk), SHEET_FAIL);
+  await absent(errorDesk, '#pv-gcal-open, #pv-gcal-sync');
+  await errorDesk.click('#pv-gcal-copy');
+  await errorDesk.waitForSelector('#pv-gcal-copy[data-gcal=retry]');
 
   const errorPhone = await openFeedMode('error', IPHONE_UA, phoneSize);
   await errorPhone.waitForSelector('#pv-gcal-share[data-gcal=retry]');
   const errorShare = await priBox(errorPhone, 'pv-gcal-share');
-  assert.strictEqual(errorShare.label, 'Send the link to myself');
+  assert.strictEqual(errorShare.label, 'Send the link');
   assert.strictEqual(errorShare.action, 'retry');
-  assert.strictEqual(errorShare.cls, 'pri');
   assert.strictEqual(errorShare.disabled, false);
-  await absent(errorPhone, '#pv-gcal-open');
-  assert.ok((await sheetText(errorPhone)).indexOf('Open Google Calendar') === -1);
+  await absent(errorPhone, '#pv-gcal-open, #pv-gcal-sync');
+  assert.ok((await sheetText(errorPhone)).indexOf('Sync now') === -1);
 
   const signedOut = await browser.newPage();
   watch(signedOut);

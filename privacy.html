@@ -84,7 +84,7 @@
 <h3>Billing</h3>
 <p>If you subscribe to a paid plan, Stripe processes your payment card and billing details. We receive subscription status, plan, and related billing records, such as a Stripe customer identifier. We do not store your full card number on our servers.</p>
 <h3>Calendar connections</h3>
-<p>If you add your Coach Trainer App calendar to Google Calendar (or another calendar app) with a private feed link, that app will periodically fetch your scheduled workout titles and times. Direct Google Calendar access through a Google account connection is planned and is described in the Google Calendar section below.</p>
+<p>If you connect Google Calendar, we create a separate Coach Trainer calendar in that account and keep your scheduled workouts updated. We request only the permission to manage calendars this app creates, and we do not read or change your other calendars. If you instead add a private feed link, the calendar app you subscribe will periodically fetch the workout titles and times in that feed. Both choices are described in the Google Calendar section below.</p>
 <h3>Technical and security data</h3>
 <ul>
 <li>Basic technical data such as browser type, device, and timestamps that occur when you use the Service.</li>
@@ -116,7 +116,7 @@
 <li>With a linked trainer or client, so they can see the workouts, programs, calendars, dashboards, messages, and, where those features apply, client notes and biometrics that the Service is designed to share while the link is active.</li>
 <li>With other Trainer Hub users, for posts, replies, and public profile details you publish there. Exact map pins are not included.</li>
 <li>With service providers that process data on our behalf, listed in the next section. They may use the data only to provide their services to us.</li>
-<li>If you use a private calendar feed, with the calendar app you subscribe (for example, Google Calendar), which will receive the workout titles and times in that feed.</li>
+<li>If you connect Google Calendar, with Google, so the Service can create and update workout events on a separate Coach Trainer calendar. If you use a private calendar feed instead, with the calendar app you subscribe, which will receive the workout titles and times in that feed.</li>
 <li>If required by law, legal process, or to protect Kinisi, our users, or the public.</li>
 <li>In connection with a merger, acquisition, or sale of assets, with notice where required, and with the same protections continuing or with a chance to delete your account as the law requires.</li>
 </ul>
@@ -138,7 +138,7 @@
 <tr><th scope="row">Namecheap</th><td>Domain registration, DNS, and support email forwarding.</td></tr>
 <tr><th scope="row">GitHub Pages</th><td>Hosting of the Coach Trainer App website.</td></tr>
 <tr><th scope="row">OpenStreetMap, Nominatim, and Leaflet</th><td>Map tiles and place lookup for profile pins and Near me search.</td></tr>
-<tr><th scope="row">Google Calendar</th><td>Optional calendar subscription through a private feed today, and a planned direct account connection.</td></tr>
+<tr><th scope="row">Google Calendar</th><td>Optional Google Calendar connection that keeps a separate Coach Trainer calendar updated, and a private calendar feed for other calendar apps.</td></tr>
 </tbody>
 </table>
 </div>
@@ -146,8 +146,9 @@
 
 <section id="google">
 <h2>6. Google Calendar and Google API Services</h2>
-<p>Today, you can add your Coach Trainer App schedule to Google Calendar (or another calendar app) by subscribing to a private calendar feed. That feed is a secret link. Anyone who has the link can read the workout titles and times it contains, so you should keep it private and can reset it in the app if it is ever shared by mistake. Google Calendar, if you subscribe, will periodically fetch that feed on its own schedule.</p>
-<p>We also plan to offer a direct Google Calendar connection so the Service can create, update, and delete workout events on a calendar you authorize, usually within seconds of a change in the app. If you connect your Google account for that feature, we will request only the limited calendar permission needed to manage the events the Service creates for you. We will not use Google user data for advertising, and we will not sell it.</p>
+<p>You can connect Google Calendar from the Calendar page. We create a separate calendar named Coach Trainer and keep your scheduled workouts updated on it. We request only the Google permission to manage calendars this app creates (<code>https://www.googleapis.com/auth/calendar.app.created</code>). We do not request access to your other calendars, we do not read them, and we do not change them. Disconnecting stops that sync and removes the Coach Trainer calendar. If you delete your account, we do the same.</p>
+<p>If you do not use Google Calendar, you can still subscribe from Apple Calendar, Outlook, or another calendar app with a private feed link. That feed is a secret link. Anyone who has the link can read the workout titles and times it contains, so you should keep it private and can reset it in the app if it is ever shared by mistake. The calendar app you subscribe will periodically fetch that feed on its own schedule.</p>
+<p>We will not use Google user data for advertising, and we will not sell it.</p>
 <p>Coach Trainer App's use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements (<a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener noreferrer">https://developers.google.com/terms/api-services-user-data-policy</a>).</p>
 <p>In particular, information received from Google APIs will be used only to provide or improve user-facing features of the Service, will not be used to serve advertisements, will not be used to train generalized artificial-intelligence or machine-learning models, and will not be transferred to others except as needed to provide or improve those features, to comply with the law, or as part of a merger or acquisition with notice, or with your consent. Human access to that Google user data is limited to cases you consent to, cases needed to provide the feature or fix a problem you requested, security or legal compliance, or use of aggregated or anonymized data.</p>
 <p>You can disconnect a Google Calendar connection or remove a private feed at any time in the Service or through your Google account permissions.</p>
