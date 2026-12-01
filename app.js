@@ -5121,21 +5121,29 @@
   var downloadBusy = false;
   var downloadToken = 0;
   function localExportData() {
-    var data = null;
+    var stored = null;
     try {
-      if (window.WB && WB.load) data = WB.load(localStorage);
-    } catch (e) { data = null; }
-    if (!data) {
+      if (window.WB && WB.load) stored = WB.load(localStorage);
+    } catch (e) { stored = null; }
+    if (!stored) {
       try {
         var raw = localStorage.getItem('wb.data.v1');
-        data = raw ? JSON.parse(raw) : null;
-      } catch (e2) { data = null; }
+        stored = raw ? JSON.parse(raw) : null;
+      } catch (e2) { stored = null; }
     }
-    data = data || {};
+    stored = stored || {};
+    var live = data || {};
+    var liveReady = Array.isArray(live.workouts) || Array.isArray(live.programs) || Array.isArray(live.sessions);
+    function list(key) {
+      if (liveReady && Array.isArray(live[key])) return live[key];
+      return Array.isArray(stored[key]) ? stored[key] : [];
+    }
+    var drops = live.programDrops || stored.programDrops || {};
     return {
-      workouts: Array.isArray(data.workouts) ? data.workouts : [],
-      sessions: Array.isArray(data.sessions) ? data.sessions : [],
-      programs: Array.isArray(data.programs) ? data.programs : []
+      workouts: list('workouts'),
+      sessions: list('sessions'),
+      programs: list('programs'),
+      programDrops: drops && typeof drops === 'object' ? drops : {}
     };
   }
   function closeDownloadData() {
@@ -5194,12 +5202,13 @@
       now: new Date()
     });
     Promise.resolve(run).then(function (bundle) {
-      try { WBDownload.saveZip(bundle); } catch (e) {}
+      var saved = WBDownload.saveZip(bundle);
+      if (saved === false) throw new Error('Could not download your data.');
       if (token !== downloadToken) return;
       downloadBusy = false;
       var open = document.getElementById('download-data-sheet');
       if (open) open.remove();
-    }, function (err) {
+    }).catch(function (err) {
       if (token !== downloadToken) return;
       downloadBusy = false;
       var open = document.getElementById('download-data-sheet');

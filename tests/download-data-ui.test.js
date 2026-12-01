@@ -237,6 +237,46 @@ function profile(membership, extra) {
   await spinning.waitForFunction(function () {
     return !document.getElementById('download-data-sheet') && window.__savedDownload === 'coach-trainer-app-data-2026-12-01.zip';
   });
+
+  async function expectSaveFailure(page, saveZip, message) {
+    await page.evaluate(function (body) {
+      window.WBDownload.collect = function () {
+        return Promise.resolve({ filename: 'coach-trainer-app-data-2026-12-01.zip', zip: new Uint8Array([80, 75]) });
+      };
+      window.WBDownload.saveZip = body === 'throw'
+        ? function () { throw new Error('Could not save your download.'); }
+        : function () { return false; };
+    }, saveZip);
+    await page.click('#settings-download');
+    await page.waitForSelector('#download-data-sheet');
+    await page.click('#download-data-go');
+    await page.waitForSelector('#download-data-err');
+    const view = await page.evaluate(function () {
+      var sheet = document.getElementById('download-data-sheet');
+      var btn = document.getElementById('download-data-go');
+      return {
+        open: !!sheet,
+        busy: sheet.classList.contains('is-busy'),
+        spin: !!btn.querySelector('.face-spin'),
+        aria: btn.getAttribute('aria-busy'),
+        label: btn.textContent,
+        disabled: btn.disabled,
+        err: document.getElementById('download-data-err').textContent
+      };
+    });
+    assert.strictEqual(view.open, true);
+    assert.strictEqual(view.busy, false);
+    assert.strictEqual(view.spin, false);
+    assert.strictEqual(view.aria, null);
+    assert.strictEqual(view.label, 'Download .zip');
+    assert.strictEqual(view.disabled, false);
+    assert.strictEqual(view.err, message);
+    await page.click('#download-data-cancel');
+    await page.waitForFunction(function () { return !document.getElementById('download-data-sheet'); });
+  }
+
+  await expectSaveFailure(spinning, 'throw', 'Could not save your download.');
+  await expectSaveFailure(spinning, 'false', 'Could not download your data.');
   await spinning.close();
 
   assert.deepStrictEqual(errs, []);

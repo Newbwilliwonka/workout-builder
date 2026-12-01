@@ -443,6 +443,102 @@ const localCal = textOf(localZip.files['calendar-schedule.csv']);
 assert.ok(localCal.indexOf('Unscheduled') !== -1);
 assert.ok(localCal.indexOf('Garage') !== -1);
 
+// Thin mySchedule rows have no workout name or clock. Local programs fill both,
+// and another person's calendar stays out of the file.
+const thinCalendar = api.buildExport({
+  now: NOW,
+  userId: USER,
+  tier: 'enthusiast',
+  profile: { display_name: 'Ada', membership: 'enthusiast' },
+  schedule: [{
+    id: 'uuid-thin',
+    local_id: 'day-thin',
+    owner_id: USER,
+    workout_local_id: 'wo-1',
+    day: '2026-11-02',
+    presence: 'solo',
+    updated_at: '2026-12-01T12:00:00.000Z',
+    items: [{ name: 'TEMPLATE_EXERCISE_SECRET' }]
+  }, {
+    id: 'uuid-other',
+    local_id: 'day-other',
+    owner_id: OTHER,
+    workout_local_id: 'wo-other',
+    day: '2026-11-04',
+    presence: 'solo',
+    updated_at: '2026-12-01T12:00:00.000Z',
+    workout_name: 'OTHER_CALENDAR_SECRET'
+  }],
+  localPrograms: [{
+    id: 'day-thin',
+    ownerId: USER,
+    workoutId: 'wo-1',
+    workoutName: 'Dawn Run',
+    date: '2026-11-02',
+    start: '06:15',
+    end: '07:00',
+    presence: 'solo',
+    updatedAt: Date.parse('2026-11-01T12:00:00.000Z')
+  }, {
+    id: 'day-secret',
+    ownerId: OTHER,
+    workoutId: 'wo-secret',
+    workoutName: 'OTHER_LOCAL_CALENDAR',
+    date: '2026-11-05',
+    start: '01:00',
+    end: '02:00',
+    updatedAt: Date.parse('2026-12-01T12:00:00.000Z')
+  }]
+});
+const thinCal = textOf(unzip(thinCalendar.zip).files['calendar-schedule.csv']);
+const thinJson = thinCalendar.data.calendar;
+assert.ok(thinCal.indexOf('Dawn Run') !== -1, thinCal);
+assert.ok(thinCal.indexOf('06:15') !== -1 && thinCal.indexOf('07:00') !== -1, thinCal);
+assert.ok(thinJson.some(function (row) {
+  return row.workout_name === 'Dawn Run' && row.start_time === '06:15' && row.end_time === '07:00';
+}));
+assert.ok(thinCal.indexOf('OTHER_CALENDAR_SECRET') === -1);
+assert.ok(thinCal.indexOf('OTHER_LOCAL_CALENDAR') === -1);
+assert.ok(thinCal.indexOf('TEMPLATE_EXERCISE_SECRET') === -1);
+assert.ok(JSON.stringify(thinCalendar.data).indexOf('TEMPLATE_EXERCISE_SECRET') === -1);
+assert.ok(JSON.stringify(thinCalendar.data).indexOf('OTHER_CALENDAR_SECRET') === -1);
+
+// Full program_entries columns win over an older device copy.
+const fullCalendar = api.buildExport({
+  now: NOW,
+  userId: USER,
+  tier: 'trainer',
+  profile: { display_name: 'Coach', membership: 'trainer' },
+  schedule: [{
+    local_id: 'day-full',
+    owner_id: USER,
+    workout_local_id: 'wo-2',
+    workout_name: 'Track Session',
+    day: '2026-11-03',
+    starts_at: '18:00:00',
+    ends_at: '19:15:00',
+    presence: 'trainer',
+    updated_at: '2026-12-01T12:00:00.000Z'
+  }],
+  localPrograms: [{
+    id: 'day-full',
+    ownerId: USER,
+    workoutId: 'wo-2',
+    workoutName: 'Stale Name',
+    date: '2026-11-03',
+    start: '05:00',
+    end: '05:30',
+    presence: 'solo',
+    updatedAt: Date.parse('2026-10-01T12:00:00.000Z')
+  }]
+});
+const fullRow = fullCalendar.data.calendar.filter(function (row) { return row.workout_name === 'Track Session'; })[0];
+assert.ok(fullRow, JSON.stringify(fullCalendar.data.calendar));
+assert.strictEqual(fullRow.start_time, '18:00');
+assert.strictEqual(fullRow.end_time, '19:15');
+assert.strictEqual(fullRow.presence, 'Trainer present');
+assert.ok(JSON.stringify(fullCalendar.data).indexOf('Stale Name') === -1);
+
 function authOf(map) {
   const calls = [];
   function record(name, value) {
@@ -570,6 +666,109 @@ function authOf(map) {
   const masterBackup = JSON.parse(masterBundle.files.filter(function (file) { return file.name === 'coach-trainer-app-backup.json'; })[0].text);
   assert.deepStrictEqual(masterBackup.groupCircuits, []);
   assert.strictEqual(masterBackup.profile.service, 'Online');
+
+  const fullAuth = authOf({
+    profile: { id: USER, membership: 'enthusiast', display_name: 'Ada' },
+    history: { sessions: [], sets: [] },
+    schedule: { entries: [{
+      local_id: 'day-decoy',
+      owner_id: USER,
+      workout_local_id: 'wo-decoy',
+      day: '2026-11-02',
+      presence: 'solo',
+      updated_at: '2026-12-01T12:00:00.000Z'
+    }] },
+    workouts: [],
+    copies: []
+  });
+  fullAuth.programEntries = function (id) {
+    fullAuth.calls.push('programEntries:' + id);
+    return Promise.resolve([{
+      local_id: 'day-full',
+      owner_id: USER,
+      workout_local_id: 'wo-2',
+      workout_name: 'Track Session',
+      day: '2026-11-03',
+      starts_at: '18:00:00',
+      ends_at: '19:15:00',
+      presence: 'solo',
+      updated_at: '2026-12-01T12:00:00.000Z',
+      items: [{ name: 'TEMPLATE_EXERCISE_SECRET' }]
+    }, {
+      local_id: 'day-other',
+      owner_id: OTHER,
+      workout_name: 'OTHER_CALENDAR_SECRET',
+      day: '2026-11-04',
+      presence: 'solo',
+      updated_at: '2026-12-01T12:00:00.000Z'
+    }]);
+  };
+  const fullBundle = await api.collect({
+    auth: fullAuth,
+    now: NOW,
+    local: function () { return { workouts: [], sessions: [], programs: [] }; }
+  });
+  assert.ok(fullAuth.calls.indexOf('programEntries:' + USER) !== -1);
+  assert.ok(fullAuth.calls.indexOf('mySchedule') === -1);
+  const fullText = JSON.stringify(fullBundle.data);
+  assert.ok(fullBundle.data.calendar.some(function (row) {
+    return row.workout_name === 'Track Session' && row.start_time === '18:00' && row.end_time === '19:15';
+  }));
+  assert.ok(fullText.indexOf('OTHER_CALENDAR_SECRET') === -1);
+  assert.ok(fullText.indexOf('TEMPLATE_EXERCISE_SECRET') === -1);
+  assert.ok(fullText.indexOf(OTHER) === -1);
+
+  const thinAuth = authOf({
+    profile: { id: USER, membership: 'free_client', display_name: 'Free' },
+    history: { sessions: [], sets: [] },
+    schedule: { entries: [{
+      local_id: 'day-thin',
+      owner_id: USER,
+      workout_local_id: 'wo-1',
+      day: '2026-11-02',
+      presence: 'trainer',
+      updated_at: '2026-12-01T12:00:00.000Z'
+    }] }
+  });
+  thinAuth.programEntries = function () {
+    return Promise.reject(new Error('The calendar is not on the server yet. Apply the programs SQL in the Supabase SQL editor.'));
+  };
+  const thinBundle = await api.collect({
+    auth: thinAuth,
+    now: NOW,
+    local: function () {
+      return {
+        workouts: [{ name: 'FREE_TEMPLATE_SECRET', items: [] }],
+        sessions: [],
+        programs: [{
+          id: 'day-thin',
+          ownerId: USER,
+          workoutId: 'wo-1',
+          workoutName: 'Dawn Run',
+          date: '2026-11-02',
+          start: '06:15',
+          end: '07:00',
+          presence: 'trainer',
+          updatedAt: Date.parse('2026-11-01T12:00:00.000Z'),
+          items: [{ name: 'TEMPLATE_EXERCISE_SECRET' }]
+        }, {
+          id: 'hidden',
+          ownerId: OTHER,
+          workoutName: 'OTHER_LOCAL_CALENDAR',
+          date: '2026-11-08',
+          start: '03:00',
+          end: '04:00'
+        }]
+      };
+    }
+  });
+  assert.ok(thinBundle.data.calendar.some(function (row) {
+    return row.workout_name === 'Dawn Run' && row.start_time === '06:15' && row.end_time === '07:00' && row.presence === 'Trainer present';
+  }));
+  const thinText = JSON.stringify(thinBundle.data) + thinBundle.files.map(function (file) { return file.text; }).join('\n');
+  assert.ok(thinText.indexOf('OTHER_LOCAL_CALENDAR') === -1);
+  assert.ok(thinText.indexOf('TEMPLATE_EXERCISE_SECRET') === -1);
+  assert.ok(thinText.indexOf('FREE_TEMPLATE_SECRET') === -1);
 })().catch(function (err) {
   console.error(err);
   process.exit(1);

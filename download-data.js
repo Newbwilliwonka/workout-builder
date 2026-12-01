@@ -756,7 +756,7 @@
       ? historyFromRemote(remoteSessions, input.sets || [], userId)
       : historyFromLocal(input.localSessions || [], userId);
     history = sortHistory(history);
-    var scheduleSource = Array.isArray(input.schedule) && input.schedule.length ? input.schedule : (input.localPrograms || []);
+    var scheduleSource = mergeSchedule(input.schedule, input.localPrograms, userId, input.programDrops);
     var sessionSource = remoteSessions.length ? remoteSessions : (input.localSessions || []);
     var entries = [];
     (scheduleSource || []).forEach(function (row) {
@@ -875,15 +875,79 @@
     };
   }
 
+  function programsApi() {
+    if (root && root.WBPrograms && root.WBPrograms.merge && root.WBPrograms.forOwner) return root.WBPrograms;
+    if (typeof require === 'function') {
+      try { return require('./programs.js'); } catch (e) { return null; }
+    }
+    return null;
+  }
+  function ownPrograms(list, userId) {
+    var out = [];
+    (list || []).forEach(function (row, index) {
+      if (!row) return;
+      var owner = row.ownerId || row.owner_id || '';
+      if (owner && userId && String(owner) !== String(userId)) return;
+      var copy = Object.assign({}, row);
+      if (!copy.ownerId && userId) copy.ownerId = String(userId);
+      if (!copy.id) copy.id = copy.local_id || copy.localId || ('local-' + index + '-' + (copy.date || copy.day || ''));
+      out.push(copy);
+    });
+    return out;
+  }
+  function placeholderName(name) {
+    var text = stripEmail(name);
+    return !text || text === 'Workout';
+  }
+  // Remote program_entries from mySchedule omit workout_name and the clock.
+  // Keep a real name and start/end from the device row when the server copy has neither.
+  function fillScheduleGaps(rows, local) {
+    var byId = {};
+    (local || []).forEach(function (row) {
+      var id = String((row && (row.id || row.local_id || row.localId)) || '');
+      if (id) byId[id] = row;
+    });
+    return (rows || []).map(function (row) {
+      if (!row) return row;
+      var id = String(row.id || row.local_id || row.localId || '');
+      var src = byId[id];
+      if (!src) return row;
+      var next = Object.assign({}, row);
+      var localName = src.workoutName || src.workout_name;
+      var remoteName = next.workoutName || next.workout_name;
+      if (placeholderName(remoteName) && localName && !placeholderName(localName)) {
+        next.workoutName = stripEmail(localName);
+        next.workout_name = next.workoutName;
+      }
+      if (!next.start && !next.starts_at && (src.start || src.starts_at)) next.start = src.start || src.starts_at;
+      if (!next.end && !next.ends_at && (src.end || src.ends_at)) next.end = src.end || src.ends_at;
+      return next;
+    });
+  }
+  function mergeSchedule(remote, local, userId, dropped) {
+    var ownLocal = ownPrograms(local, userId);
+    var ownRemote = [];
+    (remote || []).forEach(function (row) {
+      if (row && owned(row, userId)) ownRemote.push(row);
+    });
+    var programs = programsApi();
+    var merged;
+    if (programs) {
+      merged = programs.forOwner(programs.merge(ownLocal, ownRemote, userId, { dropped: dropped || {} }), userId);
+    } else {
+      merged = ownRemote.length ? ownRemote : ownLocal;
+    }
+    return fillScheduleGaps(merged, ownLocal);
+  }
   function isMissing(err) {
     if (err && err.missing === true) return true;
     var msg = String((err && (err.message || err.details || err.hint || err.code)) || err || '');
-    return /schema cache|does not exist|PGRST202|PGRST204|PGRST205|42P01|42883|could not find the function|not available yet|until the .+ SQL is applied|stay on this device/i.test(msg);
+    return /schema cache|does not exist|PGRST202|PGRST204|PGRST205|42P01|42883|could not find the function|not available yet|not on the server yet|until the .+ SQL is applied|stay on this device/i.test(msg);
   }
-  function soft(auth, name, fallback) {
+  function soft(auth, name, fallback, args) {
     if (!auth || typeof auth[name] !== 'function') return Promise.resolve({ ok: true, value: fallback, missing: true });
     var pending;
-    try { pending = auth[name](); }
+    try { pending = auth[name].apply(auth, args || []); }
     catch (err) { return Promise.resolve(isMissing(err) ? { ok: true, value: fallback, missing: true } : { ok: false, error: err }); }
     return Promise.resolve(pending).then(function (value) {
       if (value && value.error === true && !value.unavailable) return { ok: false, error: new Error(LOAD_ERROR) };
@@ -891,6 +955,17 @@
     }, function (err) {
       if (isMissing(err)) return { ok: true, value: fallback, missing: true };
       return { ok: false, error: err };
+    });
+  }
+  function readSchedule(auth, userId) {
+    function thin() {
+      return soft(auth, 'mySchedule', { unavailable: true, entries: [] });
+    }
+    if (!auth || typeof auth.programEntries !== 'function') return thin();
+    return soft(auth, 'programEntries', [], [userId]).then(function (result) {
+      if (!result || result.ok === false) return result;
+      if (result.missing) return thin();
+      return { ok: true, value: result.value };
     });
   }
   function arrayOf(value, key) {
@@ -906,10 +981,11 @@
       return {
         workouts: Array.isArray(value.workouts) ? value.workouts : [],
         sessions: Array.isArray(value.sessions) ? value.sessions : [],
-        programs: Array.isArray(value.programs) ? value.programs : []
+        programs: Array.isArray(value.programs) ? value.programs : [],
+        programDrops: value.programDrops && typeof value.programDrops === 'object' ? value.programDrops : {}
       };
     }, function () {
-      return { workouts: [], sessions: [], programs: [] };
+      return { workouts: [], sessions: [], programs: [], programDrops: {} };
     });
   }
   function collect(env) {
@@ -933,7 +1009,7 @@
         soft(auth, 'clientInfo', null),
         soft(auth, 'biometrics', null),
         soft(auth, 'myHistory', { unavailable: true, sessions: [], sets: [] }),
-        soft(auth, 'mySchedule', { unavailable: true, entries: [] })
+        readSchedule(auth, user.id)
       ];
       var names = ['info', 'bio', 'history', 'schedule'];
       if (tier === 'trainer' || tier === 'master_trainer') {
@@ -990,7 +1066,8 @@
           sets: remoteSets,
           localSessions: remoteSessions.length ? [] : local.sessions,
           schedule: remoteSchedule,
-          localPrograms: remoteSchedule.length ? [] : local.programs,
+          localPrograms: local.programs,
+          programDrops: local.programDrops || {},
           workouts: allowsWorkouts(tier) ? (remoteWorkouts.length ? remoteWorkouts : ownLocal) : [],
           copies: tier === 'enthusiast' ? (remoteCopies.length ? remoteCopies : copyLocal) : [],
           circuits: allowsCircuits(tier) ? remoteCircuits : []
