@@ -183,7 +183,7 @@
     return station.exercise && station.exercise.name ? station.exercise.name : 'Station';
   }
   function gridHtml() {
-    var shown = model().fitLayout ? model().fitLayout(doc.stations, 3) : (doc.stations || []);
+    var shown = model().gridLayout ? model().gridLayout(doc.stations, doc.order, 3) : (model().fitLayout ? model().fitLayout(doc.stations, 3) : (doc.stations || []));
     var cols = editorCols();
     var rows = usedRows(shown);
     var byPos = {};
@@ -349,6 +349,7 @@
       box.row = spot.row;
       tiles[tile.getAttribute('data-station')] = box;
     });
+    if (C.displaySnake && C.displaySnake(doc.stations, doc.order, 3) && C.boardFlow) return paintFlowArrows(svg, tiles);
     var html = '<defs><marker id="session-arrowhead" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7 Z" fill="#1e293b"></path></marker></defs>';
     C.loopEdges(doc.order).forEach(function (edge) {
       var a = tiles[edge.from];
@@ -360,6 +361,37 @@
         return p[0].toFixed(1) + ',' + p[1].toFixed(1);
       }).join(' ') + '" fill="none" stroke="#1e293b" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#session-arrowhead)"></polyline>';
     });
+    svg.innerHTML = html;
+  }
+  function flowTriangle(cx, cy, dir) {
+    var s = 10;
+    var pts;
+    if (dir === 'right') pts = [[cx - s * 0.45, cy - s * 0.5], [cx + s * 0.55, cy], [cx - s * 0.45, cy + s * 0.5]];
+    else if (dir === 'left') pts = [[cx + s * 0.45, cy - s * 0.5], [cx - s * 0.55, cy], [cx + s * 0.45, cy + s * 0.5]];
+    else if (dir === 'down') pts = [[cx - s * 0.5, cy - s * 0.45], [cx + s * 0.5, cy - s * 0.45], [cx, cy + s * 0.55]];
+    else pts = [[cx - s * 0.5, cy + s * 0.45], [cx + s * 0.5, cy + s * 0.45], [cx, cy - s * 0.55]];
+    return '<polygon class="flow-gap" points="' + pts.map(function (p) {
+      return p[0].toFixed(1) + ',' + p[1].toFixed(1);
+    }).join(' ') + '" fill="#1e293b"></polygon>';
+  }
+  function paintFlowArrows(svg, tiles) {
+    var boxes = [];
+    (doc.order || []).forEach(function (id) {
+      if (tiles[id]) boxes.push(tiles[id]);
+    });
+    var flow = model().boardFlow(boxes);
+    var html = '';
+    (flow.gaps || []).forEach(function (mark) {
+      html += flowTriangle(mark.x, mark.y, mark.dir);
+    });
+    if (flow.back) {
+      if (flow.back.line && flow.back.line.length > 1) {
+        html += '<polyline class="flow-back-line" points="' + flow.back.line.map(function (p) {
+          return p[0].toFixed(1) + ',' + p[1].toFixed(1);
+        }).join(' ') + '" fill="none" stroke="#1e293b" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"></polyline>';
+      }
+      html += flowTriangle(flow.back.x, flow.back.y, flow.back.dir).replace('flow-gap', 'flow-back');
+    }
     svg.innerHTML = html;
   }
   function watchArrows() {

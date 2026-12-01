@@ -192,8 +192,9 @@
     });
     return placed;
   }
-  // Display positions only. The saved station col/row and the order array stay
-  // as stored. Null until every station is in the order.
+  // Display positions for a finished loop. Does not change the stations it is
+  // given. Null until every station is in the order. Station 1 is the top-left
+  // cell, then across the row, then back the other way on the next row.
   function displaySnake(stations, order, cols) {
     var width = columnCount(cols == null ? 3 : cols);
     if (!loopComplete(stations, order)) return null;
@@ -212,6 +213,32 @@
       placed.push(copy);
     }
     return placed;
+  }
+  // Saved positions for that same snake. The station list keeps its order; only
+  // col/row change. Null when the loop is open or the snake would leave the grid.
+  function applySnake(stations, order, cols) {
+    var placed = displaySnake(stations, order, cols == null ? 3 : cols);
+    if (!placed) return null;
+    for (var i = 0; i < placed.length; i++) {
+      if (placed[i].col > COLS - 1 || placed[i].row > ROWS - 1) return null;
+    }
+    var byId = {};
+    placed.forEach(function (s) { byId[s.id] = s; });
+    return (stations || []).map(function (s) {
+      var next = s && byId[s.id];
+      if (!next) return s;
+      var copy = clone(s);
+      copy.col = next.col;
+      copy.row = next.row;
+      return copy;
+    });
+  }
+  // What the live grid draws. A finished loop is the snake, even when the saved
+  // squares are still the order the trainer tapped.
+  function gridLayout(stations, order, cols) {
+    var snake = displaySnake(stations, order, cols == null ? 3 : cols);
+    if (snake) return snake;
+    return fitLayout(stations, cols == null ? 3 : cols);
   }
   function gapMark(a, b) {
     if (!a || !b) return null;
@@ -465,6 +492,8 @@
       if (workSec != null && moveSec != null && rounds != null) clock = { workSec: workSec, moveSec: moveSec, rounds: rounds };
     }
     if (errors.length || !clock) return fail(errors);
+    var laid = applySnake(stations, order, 3);
+    if (laid) stations = laid;
     var value = { name: name, stations: stations, order: order, clock: clock };
     if (doc.id) value.id = String(doc.id);
     if (bytesOf({ stations: stations, order: order, clock: clock }) > DATA_MAX) {
@@ -930,6 +959,8 @@
     nextCell: nextCell,
     fitLayout: fitLayout,
     displaySnake: displaySnake,
+    applySnake: applySnake,
+    gridLayout: gridLayout,
     boardFlow: boardFlow,
     addStation: addStation,
     normalizeExercise: normalizeExercise,

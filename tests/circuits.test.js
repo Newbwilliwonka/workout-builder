@@ -421,4 +421,101 @@ function flowBoxes(n) {
   });
 })();
 
+// A custom tap order is stored as the snake: station 1 at the top-left, then
+// across, then back along the next row. The draft itself does not move until save.
+(function () {
+  var doc = build(6, 'Custom order');
+  var ids = doc.stations.map(function (s) { return s.id; });
+  var tapped = [ids[1], ids[0], ids[3], ids[2], ids[4], ids[5]];
+  doc.order = tapped.slice();
+  var before = doc.stations.map(function (s) { return s.id + ':' + s.col + ',' + s.row; });
+  var saved = C.toPayload(doc);
+  assert.strictEqual(saved.ok, true, (saved.errors || []).join(' '));
+  assert.deepStrictEqual(doc.stations.map(function (s) { return s.id + ':' + s.col + ',' + s.row; }), before);
+  function at(list, id) {
+    var found = null;
+    list.forEach(function (s) { if (s && s.id === id) found = s; });
+    return found.col + ',' + found.row;
+  }
+  assert.strictEqual(at(saved.data.stations, ids[1]), '0,0');
+  assert.strictEqual(at(saved.data.stations, ids[0]), '1,0');
+  assert.strictEqual(at(saved.data.stations, ids[3]), '2,0');
+  assert.strictEqual(at(saved.data.stations, ids[2]), '2,1');
+  assert.strictEqual(at(saved.data.stations, ids[4]), '1,1');
+  assert.strictEqual(at(saved.data.stations, ids[5]), '0,1');
+  assert.deepStrictEqual(saved.data.order, tapped);
+  saved.data.stations.forEach(function (s) { assert.strictEqual(s.exercise.name, doc.stations.filter(function (o) { return o.id === s.id; })[0].exercise.name); });
+
+  var opened = C.fromRow({ id: ROW, name: saved.name, data: saved.data });
+  assert.strictEqual(opened.ok, true);
+  assert.strictEqual(at(opened.value.stations, ids[1]), '0,0');
+
+  // Clear order and tap a new loop. Squares stay put until the next save.
+  var edit = opened.value;
+  var held = edit.stations.map(function (s) { return s.id + ':' + s.col + ',' + s.row; });
+  edit.order = C.clearOrder();
+  assert.deepStrictEqual(edit.stations.map(function (s) { return s.id + ':' + s.col + ',' + s.row; }), held);
+  edit.order = [ids[0], ids[1], ids[2], ids[5], ids[4], ids[3]];
+  assert.deepStrictEqual(edit.stations.map(function (s) { return s.id + ':' + s.col + ',' + s.row; }), held);
+  var saved2 = C.toPayload(edit);
+  assert.strictEqual(saved2.ok, true, (saved2.errors || []).join(' '));
+  assert.strictEqual(at(saved2.data.stations, ids[0]), '0,0');
+  assert.strictEqual(at(saved2.data.stations, ids[1]), '1,0');
+  assert.strictEqual(at(saved2.data.stations, ids[2]), '2,0');
+  assert.strictEqual(at(saved2.data.stations, ids[5]), '2,1');
+  assert.strictEqual(at(saved2.data.stations, ids[4]), '1,1');
+  assert.strictEqual(at(saved2.data.stations, ids[3]), '0,1');
+  assert.deepStrictEqual(saved2.data.order, edit.order);
+
+  // A circuit already saved out of snake order still draws the snake, with a
+  // gap arrow on every step and no line through a station.
+  var messy = JSON.parse(JSON.stringify(doc.stations));
+  var shown = C.gridLayout(messy, tapped, 3);
+  assert.strictEqual(at(shown, ids[1]), '0,0');
+  assert.strictEqual(at(shown, ids[0]), '1,0');
+  assert.strictEqual(at(shown, ids[3]), '2,0');
+  assert.strictEqual(at(shown, ids[2]), '2,1');
+  assert.strictEqual(at(shown, ids[4]), '1,1');
+  assert.strictEqual(at(shown, ids[5]), '0,1');
+  assert.deepStrictEqual(messy.map(function (s) { return s.col + ',' + s.row; }), doc.stations.map(function (s) { return s.col + ',' + s.row; }));
+  var placed = tapped.map(function (id) {
+    var s = shown.filter(function (st) { return st.id === id; })[0];
+    return [s.col, s.row];
+  });
+  checkLoop(placed, cellGrid(3, 2), 'reorder');
+  var boxes = tapped.map(function (id) {
+    var s = shown.filter(function (st) { return st.id === id; })[0];
+    var left = 28 + s.col * 108;
+    var top = 12 + s.row * 118;
+    return { col: s.col, row: s.row, left: left, right: left + 80, top: top, bottom: top + 90, cx: left + 40, cy: top + 45 };
+  });
+  var flow = C.boardFlow(boxes);
+  assert.strictEqual(flow.gaps.length, 5);
+  assert.deepStrictEqual(flow.gaps.map(function (g) { return g.dir; }), ['right', 'right', 'down', 'left', 'left']);
+  assert.strictEqual(flow.back.line, null);
+  assert.strictEqual(flow.back.dir, 'up');
+  var legacy = C.fromRow({
+    id: ROW,
+    name: 'Old class',
+    data: { stations: messy, order: tapped, clock: { workSec: 45, moveSec: 15, rounds: 6 } }
+  });
+  assert.strictEqual(legacy.ok, true);
+  assert.strictEqual(at(legacy.value.stations, ids[1]), '0,0');
+  assert.strictEqual(at(legacy.value.stations, ids[5]), '0,1');
+})();
+
+(function () {
+  var doc = build(7, 'Seven');
+  var ids = doc.stations.map(function (s) { return s.id; });
+  doc.order = [ids[6], ids[5], ids[4], ids[3], ids[2], ids[1], ids[0]];
+  var saved = C.toPayload(doc);
+  assert.strictEqual(saved.ok, true);
+  function at(id) {
+    return saved.data.stations.filter(function (s) { return s.id === id; })[0];
+  }
+  assert.strictEqual(at(ids[6]).col + ',' + at(ids[6]).row, '0,0');
+  assert.strictEqual(at(ids[3]).col + ',' + at(ids[3]).row, '2,1');
+  assert.strictEqual(at(ids[0]).col + ',' + at(ids[0]).row, '0,2');
+})();
+
 console.log('CIRCUITS OK');
