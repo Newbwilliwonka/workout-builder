@@ -23,6 +23,7 @@
   var classSpot = {};
   var clockText = null;
   var busy = false;
+  var arranging = false;
   var loadToken = 0;
   var arrowObserver = null;
   var arrowFrame = 0;
@@ -104,16 +105,35 @@
     return 3;
   }
   function snakeOn() {
+    if (arranging) return false;
     return !!(draft && draft.id && model().displaySnake && model().displaySnake(draft.stations, draft.order, 3));
   }
   function shownStations() {
     if (!draft) return [];
-    if (draft.id && model().displaySnake) {
+    if (!arranging && draft.id && model().displaySnake) {
       var snake = model().displaySnake(draft.stations, draft.order, 3);
       if (snake) return snake;
     }
     if (!model().fitLayout) return draft.stations || [];
     return model().fitLayout(draft.stations, 3);
+  }
+  // Keep the squares the trainer is looking at. Clearing the order must not
+  // jump the cards back to an older saved arrangement.
+  function freezeShown() {
+    if (!draft) return;
+    var shown = shownStations();
+    var byId = {};
+    shown.forEach(function (s) { if (s && s.id) byId[s.id] = s; });
+    var next = [];
+    var changed = false;
+    (draft.stations || []).forEach(function (s) {
+      if (!s) return;
+      var vis = byId[s.id];
+      if (!vis || (vis.col === s.col && vis.row === s.row)) { next.push(s); return; }
+      changed = true;
+      next.push({ id: s.id, col: vis.col, row: vis.row, exercise: s.exercise });
+    });
+    if (changed) draft.stations = next;
   }
   function shownRows(stations) {
     var used = 0;
@@ -687,6 +707,8 @@
     if (act === 'add') return onAdd();
     if (act === 'clear') {
       if (!draft) return;
+      freezeShown();
+      arranging = true;
       draft.order = model().clearOrder();
       formError = [];
       paint();
@@ -800,6 +822,7 @@
     });
   }
   function beginDraft(next, follows) {
+    arranging = false;
     draft = next;
     roundsFollows = follows;
     clockText = clockTextFrom(draft.clock);
@@ -1184,6 +1207,7 @@
     }
     ctx = null;
     draft = null;
+    arranging = false;
     prepare = false;
     classClients = [];
     classSpot = {};
