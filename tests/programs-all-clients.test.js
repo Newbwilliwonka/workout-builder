@@ -282,7 +282,9 @@ function remoteSession(clientId, programId, workoutId) {
     { who: 'Nina Shah', kind: 'solo', extra: true, named: false }
   ]);
   assert.strictEqual((await trainer.$eval('#pv-cal', function (el) { return el.textContent; })).indexOf('@'), -1);
-  assert.ok(await trainer.$('.pv-day.today .pv-check'), 'day check needs every visible workout, including database sessions');
+  assert.deepStrictEqual(await trainer.$$eval('.pv-day.today .pv-day-h .pv-date-checks .pv-check', function (els) {
+    return els.map(function (el) { return el.classList.contains('is-extra') ? 'amber' : 'green'; });
+  }), ['green', 'amber'], 'one green and one amber when any visible workout is done, including database sessions');
   await trainer.evaluate(function () {
     var strip = document.querySelector('.pv-week-scroll');
     var day = document.querySelector('.pv-day.today');
@@ -300,15 +302,23 @@ function remoteSession(clientId, programId, workoutId) {
   const monthIcons = await trainer.$$eval('.pv-cell.today .pv-ico', function (els) {
     return els.map(function (el) { return el.classList.contains('trainer') ? 'trainer' : 'solo'; });
   });
-  assert.deepStrictEqual(monthIcons, ['solo', 'solo', 'trainer', 'solo', 'solo', 'solo']);
-  assert.strictEqual(await trainer.$eval('.pv-cell.today .pv-more', function (el) { return el.textContent; }), '+2');
+  assert.deepStrictEqual(monthIcons, ['solo', 'solo']);
+  assert.strictEqual(await trainer.$eval('.pv-cell.today .pv-more', function (el) { return el.textContent; }), '+6');
   const monthText = await trainer.$eval('.pv-cell.today', function (el) { return el.textContent; });
   assert.strictEqual(monthText.indexOf('Mia'), -1);
   assert.strictEqual(monthText.indexOf('Nina'), -1);
   assert.strictEqual(monthText.indexOf('Self'), -1);
   assert.strictEqual(monthText.indexOf('@'), -1);
   assert.strictEqual(await trainer.$('.pv-cell.today .pv-names'), null);
-  assert.strictEqual(await trainer.$('.pv-cell.today .pv-check'), null);
+  assert.deepStrictEqual(await trainer.$$eval('.pv-cell.today .pv-date-row .pv-check', function (els) {
+    return els.map(function (el) {
+      return { extra: el.classList.contains('is-extra'), label: el.getAttribute('aria-label') };
+    });
+  }), [
+    { extra: false, label: 'Completed' },
+    { extra: true, label: 'Completed, not scheduled' }
+  ]);
+  assert.strictEqual(await trainer.$('.pv-cell.today .pv-extra'), null);
   assert.strictEqual(await trainer.$('.pv-cell.today .name'), null);
   const monthLabel = await trainer.$eval('.pv-cell.today', function (el) { return el.getAttribute('aria-label'); });
   assert.ok(monthLabel.indexOf('8 workouts') !== -1);
