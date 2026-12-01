@@ -29,7 +29,7 @@ function byId(list, id) {
 const free = notes.deleteNotes({ membership: 'free_client' });
 assert.deepStrictEqual(ids(free), ['permanent']);
 assert.strictEqual(byId(free, 'permanent').text, notes.PERMANENT);
-assert.ok(free[0].text.indexOf('Download my data isn\'t available yet.') !== -1);
+assert.ok(free[0].text.indexOf('Use Download my data in Account settings first if you want a copy.') !== -1);
 
 const enthusiast = notes.deleteNotes({ paidStripe: true, betaLocked: false, membership: 'enthusiast' });
 assert.deepStrictEqual(ids(enthusiast), ['permanent', 'billing']);

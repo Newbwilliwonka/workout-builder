@@ -3,7 +3,7 @@
 (function (root) {
   'use strict';
   var DAY = 24 * 60 * 60 * 1000;
-  var PERMANENT = 'Your profile, workouts, history, tracking data, 1:1 messages, and Hub posts/replies are permanently erased and cannot be recovered. Download my data isn\'t available yet.';
+  var PERMANENT = 'Your profile, workouts, history, tracking data, 1:1 messages, and Hub posts/replies are permanently erased and cannot be recovered. Use Download my data in Account settings first if you want a copy.';
   var BILLING = 'Your paid subscription cancels immediately with no partial refund.';
   var BETA = 'and you will lose your locked Beta-for-life rate if you sign up again later.';
   var CLIENTS = 'Client connections will end. Your Free Clients will be notified and given 7 days to connect with a new trainer or choose a paid plan (they keep their workouts during this grace period).';

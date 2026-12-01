@@ -206,6 +206,17 @@ button.settings-row{width:100%;height:auto;min-height:64px;margin:0;border:0;bac
 #delete-account-go:disabled{background:#fecaca;color:#fff}
 #delete-account-sheet.is-busy .pv-sheet-card{pointer-events:none}
 #delete-account-go .face-spin{border-color:rgba(255,255,255,.45);border-top-color:#fff;width:22px;height:22px}
+.download-info{background:#f0f7ff;border:1px solid #dbeafe;border-radius:12px;padding:10px 12px;color:#1e3a8a}
+.download-info p{margin:0 0 8px;font-size:14px;line-height:1.4}
+.download-info ul{margin:0;padding:0;list-style:none}
+.download-info li{position:relative;margin:4px 0;padding-left:18px;font-size:14px;line-height:1.4}
+.download-info li:before{content:"✓";position:absolute;left:0;top:0;color:#2563eb;font-weight:800}
+.download-note{margin:0;color:#6b7280;font-size:13px;line-height:1.4}
+#download-data-go{display:flex;align-items:center;justify-content:center;background:var(--pri);color:#fff}
+#download-data-go:disabled{opacity:1;background:var(--pri);color:#fff}
+#download-data-sheet.is-busy .pv-sheet-card{pointer-events:none}
+#download-data-go .face-spin{border-color:rgba(255,255,255,.45);border-top-color:#fff;width:22px;height:22px}
+#download-data-err{margin:0}
 .grace-banner{background:#eff6ff;color:#1e3a8a;border-radius:14px;padding:14px;margin:0 0 12px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
 .grace-banner h3{margin:0 0 6px;font-size:16px;line-height:1.3;color:#1e3a8a}
 .grace-banner p{margin:0 0 12px;color:#1e40af;font-size:14px;line-height:1.4}
