@@ -8,6 +8,7 @@
   // History steps while a day list, a workout or add window opened from that list,
   // or the player is open. Phone back closes one layer and stays on this calendar.
   var historyDepth = 0, ignorePop = 0;
+  var scrollRestoreToken = 0;
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -924,6 +925,13 @@
     if (!any) return '';
     return h + '</div>';
   }
+  function pickButtonHtml(w) {
+    var on = !!(state.sheet && w.id === state.sheet.workoutId);
+    return '<button type="button" class="pv-pick' + (on ? ' on' : '') + '" data-pick="' + esc(w.id) + '"><span class="name">' + esc(w.name || 'Workout') + '</span><span class="mute">' + esc(choiceMeta(w)) + '</span></button>';
+  }
+  function noChoicesHtml() {
+    return '<p class="mute">No workouts yet. Build one from the workout list first.</p>';
+  }
   function addSheetHtml() {
     var sheet = state.sheet;
     var target = viewingAll() ? (sheet.ownerId || selfId()) : ownerId();
@@ -943,11 +951,9 @@
       var chosen = workoutById(sheet.workoutId);
       h += '<p class="pv-dropped" id="pv-dropped">' + esc(chosen ? (chosen.name || 'Workout') : 'Workout') + '</p>';
     } else {
-      if (!list.length) h += '<p class="mute">No workouts yet. Build one from the workout list first.</p>';
+      if (!list.length) h += noChoicesHtml();
       h += '<div class="pv-picks" role="listbox" aria-label="Your workouts">';
-      list.forEach(function (w) {
-        h += '<button type="button" class="pv-pick' + (w.id === sheet.workoutId ? ' on' : '') + '" data-pick="' + esc(w.id) + '"><span class="name">' + esc(w.name || 'Workout') + '</span><span class="mute">' + esc(choiceMeta(w)) + '</span></button>';
-      });
+      list.forEach(function (w) { h += pickButtonHtml(w); });
       h += '</div>';
     }
     h += inviteHtml(sheet, target);
@@ -956,6 +962,144 @@
       timeField('end', sheet.endH, sheet.endM, sheet.endAp);
     if (sheet.error) h += '<p class="errs" id="pv-sheet-error">' + esc(sheet.error) + '</p>';
     return h + '<button type="button" class="pri" data-sheet="save">Add to this day</button><button type="button" data-sheet="cancel">Cancel</button></div></div>';
+  }
+  function addSheetCard() {
+    var card = document.querySelector('#pv-sheet .pv-sheet-card');
+    if (!card || card.getAttribute('aria-label') !== 'Add a workout') return null;
+    return card;
+  }
+  function choicesEmptyNode(picks) {
+    var prev = picks && picks.previousElementSibling;
+    if (!prev || prev.tagName !== 'P' || !prev.classList.contains('mute')) return null;
+    if ((prev.textContent || '').indexOf('No workouts yet') !== 0) return null;
+    return prev;
+  }
+  function holdCardScroll(card, fn) {
+    var top = card.scrollTop;
+    var left = card.scrollLeft;
+    var ok = fn();
+    if (card.isConnected) {
+      card.scrollTop = top;
+      card.scrollLeft = left;
+    }
+    return ok;
+  }
+  // Choice list and invite chips change with the calendar or circuit/workout kind.
+  // Patch those regions so the card and the picker keep their scroll positions.
+  function patchPickList() {
+    var sheet = state.sheet;
+    var card = addSheetCard();
+    if (!card || !sheet) return false;
+    return holdCardScroll(card, function () {
+      var target = viewingAll() ? (sheet.ownerId || selfId()) : ownerId();
+      var list = choicesFor(target);
+      var picks = card.querySelector('.pv-picks');
+      var dropped = document.getElementById('pv-dropped');
+      if (sheet.dropped && sheet.workoutId) return !picks;
+      if (!picks && dropped) {
+        var html = (list.length ? '' : noChoicesHtml()) +
+          '<div class="pv-picks" role="listbox" aria-label="Your workouts">';
+        list.forEach(function (w) { html += pickButtonHtml(w); });
+        html += '</div>';
+        dropped.insertAdjacentHTML('beforebegin', html);
+        dropped.remove();
+        return true;
+      }
+      if (!picks) return false;
+      var top = picks.scrollTop;
+      var left = picks.scrollLeft;
+      var empty = choicesEmptyNode(picks);
+      if (!list.length) {
+        if (!empty) picks.insertAdjacentHTML('beforebegin', noChoicesHtml());
+      } else if (empty) empty.remove();
+      var buttons = '';
+      list.forEach(function (w) { buttons += pickButtonHtml(w); });
+      picks.innerHTML = buttons;
+      picks.scrollTop = top;
+      picks.scrollLeft = left;
+      return true;
+    });
+  }
+  function patchInvites() {
+    var sheet = state.sheet;
+    var card = addSheetCard();
+    if (!card || !sheet) return false;
+    return holdCardScroll(card, function () {
+      var target = viewingAll() ? (sheet.ownerId || selfId()) : ownerId();
+      var html = inviteHtml(sheet, target);
+      var existing = document.getElementById('pv-invites');
+      if (!html) {
+        if (existing) existing.remove();
+        return true;
+      }
+      if (existing) {
+        existing.outerHTML = html;
+        return true;
+      }
+      var presence = card.querySelector('.pv-presence');
+      if (!presence) return false;
+      presence.insertAdjacentHTML('beforebegin', html);
+      return true;
+    });
+  }
+  function paintAmpm(which, ap) {
+    var group = which === 'end' ? 'end' : 'start';
+    var buttons = document.querySelectorAll('#pv-sheet [data-ampm="' + group + '"]');
+    if (!buttons.length) return false;
+    for (var i = 0; i < buttons.length; i++) {
+      var on = buttons[i].getAttribute('data-ap') === ap;
+      if (on) buttons[i].classList.add('on');
+      else buttons[i].classList.remove('on');
+      buttons[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+    return true;
+  }
+  function paintPickSelection() {
+    var id = (state.sheet && state.sheet.workoutId) || '';
+    var buttons = document.querySelectorAll('#pv-sheet .pv-pick');
+    for (var i = 0; i < buttons.length; i++) {
+      var on = buttons[i].getAttribute('data-pick') === id;
+      if (on) buttons[i].classList.add('on');
+      else buttons[i].classList.remove('on');
+      if (buttons[i].hasAttribute('aria-pressed')) buttons[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+  }
+  function paintAddFields() {
+    var sheet = state.sheet;
+    if (!sheet) return;
+    ['start', 'end'].forEach(function (which) {
+      ['h', 'm'].forEach(function (part) {
+        var el = document.querySelector('#pv-sheet input[data-clock="' + which + '"][data-part="' + part + '"]');
+        if (!el) return;
+        var bad = !!(sheet.bad && sheet.bad[which] && sheet.bad[which].indexOf(part) >= 0);
+        if (bad) el.classList.add('is-empty');
+        else el.classList.remove('is-empty');
+        if (bad) el.setAttribute('aria-invalid', 'true');
+        else el.removeAttribute('aria-invalid');
+      });
+    });
+  }
+  function paintAddNotice() {
+    refreshAddNotice();
+    var sheet = state.sheet;
+    if (!sheet || sheet.type !== 'add') return;
+    paintAddFields();
+    var note = document.getElementById('pv-sheet-error');
+    if (!sheet.error) {
+      if (note) note.remove();
+      return;
+    }
+    if (note) {
+      note.textContent = sheet.error;
+      return;
+    }
+    var save = document.querySelector('#pv-sheet [data-sheet="save"]');
+    if (!save || !save.parentNode) return;
+    var noteEl = document.createElement('p');
+    noteEl.className = 'errs';
+    noteEl.id = 'pv-sheet-error';
+    noteEl.textContent = sheet.error;
+    save.parentNode.insertBefore(noteEl, save);
   }
   function openErrorHtml() {
     if (!state.sheet || !state.sheet.openError) return '';
@@ -1145,6 +1289,78 @@
     }
     if (state.sheet) closeSheetLayer();
   }
+  function domSheetKey(card) {
+    if (!card) return '';
+    var label = card.getAttribute('aria-label') || '';
+    if (label === 'Add a workout') {
+      var date = card.querySelector('p.mute');
+      return 'add:' + (date ? date.textContent : '');
+    }
+    if (label === 'This day') {
+      var title = card.querySelector('h3');
+      return 'list:' + (title ? title.textContent : '');
+    }
+    if (label === 'This workout') {
+      var entry = card.querySelector('[data-entry], [data-view-wo]');
+      var id = entry ? (entry.getAttribute('data-entry') || entry.getAttribute('data-view-wo') || '') : '';
+      return 'day:' + id;
+    }
+    if (label === 'Add to Google Calendar') return 'gcal';
+    return '';
+  }
+  function sheetStillOpen(key) {
+    if (!state || !state.sheet || !key) return false;
+    if (state.sheet.type === 'add') return key.indexOf('add:') === 0;
+    if (state.sheet.type === 'list') return key.indexOf('list:') === 0;
+    if (state.sheet.type === 'day') return key.indexOf('day:') === 0;
+    if (state.sheet.type === 'gcal') return key === 'gcal';
+    return false;
+  }
+  function captureSheetScroll() {
+    if (!state || !state.sheet) return null;
+    var card = document.querySelector('#pv-sheet .pv-sheet-card');
+    if (!card) return null;
+    var key = domSheetKey(card);
+    if (!sheetStillOpen(key)) return null;
+    var picks = key.indexOf('add:') === 0 ? card.querySelector('.pv-picks') : null;
+    return {
+      key: key,
+      cardTop: card.scrollTop,
+      cardLeft: card.scrollLeft,
+      picksTop: picks ? picks.scrollTop : null,
+      picksLeft: picks ? picks.scrollLeft : 0,
+      x: window.scrollX || window.pageXOffset || 0,
+      y: window.scrollY || window.pageYOffset || 0
+    };
+  }
+  function restoreSheetScroll(kept) {
+    if (!kept) return;
+    var token = ++scrollRestoreToken;
+    function apply() {
+      if (token !== scrollRestoreToken) return;
+      var card = document.querySelector('#pv-sheet .pv-sheet-card');
+      if (!card || domSheetKey(card) !== kept.key || !sheetStillOpen(kept.key)) return;
+      if (card.offsetHeight) card.scrollTop = kept.cardTop;
+      card.scrollLeft = kept.cardLeft;
+      if (kept.picksTop != null) {
+        var picks = card.querySelector('.pv-picks');
+        if (picks) {
+          if (picks.offsetHeight) picks.scrollTop = kept.picksTop;
+          picks.scrollLeft = kept.picksLeft || 0;
+        }
+      }
+      window.scrollTo(kept.x, kept.y);
+    }
+    apply();
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(apply);
+  }
+  // Typed times live in the inputs until the next rebuild. Read them first so a
+  // background pull does not put the sheet back to the last saved clock.
+  function snapshotOpenSheetFields() {
+    if (!state || !state.sheet) return;
+    if (state.sheet.type === 'add' && document.querySelector('#pv-sheet input[data-clock="start"]')) readSheetTimes();
+    else if (state.sheet.type === 'day' && document.querySelector('#pv-day-sheet input[data-time]')) readSheetTimes();
+  }
   function render() {
     if (!app || !state) return;
     document.body.classList.add('pv-on');
@@ -1155,6 +1371,8 @@
       return;
     }
     closeRealPlayer();
+    var kept = captureSheetScroll();
+    snapshotOpenSheetFields();
     app.innerHTML = homeHtml();
     applyChrome();
     app.onclick = onClick;
@@ -1162,6 +1380,7 @@
     app.oninput = onInput;
     app.onpointerdown = onPointerDown;
     syncHistory();
+    restoreSheetScroll(kept);
   }
   function clearDrag() {
     if (drag) {
@@ -1537,8 +1756,7 @@
       readSheetTimes();
       if (state.sheet.type === 'add') {
         state.sheet.presence = radio.value === 'trainer' ? 'trainer' : 'solo';
-        refreshAddNotice();
-        render();
+        paintAddNotice();
         return;
       }
       if (state.sheet.type === 'day' && canEditRow(entryById(radio.getAttribute('data-entry')))) {
@@ -1556,7 +1774,7 @@
       readSheetTimes();
       state.sheet.ownerId = e.target.value;
       if (!ownerIsSelf(state.sheet.ownerId) && circuitById(state.sheet.workoutId)) state.sheet.workoutId = '';
-      render();
+      if (!patchPickList() || !patchInvites()) render();
       return;
     }
     if (e.target.id !== 'pv-client') return;
@@ -2028,8 +2246,8 @@
       var ap = ampm.getAttribute('data-ap') === 'PM' ? 'PM' : 'AM';
       if (which === 'end') state.sheet.endAp = ap;
       else state.sheet.startAp = ap;
-      refreshAddNotice();
-      render();
+      if (!paintAmpm(which, ap)) render();
+      else paintAddNotice();
       return;
     }
     if (e.target.closest('#pv-gcal')) { openCalendar(); return; }
@@ -2053,15 +2271,33 @@
       if (at >= 0) list.splice(at, 1);
       else list.push(inviteId);
       state.sheet.invites = list;
-      render();
+      if (invite.closest('#pv-sheet')) {
+        var chosen = list.indexOf(inviteId) >= 0;
+        if (chosen) invite.classList.add('on');
+        else invite.classList.remove('on');
+        invite.setAttribute('aria-pressed', chosen ? 'true' : 'false');
+      } else {
+        readSheetTimes();
+        render();
+      }
       return;
     }
     var pick = e.target.closest('[data-pick]');
     if (pick && state.sheet && state.sheet.type === 'add') {
       readSheetTimes();
-      state.sheet.workoutId = pick.getAttribute('data-pick');
-      refreshAddNotice();
-      render();
+      var nextId = pick.getAttribute('data-pick') || '';
+      var prevPick = workoutById(state.sheet.workoutId);
+      var nextPick = workoutById(nextId);
+      var wasCircuit = !!(prevPick && prevPick.circuit);
+      var nowCircuit = !!(nextPick && nextPick.circuit);
+      state.sheet.workoutId = nextId;
+      paintPickSelection();
+      if (wasCircuit !== nowCircuit && !patchInvites()) {
+        refreshAddNotice();
+        render();
+        return;
+      }
+      paintAddNotice();
       return;
     }
     var sheetBtn = e.target.closest('[data-sheet]');
@@ -2365,5 +2601,5 @@
     state = null;
     options = null;
   }
-  window.WBPreview = { mount: mount, unmount: unmount, back: back, openView: openView, calendarOnPhone: calendarOnPhone, clientSelectHtml: clientSelectHtml };
+  window.WBPreview = { mount: mount, unmount: unmount, back: back, openView: openView, calendarOnPhone: calendarOnPhone, clientSelectHtml: clientSelectHtml, render: render };
 })();
