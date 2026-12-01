@@ -1,0 +1,136 @@
+// Privacy Policy, Terms of Service, and the signed-out landing footer.
+// node tests/legal-pages.test.js
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+
+const root = path.join(__dirname, '..');
+const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const css = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
+const privacy = fs.readFileSync(path.join(root, 'privacy.html'), 'utf8');
+const terms = fs.readFileSync(path.join(root, 'terms.html'), 'utf8');
+
+function landingSlice(html) {
+  const start = html.indexOf('<div id="landing">');
+  const end = html.indexOf('<div id="toast"');
+  assert.ok(start > 0 && end > start);
+  return html.slice(start, end);
+}
+
+const landing = landingSlice(indexHtml);
+const legalAt = landing.indexOf('class="landing-legal"');
+assert.ok(legalAt > landing.indexOf('class="landing-end"'));
+assert.ok(landing.indexOf('<footer class="landing-legal">') !== -1);
+assert.ok(landing.indexOf('<a href="privacy.html">Privacy Policy</a>') !== -1);
+assert.ok(landing.indexOf('<a href="terms.html">Terms of Service</a>') !== -1);
+assert.ok(landing.indexOf('© 2026 Kinisi Athletics LLC') !== -1);
+assert.strictEqual(landing.split('>Sign up / Sign in</a>').length - 1, 2);
+assert.strictEqual(landing.split('href="#/signin"').length - 1, 2);
+assert.ok(css.indexOf('html.wb-app #landing{display:none !important}') !== -1);
+assert.ok(css.indexOf('.landing-legal{') !== -1);
+
+function pageOk(html, title, otherHref, otherLabel) {
+  assert.ok(html.indexOf('<html lang="en" class="legal-page">') === 0 || html.indexOf('<html lang="en" class="legal-page">') > 0);
+  assert.ok(html.indexOf('<title>' + title + '</title>') !== -1);
+  assert.ok(html.indexOf('href="style.css"') !== -1);
+  assert.ok(html.indexOf('Coach Trainer <b>App</b>') !== -1);
+  assert.ok(html.indexOf('<a href="./">Back to Coach Trainer App</a>') !== -1);
+  assert.ok(html.indexOf('Effective November 30, 2026') !== -1);
+  assert.ok(html.indexOf('See also our <a href="' + otherHref + '">' + otherLabel + '</a>') !== -1);
+  assert.ok(html.indexOf('Kinisi Athletics LLC') !== -1);
+  assert.ok(html.indexOf('30 N Gould St Ste N') !== -1);
+  assert.ok(html.indexOf('Sheridan, WY 82801') !== -1);
+  assert.ok(html.indexOf('href="mailto:support@coachtrainerapp.com"') !== -1);
+  assert.ok(html.indexOf('class="legal-who"') !== -1);
+  assert.ok(html.indexOf('class="legal-toc"') !== -1);
+  assert.strictEqual(html.indexOf('Draft for review'), -1);
+  assert.strictEqual(html.toLowerCase().indexOf('checklist'), -1);
+  assert.strictEqual(html.indexOf('supabase.js'), -1);
+  assert.strictEqual(html.indexOf('app.js'), -1);
+  assert.strictEqual(html.indexOf('vendor/supabase'), -1);
+}
+
+pageOk(privacy, 'Privacy Policy | Coach Trainer App', 'terms.html', 'Terms of Service');
+pageOk(terms, 'Terms of Service | Coach Trainer App', 'privacy.html', 'Privacy Policy');
+
+[
+  '1. Who we are',
+  '2. Information we collect',
+  '3. How we use information',
+  '4. How we share information',
+  '5. Third-party processors',
+  '6. Google Calendar and Google API Services',
+  '7. Cookies and on-device storage',
+  '8. Data retention',
+  '9. Your choices and deletion requests',
+  '10. No sale of personal data',
+  '11. U.S. state privacy rights',
+  '12. EU and UK GDPR',
+  '13. Children\'s privacy',
+  '14. Security',
+  '15. Changes to this Privacy Policy',
+  '16. Contact us',
+  'We do not use personal information to show third-party advertising, and we do not sell personal information.',
+  'We do not store your full card number on our servers.',
+  'Exact pin coordinates are not shown publicly.',
+  'If you use a "Near me" search, your current location is used only for that search and is not saved.',
+  'https://developers.google.com/terms/api-services-user-data-policy',
+  'will not be used to train generalized artificial-intelligence or machine-learning models',
+  'Free Client accounts invited by a trainer are not put through this paid-plan data hold.',
+  'The Service is for adults 18 years of age or older.',
+  'Account authentication, database, profile-photo storage, realtime updates, and background functions.',
+  'Optional calendar subscription through a private feed today, and a planned direct account connection.'
+].forEach(function (line) {
+  assert.ok(privacy.indexOf(line) !== -1, line);
+});
+
+[
+  'https://stripe.com/privacy',
+  'https://supabase.com/privacy',
+  'https://www.cloudflare.com/privacypolicy/',
+  'https://www.namecheap.com/legal/general/privacy-policy/',
+  'https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement',
+  'https://bunny.net/privacy',
+  'https://osmfoundation.org/wiki/Privacy_Policy',
+  '>Google API Services User Data Policy</a>',
+  '>Namecheap Privacy Policy</a>',
+  '>Bunny.net</a>',
+  '>OpenStreetMap</a>'
+].forEach(function (line) {
+  assert.ok(privacy.indexOf(line) !== -1, line);
+});
+
+[
+  '1. Acceptance and eligibility',
+  '2. Accounts and security',
+  '3. Beta access and changes',
+  '4. Subscriptions and billing',
+  '5. Health, fitness, and medical disclaimer',
+  '6. Independent trainers disclaimer',
+  '7. User content and acceptable use',
+  '8. Intellectual property',
+  '9. Disclaimer of warranties',
+  '10. Limitation of liability',
+  '11. Indemnification',
+  '12. Governing law',
+  '13. Changes to these Terms',
+  '14. Contact us',
+  'You must be at least 18 years old to use the Service.',
+  'The Service is offered in Beta.',
+  'Free Client: no charge. This plan is available by invite from a trainer.',
+  'Enthusiast: $9.99 per month.',
+  'Trainer: $19.99 per month.',
+  'Master Trainer: $29.99 per month.',
+  'Unless required by applicable law, payments are non-refundable',
+  'It does not provide medical advice, diagnosis, or treatment',
+  'They are not employees, partners, joint venturers, or agents of Kinisi Athletics LLC',
+  'one hundred U.S. dollars ($100)',
+  'laws of the State of Wyoming'
+].forEach(function (line) {
+  assert.ok(terms.indexOf(line) !== -1, line);
+});
+
+assert.strictEqual(terms.indexOf('Draft for review'), -1);
+assert.ok(privacy.indexOf('supabase/functions') === -1);
+
+console.log('LEGAL PAGES OK');
