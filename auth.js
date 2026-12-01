@@ -114,6 +114,43 @@
     }
     return readBilling(full, { columns: held, next: { columns: base, next: null } });
   }
+  function withGrace(c, userId, row) {
+    if (!row || !userId) return Promise.resolve(row);
+    return c.from('profiles').select('trainer_left_grace_until').eq('id', userId).maybeSingle().then(function (v) {
+      if (!v || v.error || !v.data) {
+        row.trainer_left_grace_until = null;
+        return row;
+      }
+      row.trainer_left_grace_until = v.data.trainer_left_grace_until || null;
+      return row;
+    }, function () {
+      row.trainer_left_grace_until = null;
+      return row;
+    });
+  }
+  function invokeError(res, fallback) {
+    var data = res && res.data;
+    if (data && data.error && !res.error) {
+      var known = new Error(String(data.error));
+      return Promise.reject(known);
+    }
+    var response = res && res.error && (res.error.context || res.response);
+    if (response && typeof response.clone === 'function' && typeof response.json === 'function') {
+      return response.clone().json().then(function (body) {
+        var err = new Error((body && body.error) || fallback);
+        if (response.status) err.status = response.status;
+        throw err;
+      }, function () {
+        var err = new Error(fallback);
+        if (response && response.status) err.status = response.status;
+        throw err;
+      });
+    }
+    var message = data && data.error ? String(data.error) : ((res && res.error && res.error.message) || fallback);
+    var err = new Error(message || fallback);
+    if (response && response.status) err.status = response.status;
+    return Promise.reject(err);
+  }
   function billingPayload(res, fallback, interpret) {
     var Bill = root.WBBilling;
     var read = interpret || (Bill && Bill.outcome);
@@ -563,6 +600,8 @@
               return withListing(c, user.id, ready);
             }).then(function (ready) {
               return withBilling(c, user.id, ready);
+            }).then(function (ready) {
+              return withGrace(c, user.id, ready);
             });
           });
         });
@@ -1084,6 +1123,38 @@
       });
     },
     endConnection: function (clientId) { return rpc('invite_end', { p_client: clientId && clientId !== 'self' ? clientId : null }); },
+    accountIsAdmin: function () {
+      return db().then(function (c) {
+        if (!c.rpc) return false;
+        return c.rpc('account_is_admin');
+      }).then(function (res) {
+        if (!res || res.error) return false;
+        return res.data === true;
+      }, function () { return false; });
+    },
+    settleTrainerGrace: function () {
+      return db().then(function (c) {
+        if (!c.rpc) return null;
+        return c.rpc('settle_trainer_left_grace');
+      }).then(function (res) {
+        if (!res || res.error || !res.data || typeof res.data !== 'object') return null;
+        return {
+          membership: res.data.membership || null,
+          trainerLeftGraceUntil: res.data.trainer_left_grace_until || null,
+          expired: res.data.expired === true
+        };
+      }, function () { return null; });
+    },
+    deleteAccount: function (password, confirmText) {
+      var fallback = 'Could not delete the account.';
+      return db().then(function (c) {
+        if (!c.functions || !c.functions.invoke) throw new Error('Account deletion is not available yet.');
+        return c.functions.invoke('delete-account', { body: { password: password, confirm: confirmText } });
+      }).then(function (res) {
+        if (res && res.data && res.data.ok === true && !res.error) return { ok: true };
+        return invokeError(res, fallback);
+      });
+    },
     threads: function () { return messageRpc('message_threads'); },
     navBadges: function () {
       return db().then(function (c) { return c.rpc('nav_badges'); }).then(function (res) {
