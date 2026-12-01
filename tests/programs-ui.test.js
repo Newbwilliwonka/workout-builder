@@ -32,6 +32,7 @@ async function stub(page, extra) {
         value.saveProgramEntry = function () { return Promise.resolve(true); };
         value.roster = function () { return Promise.resolve(extra.roster); };
         value.clientStatus = function (id) { return Promise.resolve(extra.status[id] || { shared: false, enthusiast: false, linked: false }); };
+        value.circuits = function () { return Promise.resolve(extra.circuits || []); };
       }
     });
   }, extra);
@@ -809,6 +810,354 @@ async function stub(page, extra) {
   assert.strictEqual(await link.evaluate(function () { return location.hash; }), '#/programs');
   assert.ok((await link.evaluate(function () { return location.search; })).indexOf('preview=') === -1);
   assert.ok((await link.$eval('#app', function (el) { return el.innerText; })).indexOf('Sample:') === -1);
+
+  // Add a workout stays put while AM/PM, invites, picks, and a background render run.
+  const scrollData = M.emptyData();
+  for (var n = 1; n <= 6; n++) scrollData.workouts.push(workout('Lift ' + n));
+  const scrollClients = [
+    { id: 'c1', name: 'Ada Client', plan: 'Free Client' },
+    { id: 'c2', name: 'Ben Client', plan: 'Free Client' },
+    { id: 'c3', name: 'Cia Client', plan: 'Free Client' },
+    { id: 'c4', name: 'Dee Client', plan: 'Free Client' },
+    { id: 'c5', name: 'Eli Client', plan: 'Free Client' }
+  ];
+  const scrollPage = await browser.newPage();
+  scrollPage.on('pageerror', function (err) { errors.push(String(err)); });
+  await scrollPage.setViewport({ width: 1100, height: 800 });
+  await stub(scrollPage, {
+    profile: { id: 'trainer-scroll', email: 'kinisiathletics@gmail.com', membership: 'master_trainer' },
+    session: { user: { id: 'trainer-scroll', email: 'kinisiathletics@gmail.com' } },
+    share: null,
+    roster: { role: 'master_trainer', clients: scrollClients },
+    status: {},
+    circuits: [{
+      id: '11111111-1111-4111-8111-111111111111',
+      name: 'Saturday class',
+      data: { stations: [{ name: 'Row' }], clients: [] }
+    }]
+  });
+  await scrollPage.goto(URL);
+  await scrollPage.evaluate(function (key, value) { localStorage.setItem(key, value); }, M.STORAGE_KEY, JSON.stringify(scrollData));
+  await scrollPage.reload();
+  await scrollPage.click('#calendar-open');
+  await scrollPage.waitForFunction(function () {
+    var rail = document.getElementById('pv-rail');
+    return rail && rail.innerText.indexOf('Saturday class') !== -1 && rail.innerText.indexOf('Lift 6') !== -1;
+  });
+  await scrollPage.click('.pv-day:not(.today) .pv-day-h');
+  await scrollPage.waitForSelector('[data-sheet=add-day]');
+  await scrollPage.click('[data-sheet=add-day]');
+  await scrollPage.waitForSelector('#pv-sheet .pv-picks');
+  await scrollPage.waitForFunction(function () {
+    return document.querySelectorAll('#pv-sheet .pv-pick').length >= 7;
+  });
+
+  function frames(page) {
+    return page.evaluate(function () {
+      return new Promise(function (resolve) {
+        requestAnimationFrame(function () { requestAnimationFrame(resolve); });
+      });
+    });
+  }
+
+  const overflow = await scrollPage.evaluate(function () {
+    var card = document.querySelector('#pv-sheet .pv-sheet-card');
+    var picks = document.querySelector('#pv-sheet .pv-picks');
+    var cardRoom = card.scrollHeight - card.clientHeight;
+    var picksRoom = picks.scrollHeight - picks.clientHeight;
+    var cardMax = Math.max(1, Math.round(cardRoom * 0.55));
+    var picksMax = Math.max(1, Math.round(picksRoom * 0.55));
+    card.scrollTop = cardMax;
+    picks.scrollTop = picksMax;
+    window.scrollTo(0, 0);
+    return {
+      cardRoom: cardRoom,
+      picksRoom: picksRoom,
+      card: card.scrollTop,
+      picks: picks.scrollTop
+    };
+  });
+  assert.ok(overflow.cardRoom > 0, 'sheet card overflow ' + overflow.cardRoom);
+  assert.ok(overflow.picksRoom > 0, 'picks overflow ' + overflow.picksRoom);
+  assert.ok(overflow.card > 0, 'card scroll ' + overflow.card);
+  assert.ok(overflow.picks > 0, 'picks scroll ' + overflow.picks);
+
+  const ampm = await scrollPage.evaluate(function (prior) {
+    var card = document.querySelector('#pv-sheet .pv-sheet-card');
+    var picks = document.querySelector('#pv-sheet .pv-picks');
+    var btn = document.querySelector('#pv-sheet [data-ampm="end"][data-ap="PM"]');
+    btn.focus();
+    btn.click();
+    var endPm = document.querySelector('#pv-sheet [data-ampm="end"][data-ap="PM"]');
+    var endAm = document.querySelector('#pv-sheet [data-ampm="end"][data-ap="AM"]');
+    var startAm = document.querySelector('#pv-sheet [data-ampm="start"][data-ap="AM"]');
+    return {
+      sameCard: document.querySelector('#pv-sheet .pv-sheet-card') === card,
+      samePicks: document.querySelector('#pv-sheet .pv-picks') === picks,
+      card: card.scrollTop,
+      picks: picks.scrollTop,
+      focused: document.activeElement === endPm,
+      endPmOn: endPm.classList.contains('on'),
+      endPmPressed: endPm.getAttribute('aria-pressed'),
+      endAmOn: endAm.classList.contains('on'),
+      endAmPressed: endAm.getAttribute('aria-pressed'),
+      startAmOn: startAm.classList.contains('on'),
+      startAmPressed: startAm.getAttribute('aria-pressed')
+    };
+  }, overflow);
+  assert.strictEqual(ampm.sameCard, true);
+  assert.strictEqual(ampm.samePicks, true);
+  assert.strictEqual(ampm.card, overflow.card);
+  assert.strictEqual(ampm.picks, overflow.picks);
+  assert.strictEqual(ampm.focused, true);
+  assert.strictEqual(ampm.endPmOn, true);
+  assert.strictEqual(ampm.endPmPressed, 'true');
+  assert.strictEqual(ampm.endAmOn, false);
+  assert.strictEqual(ampm.endAmPressed, 'false');
+  assert.strictEqual(ampm.startAmOn, true);
+  assert.strictEqual(ampm.startAmPressed, 'true');
+
+  await scrollPage.evaluate(function () {
+    document.querySelector('#pv-sheet [data-sheet="save"]').click();
+  });
+  await frames(scrollPage);
+  const afterSave = await scrollPage.evaluate(function () {
+    var card = document.querySelector('#pv-sheet .pv-sheet-card');
+    return {
+      text: (document.getElementById('pv-sheet-error') || {}).textContent || '',
+      card: card ? card.scrollTop : -1,
+      open: !!(card && card.getAttribute('aria-label') === 'Add a workout')
+    };
+  });
+  assert.ok(afterSave.text.indexOf('Pick a workout') !== -1, afterSave.text);
+  assert.strictEqual(afterSave.open, true);
+  assert.strictEqual(afterSave.card, overflow.card);
+  const cleared = await scrollPage.evaluate(function () {
+    var card = document.querySelector('#pv-sheet .pv-sheet-card');
+    var err = document.getElementById('pv-sheet-error');
+    var errH = err ? err.offsetHeight : 0;
+    var room = card.scrollHeight - card.clientHeight - errH;
+    card.scrollTop = Math.max(1, Math.min(room, 24));
+    var held = card.scrollTop;
+    var before = card;
+    document.querySelector('#pv-sheet .pv-presence input[value="solo"]').click();
+    var endPm = document.querySelector('#pv-sheet [data-ampm="end"][data-ap="PM"]');
+    return {
+      sameCard: document.querySelector('#pv-sheet .pv-sheet-card') === before,
+      card: before.scrollTop,
+      held: held,
+      room: room,
+      error: document.getElementById('pv-sheet-error') ? document.getElementById('pv-sheet-error').textContent : '',
+      checked: document.querySelector('#pv-sheet .pv-presence input[value="solo"]').checked,
+      endPmOn: endPm.classList.contains('on')
+    };
+  });
+  assert.strictEqual(cleared.sameCard, true);
+  assert.strictEqual(cleared.card, cleared.held);
+  assert.ok(cleared.room > 0, 'presence room ' + cleared.room);
+  assert.ok(cleared.held > 0, 'presence scroll ' + cleared.held);
+  assert.strictEqual(cleared.error, '');
+  assert.strictEqual(cleared.checked, true);
+  assert.strictEqual(cleared.endPmOn, true);
+
+  const picked = await scrollPage.evaluate(function () {
+    var card = document.querySelector('#pv-sheet .pv-sheet-card');
+    var picks = document.querySelector('#pv-sheet .pv-picks');
+    var cardTop = card.scrollTop;
+    var picksTop = picks.scrollTop;
+    var buttons = picks.querySelectorAll('.pv-pick');
+    var target = buttons[2];
+    target.click();
+    return {
+      sameCard: document.querySelector('#pv-sheet .pv-sheet-card') === card,
+      samePicks: document.querySelector('#pv-sheet .pv-picks') === picks,
+      card: card.scrollTop,
+      picks: picks.scrollTop,
+      cardTop: cardTop,
+      picksTop: picksTop,
+      name: target.querySelector('.name').textContent,
+      on: target.classList.contains('on'),
+      others: Array.prototype.filter.call(picks.querySelectorAll('.pv-pick'), function (el) { return el !== target && el.classList.contains('on'); }).length,
+      invites: !!document.getElementById('pv-invites')
+    };
+  });
+  assert.strictEqual(picked.sameCard, true);
+  assert.strictEqual(picked.samePicks, true);
+  assert.strictEqual(picked.card, picked.cardTop);
+  assert.strictEqual(picked.picks, picked.picksTop);
+  assert.ok(picked.cardTop > 0 && picked.picksTop > 0, 'pick scroll ' + picked.cardTop + '/' + picked.picksTop);
+  assert.strictEqual(picked.name, 'Lift 3');
+  assert.strictEqual(picked.on, true);
+  assert.strictEqual(picked.others, 0);
+  assert.strictEqual(picked.invites, false);
+
+  const circuit = await scrollPage.evaluate(function () {
+    var card = document.querySelector('#pv-sheet .pv-sheet-card');
+    var picks = document.querySelector('#pv-sheet .pv-picks');
+    var cardTop = card.scrollTop;
+    var picksTop = picks.scrollTop;
+    var target = null;
+    var buttons = picks.querySelectorAll('.pv-pick');
+    for (var i = 0; i < buttons.length; i++) {
+      if (buttons[i].textContent.indexOf('Saturday class') !== -1) target = buttons[i];
+    }
+    target.click();
+    var chips = document.querySelectorAll('#pv-invites [data-invite]');
+    return {
+      sameCard: document.querySelector('#pv-sheet .pv-sheet-card') === card,
+      samePicks: document.querySelector('#pv-sheet .pv-picks') === picks,
+      card: card.scrollTop,
+      picks: picks.scrollTop,
+      cardTop: cardTop,
+      picksTop: picksTop,
+      on: target.classList.contains('on'),
+      chips: Array.prototype.map.call(chips, function (el) { return el.textContent; })
+    };
+  });
+  assert.strictEqual(circuit.sameCard, true);
+  assert.strictEqual(circuit.samePicks, true);
+  assert.strictEqual(circuit.card, circuit.cardTop);
+  assert.strictEqual(circuit.picks, circuit.picksTop);
+  assert.strictEqual(circuit.on, true);
+  assert.deepStrictEqual(circuit.chips, ['Ada Client', 'Ben Client', 'Cia Client', 'Dee Client', 'Eli Client']);
+
+  const invite = await scrollPage.evaluate(function () {
+    var card = document.querySelector('#pv-sheet .pv-sheet-card');
+    var picks = document.querySelector('#pv-sheet .pv-picks');
+    var chips = document.querySelectorAll('#pv-invites [data-invite]');
+    var fourth = chips[3];
+    var fifth = chips[4];
+    var room = card.scrollHeight - card.clientHeight;
+    card.scrollTop = Math.max(1, Math.round(room * 0.72));
+    var cardTop = card.scrollTop;
+    var picksTop = picks.scrollTop;
+    document.getElementById('pv-end-h').value = '07';
+    fifth.click();
+    fourth.click();
+    return {
+      sameCard: document.querySelector('#pv-sheet .pv-sheet-card') === card,
+      card: card.scrollTop,
+      picks: picks.scrollTop,
+      cardTop: cardTop,
+      picksTop: picksTop,
+      room: room,
+      fifthOn: fifth.classList.contains('on'),
+      fifthPressed: fifth.getAttribute('aria-pressed'),
+      fourthOn: fourth.classList.contains('on'),
+      fourthPressed: fourth.getAttribute('aria-pressed'),
+      endH: document.getElementById('pv-end-h').value,
+      endM: document.getElementById('pv-end-m').value
+    };
+  });
+  assert.ok(invite.room > 0, 'invite card room ' + invite.room);
+  assert.ok(invite.cardTop > 0, 'invite scroll ' + invite.cardTop);
+  assert.strictEqual(invite.sameCard, true);
+  assert.strictEqual(invite.card, invite.cardTop);
+  assert.strictEqual(invite.picks, invite.picksTop);
+  assert.strictEqual(invite.fifthOn, true);
+  assert.strictEqual(invite.fifthPressed, 'true');
+  assert.strictEqual(invite.fourthOn, true);
+  assert.strictEqual(invite.fourthPressed, 'true');
+  assert.strictEqual(invite.endH, '07');
+  assert.strictEqual(invite.endM, '00');
+
+  const who = await scrollPage.evaluate(function () {
+    var card = document.querySelector('#pv-sheet .pv-sheet-card');
+    var picks = document.querySelector('#pv-sheet .pv-picks');
+    // Stay above the shorter list that remains after the circuit and invites drop off.
+    card.scrollTop = 36;
+    picks.scrollTop = 36;
+    var cardTop = card.scrollTop;
+    var picksTop = picks.scrollTop;
+    var sel = document.getElementById('pv-add-who');
+    sel.value = 'c5';
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+    var names = Array.prototype.map.call(document.querySelectorAll('#pv-sheet .pv-pick .name'), function (el) { return el.textContent; });
+    return {
+      sameCard: document.querySelector('#pv-sheet .pv-sheet-card') === card,
+      card: card.scrollTop,
+      picks: document.querySelector('#pv-sheet .pv-picks').scrollTop,
+      cardTop: cardTop,
+      picksTop: picksTop,
+      names: names,
+      invites: !!document.getElementById('pv-invites'),
+      who: sel.value,
+      endH: document.getElementById('pv-end-h').value
+    };
+  });
+  assert.strictEqual(who.sameCard, true);
+  assert.strictEqual(who.card, who.cardTop);
+  assert.strictEqual(who.picks, who.picksTop);
+  assert.ok(who.cardTop > 0, 'who scroll ' + who.cardTop);
+  assert.strictEqual(who.who, 'c5');
+  assert.strictEqual(who.invites, false);
+  assert.ok(who.names.indexOf('Saturday class') === -1, who.names.join(','));
+  assert.strictEqual(who.endH, '07');
+  await scrollPage.evaluate(function () {
+    var sel = document.getElementById('pv-add-who');
+    sel.value = 'trainer-scroll';
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await scrollPage.waitForFunction(function () {
+    var names = Array.prototype.map.call(document.querySelectorAll('#pv-sheet .pv-pick .name'), function (el) { return el.textContent; });
+    return names.indexOf('Saturday class') !== -1;
+  });
+
+  const background = await scrollPage.evaluate(function () {
+    var card = document.querySelector('#pv-sheet .pv-sheet-card');
+    var picks = document.querySelector('#pv-sheet .pv-picks');
+    var cardRoom = card.scrollHeight - card.clientHeight;
+    var picksRoom = picks.scrollHeight - picks.clientHeight;
+    card.scrollTop = Math.max(1, Math.round(cardRoom * 0.65));
+    picks.scrollTop = Math.max(1, Math.round(picksRoom * 0.65));
+    var spacer = document.createElement('div');
+    spacer.id = 'scroll-spacer';
+    spacer.style.height = '1400px';
+    document.body.appendChild(spacer);
+    window.scrollTo(0, 48);
+    var want = {
+      card: card.scrollTop,
+      picks: picks.scrollTop,
+      y: window.scrollY || window.pageYOffset || 0
+    };
+    document.getElementById('pv-end-h').value = '07';
+    document.getElementById('pv-start-m').value = '15';
+    return new Promise(function (resolve) {
+      window.WBPreview.render();
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () {
+          var next = document.querySelector('#pv-sheet .pv-sheet-card');
+          var nextPicks = document.querySelector('#pv-sheet .pv-picks');
+          resolve({
+            replaced: next !== card,
+            picksReplaced: nextPicks !== picks,
+            card: next ? next.scrollTop : -1,
+            picks: nextPicks ? nextPicks.scrollTop : -1,
+            y: window.scrollY || window.pageYOffset || 0,
+            want: want,
+            endH: document.getElementById('pv-end-h').value,
+            startM: document.getElementById('pv-start-m').value,
+            endPm: document.querySelector('#pv-sheet [data-ampm="end"][data-ap="PM"]').classList.contains('on'),
+            open: !!(next && next.getAttribute('aria-label') === 'Add a workout'),
+            focusedTop: document.activeElement === document.body || document.activeElement === document.documentElement
+          });
+        });
+      });
+    });
+  });
+  assert.strictEqual(background.replaced, true);
+  assert.strictEqual(background.picksReplaced, true);
+  assert.strictEqual(background.open, true);
+  assert.ok(background.want.card > 0, 'background card ' + background.want.card);
+  assert.ok(background.want.picks > 0, 'background picks ' + background.want.picks);
+  assert.ok(background.want.y > 0, 'window scroll ' + background.want.y);
+  assert.strictEqual(background.card, background.want.card);
+  assert.strictEqual(background.picks, background.want.picks);
+  assert.strictEqual(background.y, background.want.y);
+  assert.strictEqual(background.endH, '07');
+  assert.strictEqual(background.startM, '15');
+  assert.strictEqual(background.endPm, true);
+  assert.strictEqual(background.focusedTop, true);
 
   assert.deepStrictEqual(errors, []);
   console.log('PROGRAMS UI OK');
