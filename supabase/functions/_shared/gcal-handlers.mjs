@@ -37,6 +37,22 @@ function clip(value) {
   return String(value || '').slice(0, 500)
 }
 
+function rpcJson(data) {
+  if (typeof data === 'string') {
+    try { return JSON.parse(data) } catch (_err) { return {} }
+  }
+  if (data && typeof data === 'object') return data
+  return {}
+}
+
+function dirtyMoved(current, claimed) {
+  if (!claimed || current == null) return false
+  const left = Date.parse(current)
+  const right = Date.parse(claimed)
+  if (isFinite(left) && isFinite(right)) return left > right
+  return String(current) !== String(claimed)
+}
+
 async function randomState(randomBytes) {
   const bytes = new Uint8Array(32)
   if (typeof randomBytes === 'function') {
@@ -128,7 +144,7 @@ export function supabaseDb(admin) {
     async claimSync(userId) {
       const { data, error } = await admin.rpc('gcal_claim_sync', { p_user: userId })
       fail(error, 'Could not sync Google Calendar.')
-      const row = data && typeof data === 'object' ? data : {}
+      const row = rpcJson(data)
       return {
         claimed: !!row.claimed,
         dirty_at: row.dirty_at || null,
@@ -155,7 +171,7 @@ export function supabaseDb(admin) {
         p_ok: true
       })
       fail(error, 'Could not save Google Calendar.')
-      const row = data && typeof data === 'object' ? data : {}
+      const row = rpcJson(data)
       return { kept: !!row.kept, dirty_at: row.dirty_at || null }
     },
     async releaseSync(userId, token) {
@@ -163,25 +179,33 @@ export function supabaseDb(admin) {
       const { error } = await admin.rpc('gcal_release_sync', { p_user: userId, p_token: token })
       fail(error, 'Could not save Google Calendar.')
     },
-    async failQueue(userId, message) {
+    async failQueue(userId, message, claimedDirtyAt) {
       const { data } = await admin.from('gcal_sync_queue').select('attempts, dirty_at').eq('user_id', userId).maybeSingle()
       const attempts = ((data && data.attempts) || 0) + 1
       const delayMin = Math.min(60, Math.pow(2, Math.min(attempts, 6)))
       const next = new Date(Date.now() + delayMin * 60 * 1000).toISOString()
-      if (data) {
-        await admin.from('gcal_sync_queue').update({
-          attempts: attempts,
-          next_retry_at: next,
-          last_error: clip(message)
-        }).eq('user_id', userId)
-      } else {
+      const errorText = clip(message)
+      if (!data) {
         await admin.from('gcal_sync_queue').insert({
           user_id: userId,
           dirty_at: new Date().toISOString(),
           attempts: attempts,
           next_retry_at: next,
-          last_error: clip(message)
+          last_error: errorText
         })
+      } else if (dirtyMoved(data.dirty_at, claimedDirtyAt)) {
+        await admin.from('gcal_sync_queue').update({
+          attempts: attempts,
+          last_error: errorText
+        }).eq('user_id', userId).eq('dirty_at', data.dirty_at)
+      } else {
+        let update = admin.from('gcal_sync_queue').update({
+          attempts: attempts,
+          next_retry_at: next,
+          last_error: errorText
+        }).eq('user_id', userId)
+        if (claimedDirtyAt) update = update.eq('dirty_at', claimedDirtyAt)
+        await update
       }
       await admin.from('gcal_connections').update({
         last_error: clip(message),
@@ -340,7 +364,7 @@ export async function syncOne(ctx, userId) {
     })
     return result
   } catch (err) {
-    try { await ctx.db.failQueue(userId, err && err.message) } catch (_queue) {}
+    try { await ctx.db.failQueue(userId, err && err.message, err && err.gcalDirtyAt) } catch (_queue) {}
     return { ok: false, error: clip(err && err.message) }
   }
 }

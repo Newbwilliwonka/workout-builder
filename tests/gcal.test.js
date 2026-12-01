@@ -576,6 +576,74 @@ function read(rel) {
   assert.ok(app.indexOf('loadGoogle') !== -1);
   assert.ok(app.indexOf("invoke('gcal-sync'") !== -1 || read('auth.js').indexOf("invoke('gcal-sync'") !== -1);
 
+  const claimedAt = '2026-12-01T12:00:00.000Z';
+  const newerAt = '2026-12-01T12:05:00.000Z';
+  const rpcCalls = [];
+  function query(table, queueRow) {
+    const state = { table: table, op: '', payload: null, filters: [] };
+    const api = {
+      select: function () { state.op = 'select'; return api; },
+      update: function (payload) { state.op = 'update'; state.payload = payload; return api; },
+      insert: function (payload) {
+        state.op = 'insert';
+        state.payload = payload;
+        rpcCalls.push(state);
+        return Promise.resolve({ error: null });
+      },
+      eq: function (column, value) { state.filters.push([column, value]); return api; },
+      maybeSingle: function () {
+        rpcCalls.push(state);
+        return Promise.resolve({ data: table === 'gcal_sync_queue' ? queueRow : null, error: null });
+      },
+      then: function (resolve, reject) {
+        rpcCalls.push(state);
+        return Promise.resolve({ error: null }).then(resolve, reject);
+      }
+    };
+    return api;
+  }
+  const stringAdmin = {
+    rpc: function (name) {
+      if (name === 'gcal_claim_sync') {
+        return Promise.resolve({
+          data: JSON.stringify({ claimed: true, dirty_at: claimedAt, lock_token: 'lock-string' }),
+          error: null
+        });
+      }
+      if (name === 'gcal_finish_sync') {
+        return Promise.resolve({
+          data: JSON.stringify({ kept: true, dirty_at: newerAt }),
+          error: null
+        });
+      }
+      return Promise.resolve({ data: null, error: null });
+    },
+    from: function () { return query('unused', null); }
+  };
+  const parsedDb = handlers.supabaseDb(stringAdmin);
+  const parsedClaim = await parsedDb.claimSync(user);
+  assert.strictEqual(parsedClaim.claimed, true);
+  assert.strictEqual(parsedClaim.dirty_at, claimedAt);
+  assert.strictEqual(parsedClaim.lock_token, 'lock-string');
+  const parsedFinish = await parsedDb.markSynced(user, claimedAt);
+  assert.strictEqual(parsedFinish.kept, true);
+  assert.strictEqual(parsedFinish.dirty_at, newerAt);
+
+  const failAdmin = {
+    rpc: function () { return Promise.resolve({ data: null, error: null }); },
+    from: function (table) {
+      return query(table, { attempts: 1, dirty_at: newerAt });
+    }
+  };
+  const failDb = handlers.supabaseDb(failAdmin);
+  await failDb.failQueue(user, 'Google was down', claimedAt);
+  const queueUpdate = rpcCalls.filter(function (row) {
+    return row.table === 'gcal_sync_queue' && row.op === 'update';
+  })[0];
+  assert.ok(queueUpdate, 'failQueue should update the queue');
+  assert.ok(!Object.prototype.hasOwnProperty.call(queueUpdate.payload, 'next_retry_at'), JSON.stringify(queueUpdate.payload));
+  assert.deepStrictEqual(queueUpdate.filters, [['user_id', user], ['dirty_at', newerAt]]);
+
   console.log('gcal ok');
 })().catch(function (err) {
   console.error(err);

@@ -415,6 +415,7 @@ export async function runSync(input) {
   const claim = await db.claimSync(userId)
   if (!claim || !claim.claimed) return { ok: true, skipped: true, locked: true }
   const lockToken = claim.lock_token
+  const claimedDirty = claim.dirty_at || null
 
   try {
     const token = await accessFor(connection, google, material, db)
@@ -511,6 +512,9 @@ export async function runSync(input) {
       kept = !!(finished && finished.kept)
     }
     return { ok: true, recreated: recreated, calendarId: calendarId, queued: kept }
+  } catch (err) {
+    if (err && typeof err === 'object') err.gcalDirtyAt = claimedDirty
+    throw err
   } finally {
     try { await db.releaseSync(userId, lockToken) } catch (_err) {}
   }
