@@ -79,6 +79,7 @@
     var model = sheetModel(profile);
     var h = '<div class="pv-sheet" id="download-data-sheet">';
     h += '<div class="pv-sheet-card" role="dialog" aria-modal="true" aria-labelledby="download-data-title">';
+    h += (root.WBSheetDrag && root.WBSheetDrag.grabHtml) ? root.WBSheetDrag.grabHtml() : '<div class="pv-grab" data-sheet-grab="1" role="button" aria-label="Close"></div>';
     h += '<h3 id="download-data-title">' + esc(model.title) + '</h3>';
     h += '<div class="download-info" id="download-info">';
     h += '<p id="download-intro">' + esc(model.intro) + '</p>';

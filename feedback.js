@@ -82,6 +82,10 @@
     show = signedIn && !coversControls() && !sheet;
     btn.hidden = !show;
   }
+  function grabHtml() {
+    if (root.WBSheetDrag && root.WBSheetDrag.grabHtml) return root.WBSheetDrag.grabHtml();
+    return '<div class="pv-grab" data-sheet-grab="1" role="button" aria-label="Close"></div>';
+  }
   function formHtml(page) {
     return '<h2 id="fb-title">Send feedback</h2>' +
       '<p class="fb-page">Page · <span id="fb-page">' + esc(page) + '</span></p>' +
@@ -129,9 +133,10 @@
     sheet.setAttribute('role', 'dialog');
     sheet.setAttribute('aria-modal', 'true');
     sheet.setAttribute('aria-labelledby', 'fb-title');
-    sheet.innerHTML = '<div class="fb-card" id="fb-card">' + formHtml(page) + '</div>';
+    sheet.innerHTML = '<div class="fb-card" id="fb-card">' + grabHtml() + formHtml(page) + '</div>';
     openHash = currentHash();
     document.body.appendChild(sheet);
+    if (root.WBSheetDrag) root.WBSheetDrag.bind(sheet, closeSheet);
     sync();
     var box = document.getElementById('fb-message');
     if (box) {
@@ -141,7 +146,7 @@
   function showThanks() {
     var card = document.getElementById('fb-card');
     if (!card) return;
-    card.innerHTML = thanksHtml();
+    card.innerHTML = grabHtml() + thanksHtml();
     var done = document.getElementById('fb-done');
     if (done) {
       try { done.focus(); } catch (e) {}
