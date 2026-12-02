@@ -302,6 +302,15 @@
     }
     go(p.length > 3 ? '#/w/' + p[2] : '#/workouts');
   };
+  // A tap that misses Back lands on the title. While the arrow is showing, that
+  // tap runs Back's own click, including whatever confirm that page already uses.
+  // A control drawn inside the title (rename a workout or circuit) keeps its action.
+  titleEl.addEventListener('click', function (e) {
+    if (backBtn.hidden) return;
+    var t = e.target;
+    if (t && t.closest && t.closest('button, a, input, textarea, select, label')) return;
+    backBtn.click();
+  });
 
   function onAuthPage() { var p = hashPage(); return p === 'signin' || p === 'join' || p === 'reset'; }
   var INVITE_KEY = 'wb.invite', TRAINER_KEY = 'wb.trainer', pendingInviteNotice = null;
