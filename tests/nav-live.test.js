@@ -29,7 +29,8 @@ assert.strictEqual(app.indexOf('unseenReceivedCount'), -1);
 assert.strictEqual(app.indexOf('paintRequestBadges'), -1);
 assert.strictEqual(app.indexOf('refreshRequestBadges'), -1);
 assert.strictEqual(app.indexOf('trainerRequestCount'), -1);
-assert.ok(app.indexOf("if (page === 'workouts') return 'workouts';") !== -1);
+assert.ok(app.indexOf("page === 'workouts' || page === 'w' || page === 'play' || page === 'view' || page === 'received'") !== -1);
+assert.ok(app.indexOf("table === 'hub_replies' || table === 'trainer_requests'") !== -1);
 assert.ok(app.indexOf("['workouts-nav', 'workouts']") !== -1);
 assert.ok(app.indexOf('navHoldQuiet') !== -1);
 assert.ok(app.indexOf('WBHub.refreshLive') !== -1);
@@ -68,5 +69,6 @@ assert.ok(sql.includes('public.shared_dashboards'));
 assert.ok(sql.includes('replica identity full'));
 assert.ok(sql.includes('supabase_realtime'));
 assert.ok(sql.includes('on conflict (user_id, post_id) do nothing'));
+assert.ok(sql.includes('private.nav_live_baseline'));
 
 console.log('NAV LIVE SOURCE OK');

@@ -3,8 +3,9 @@
 --   Dashboard → SQL → New query → paste this file → Run.
 -- Do not run this from the app. This file was not applied to the live project.
 -- Safe to run again. A second run does not duplicate rows, policies, or
--- publication entries, and it does not move a seen stamp forward. No inner
--- transaction.
+-- publication entries, and it does not move a seen stamp forward. The
+-- backfill and the Hub seed run only the first time, recorded in
+-- private.nav_live_baseline. No inner transaction.
 --
 -- What it stores
 --   public.nav_seen.workouts_at
@@ -54,10 +55,6 @@
 
 alter table public.nav_seen
   add column if not exists workouts_at timestamptz default now();
-
-update public.nav_seen
-set workouts_at = now()
-where workouts_at is null;
 
 alter table public.nav_seen
   alter column workouts_at set default now();
@@ -121,13 +118,39 @@ create policy hub_post_seen_update
     )
   );
 
-insert into public.hub_post_seen (user_id, post_id, seen_at)
-select p.author_id,
-       p.id,
-       greatest(coalesce(n.hub_at, now()), now())
-from public.hub_posts p
-left join public.nav_seen n on n.user_id = p.author_id
-on conflict (user_id, post_id) do nothing;
+create schema if not exists private;
+revoke all on schema private from public;
+revoke all on schema private from anon;
+
+create table if not exists private.nav_live_baseline (
+  id int primary key,
+  at timestamptz not null,
+  constraint nav_live_baseline_singleton check (id = 1)
+);
+
+revoke all on table private.nav_live_baseline from public, anon, authenticated;
+
+-- One-time only. A later run must not fill a null workouts_at (that means
+-- Workouts has not been opened) and must not seed posts written after the
+-- first run.
+do $once$
+begin
+  if exists (select 1 from private.nav_live_baseline where id = 1) then
+    return;
+  end if;
+  insert into private.nav_live_baseline (id, at) values (1, now());
+  update public.nav_seen
+  set workouts_at = now()
+  where workouts_at is null;
+  insert into public.hub_post_seen (user_id, post_id, seen_at)
+  select p.author_id,
+         p.id,
+         greatest(coalesce(n.hub_at, now()), now())
+  from public.hub_posts p
+  left join public.nav_seen n on n.user_id = p.author_id
+  on conflict (user_id, post_id) do nothing;
+end
+$once$;
 
 create or replace function public.nav_badges()
 returns jsonb

@@ -205,6 +205,24 @@ function badge(page, id) {
   });
 
   await page.evaluate(function () {
+    window.__counts.workouts = 6;
+    location.hash = '#/w/not-a-workout';
+  });
+  await page.waitForFunction(function () {
+    return location.hash.indexOf('#/w/') === 0
+      && !document.querySelector('#workouts-nav .request-count')
+      && window.__marks.filter(function (item) { return item === 'workouts'; }).length >= 3;
+  });
+  await page.evaluate(function () {
+    window.__counts.workouts = 8;
+    window.__hubWatch({ table: 'workout_copies' });
+  });
+  await page.waitForFunction(function () {
+    return window.__marks.filter(function (item) { return item === 'workouts'; }).length >= 4
+      && !document.querySelector('#workouts-nav .request-count');
+  });
+
+  await page.evaluate(function () {
     window.__counts.messages = 3;
     window.__hubWatch();
   });
@@ -328,6 +346,20 @@ function badge(page, id) {
       && requests && requests.textContent === '4'
       && !document.querySelector('#hub-list .hub-reply-meta .request-count')
       && document.body.innerText.indexOf('5 replies') !== -1;
+  });
+
+  await page.evaluate(function () {
+    window.__requests = 9;
+    window.__hubWatch({ table: 'messages' });
+  });
+  await new Promise(function (r) { setTimeout(r, 150); });
+  assert.strictEqual(await page.$eval('#hub-requests .request-count', function (el) { return el.textContent; }), '4');
+  await page.evaluate(function () {
+    window.__hubWatch({ table: 'trainer_requests' });
+  });
+  await page.waitForFunction(function () {
+    var requests = document.querySelector('#hub-requests .request-count');
+    return requests && requests.textContent === '9';
   });
 
   assert.strictEqual(errors.length, 0, errors.join('\n'));

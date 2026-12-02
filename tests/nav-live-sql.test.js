@@ -306,6 +306,13 @@ end $$;
 
 reset role;
 select set_config('request.jwt.claim.sub', '', false);
+insert into public.hub_posts (id, author_id, title, body)
+values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3', '${C}', 'Later post', 'After the first run.');
+insert into public.hub_replies (id, post_id, author_id, body, created_at)
+values ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb6', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3', '${O}', 'New on later', now());
+insert into public.nav_seen (user_id, workouts_at)
+values ('${N}', null)
+on conflict (user_id) do update set workouts_at = null;
 `);
 
 psql('wb_nav_live_test', null, liveFile);
@@ -320,12 +327,24 @@ begin
   if n <> 1 then raise exception 'second run cleared workouts %', n; end if;
   select u.unread into got from public.hub_unread_replies() u where u.post_id = '${POST}';
   if got <> 1 then raise exception 'second run cleared the post badge %', got; end if;
+  select u.unread into got from public.hub_unread_replies() u where u.post_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3';
+  if got <> 1 then raise exception 'second run seeded a new post %', got; end if;
   select count(*) into pubs from pg_publication_tables
     where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'workout_copies';
   if pubs <> 1 then raise exception 'second run duplicated workout realtime %', pubs; end if;
   select count(*) into pubs from pg_publication_tables
     where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'shared_dashboards';
   if pubs <> 1 then raise exception 'second run duplicated dashboard realtime %', pubs; end if;
+end $$;
+
+select set_config('request.jwt.claim.sub', '${N}', false);
+do $$
+declare n int; stamped timestamptz;
+begin
+  select workouts_at into stamped from public.nav_seen where user_id = '${N}';
+  if stamped is not null then raise exception 'second run filled an unseen workouts stamp'; end if;
+  select (public.nav_badges()->>'workouts')::int into n;
+  if n <> 1 then raise exception 'second run hid the unstamped copy %', n; end if;
 end $$;
 `);
 

@@ -5459,7 +5459,7 @@
     if (page === 'messages') return 'messages';
     if (page === 'hub') return 'hub';
     if (page === 'tracking' || page === 'history') return 'tracking';
-    if (page === 'workouts') return 'workouts';
+    if (page === 'workouts' || page === 'w' || page === 'play' || page === 'view' || page === 'received') return 'workouts';
     return '';
   }
   function paintNavBadges(counts) {
@@ -5505,12 +5505,14 @@
     navWatchPending = true;
     var gen = navWatchGen;
     Promise.resolve().then(function () {
-      return WBAuth.watchHub(function () {
+      return WBAuth.watchHub(function (payload) {
         if (gen !== navWatchGen || !signedInNow) return;
         var here = navSectionOf(hashPage());
         if (here) navHoldQuiet[here] = false;
         refreshNavBadges();
-        if (here === 'hub' && window.WBHub && typeof WBHub.refreshLive === 'function') {
+        var table = payload && payload.table;
+        var hubChange = !table || table === 'hub_replies' || table === 'trainer_requests';
+        if (here === 'hub' && hubChange && window.WBHub && typeof WBHub.refreshLive === 'function') {
           try { WBHub.refreshLive(); } catch (e1) {}
         }
       });

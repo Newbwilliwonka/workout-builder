@@ -1332,8 +1332,8 @@
           var uid = session && session.user && session.user.id;
           if (!uid) return function () {};
           var channel = c.channel('wb-hub-' + Math.random().toString(36).slice(2));
-          function ping() {
-            try { handler(); } catch (e) {}
+          function ping(payload) {
+            try { handler(payload); } catch (e) {}
           }
           channel.on('postgres_changes', { event: '*', schema: 'public', table: 'hub_replies' }, ping);
           channel.on('postgres_changes', { event: '*', schema: 'public', table: 'trainer_requests' }, ping);
