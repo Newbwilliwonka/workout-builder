@@ -24,6 +24,7 @@
   function missingRequiredNumber(ex) {
     if (!ex) return true;
     var c = ex.modeConfig || {};
+    if (ex.mode === 'cardio') return !(c.timeSec > 0) || c.timeSec > 99 * 60 + 59;
     if (!Number.isInteger(ex.sets) || ex.sets < 1) return true;
     if (ex.mode === 'reps' || ex.mode === 'intervals' || ex.mode === 'timer') {
       if (c.repsType === 'number' && !(Number.isInteger(c.count) && c.count >= 1)) return true;
@@ -42,8 +43,8 @@
     if (!/^\d+$/.test(raw)) return false;
     var n = Number(raw);
     var b = el.getAttribute('data-b') || '';
-    if (b === 'cfg.ws' || b === 'cfg.rs') return n >= 0;
-    if (b === 'cfg.wm' || b === 'cfg.rm') return true;
+    if (b === 'cfg.ws' || b === 'cfg.rs' || b === 'cfg.ts') return n >= 0;
+    if (b === 'cfg.wm' || b === 'cfg.rm' || b === 'cfg.tm') return true;
     return n >= 1;
   }
   // A real tap or keyboard focus clears a pre-filled number. A scroll does not.
@@ -7904,22 +7905,34 @@
       c.wm = String(Math.floor(c.workSec / 60)); c.ws = String(c.workSec % 60);
       if (m === 'timer') { c.rm = String(Math.floor(c.restSec / 60)); c.rs = String(c.restSec % 60); }
     });
+    var cd = d.cfg.cardio;
+    cd.timeSec = cd.timeSec || 0;
+    cd.tm = String(Math.floor(cd.timeSec / 60));
+    cd.ts = String(cd.timeSec % 60);
+    cd.pace = cd.pace == null ? '' : String(cd.pace);
+    cd.level = cd.level == null ? '' : String(cd.level);
+    cd.rpe = cd.rpe == null ? '' : String(cd.rpe);
+    cd.paceUnit = cd.paceUnit === 'kph' ? 'kph' : 'mph';
+    cd.levelKind = cd.levelKind === 'level' || cd.levelKind === 'resistance' ? cd.levelKind : 'incline';
     return d;
   }
-  function seg(key, opts, cur) {
-    return '<div class="seg">' + opts.map(function (o) { return '<button type="button" data-seg="' + key + '" data-v="' + o[0] + '" class="' + (o[0] === cur ? 'on' : '') + '">' + o[1] + '</button>'; }).join('') + '</div>';
+  function seg(key, opts, cur, cls) {
+    return '<div class="seg' + (cls ? ' ' + cls : '') + '">' + opts.map(function (o) { return '<button type="button" data-seg="' + key + '" data-v="' + o[0] + '" class="' + (o[0] === cur ? 'on' : '') + '">' + o[1] + '</button>'; }).join('') + '</div>';
   }
   function numIn(bind, val, ph, step, req) {
     var mode = step ? 'decimal' : 'numeric';
     return '<input type="text" inputmode="' + mode + '" data-clear="1"' + (req ? ' data-req="1"' : '') + ' data-b="' + bind + '" value="' + esc(val) + '" placeholder="' + esc(ph || '') + '" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"' + (step ? '' : ' pattern="[0-9]*"') + '>';
   }
-  function timeIn(prefix, c, mk, sk, dis, req) {
+  function deciIn(bind, val, label) {
+    return '<input class="deci" type="text" inputmode="decimal" data-clear="1" data-b="' + bind + '" value="' + esc(val == null ? '' : val) + '" aria-label="' + esc(label) + '" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">';
+  }
+  function timeIn(prefix, c, mk, sk, dis, req, note) {
     var d = dis ? ' disabled' : '', off = dis ? ' is-off' : '';
     var open = dis ? '' : ' data-clear="1"' + (req ? ' data-req="1"' : '');
     var attrs = ' type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"' + open;
     return '<div class="time' + off + '">' +
       '<input maxlength="2"' + attrs + ' data-b="' + prefix + '.' + mk + '" value="' + esc(c[mk]) + '" placeholder="min"' + d + '><span>:</span>' +
-      '<input maxlength="2"' + attrs + ' data-b="' + prefix + '.' + sk + '" value="' + esc(c[sk]) + '" placeholder="sec"' + d + '><span class="mute" style="font-size:14px;font-weight:400">mm:ss</span></div>';
+      '<input maxlength="2"' + attrs + ' data-b="' + prefix + '.' + sk + '" value="' + esc(c[sk]) + '" placeholder="sec"' + d + '><span class="mute" style="font-size:14px;font-weight:400">' + (note || 'mm:ss') + '</span></div>';
   }
   function lapQuantity(v) {
     var n = M.num(v);
@@ -8460,7 +8473,7 @@
     var ssBlock = d.groupId ? M.blocks(w).filter(function (b) { return b.groupId === d.groupId; })[0] : null;
     var ssNonFinal = !!(ssBlock && ssBlock.items[ssBlock.items.length - 1].id !== d.id);
     titleEl.textContent = isNew ? 'New exercise' : 'Edit exercise'; backBtn.hidden = false;
-    var h = '<div class="ex-form">' + (ssBlock ? '<div class="warn" role="status">Only the final rest period will function in each set of a superset</div>' : '') +
+    var h = '<div class="ex-form">' + (ssBlock && d.mode !== 'cardio' ? '<div class="warn" role="status">Only the final rest period will function in each set of a superset</div>' : '') +
       seg('source', [['custom', 'Enter manually'], ['library', 'Exercise library']], d.source || 'custom') +
       (d.source === 'library'
         ? '<input id="lib-q" aria-label="Search exercises" placeholder="Search exercises" autocomplete="off" value="' + esc(d.libQuery || '') + '">' +
@@ -8473,7 +8486,7 @@
       (d.source === 'library' ? '' : ' role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="name-suggest"') + '>' +
       (d.source === 'library' ? '' : '<div id="name-suggest" class="name-suggest" role="listbox" aria-label="Saved exercise names" hidden></div>') +
       (d.source === 'library' && d.libraryId ? '<p class="mute">Library demo is attached.</p>' : '') +
-      '<label>Mode</label>' + seg('mode', [['reps', 'Reps'], ['intervals', 'Intervals'], ['timer', 'Timer'], ['stopwatch', 'Stopwatch']], d.mode);
+      '<label>Mode</label>' + seg('mode', [['reps', 'Reps'], ['intervals', 'Intervals'], ['timer', 'Timer'], ['stopwatch', 'Stopwatch'], ['cardio', 'Cardio']], d.mode, 'modes');
     function weightFields() {
       return '<label>Weight</label>' + seg('unit', [['lb', 'lb'], ['kg', 'kg'], ['bodyweight', 'Bodyweight']], d.unit) +
         (d.unit !== 'bodyweight' ? '<div style="margin-top:8px">' + numIn('wval', d.wval, 'Weight in ' + d.unit + ' (optional)', 'any') + '</div>' : '');
@@ -8505,6 +8518,12 @@
     } else if (d.mode === 'timer') {
       h += setsField('Sets', 'e.g. 3') + weightFields();
       h += '<label>Work time</label>' + timeIn('cfg', c, 'wm', 'ws', false, true) + '<label>Rest time</label>' + (ssNonFinal ? '<p class="mute">Disabled — not final in a superset</p>' : '') + timeIn('cfg', c, 'rm', 'rs', ssNonFinal, true) + repsFields(true);
+    } else if (d.mode === 'cardio') {
+      h += '<label>Time</label>' + timeIn('cfg', c, 'tm', 'ts', false, true, 'mm:ss · max 99:59');
+      h += '<label>Pace (optional)</label><div class="cd-opt">' + deciIn('cfg.pace', c.pace, 'Pace') + seg('paceUnit', [['mph', 'mph'], ['kph', 'kph']], c.paceUnit) + '</div>';
+      h += '<label>Level (optional)</label><div class="cd-opt">' + deciIn('cfg.level', c.level, 'Level') + seg('levelKind', [['level', 'Level'], ['incline', 'Incline'], ['resistance', 'Resistance']], c.levelKind) + '</div>';
+      h += '<label>RPE (optional · 1–10)</label><div class="cd-opt"><input class="rpe" type="text" inputmode="numeric" data-clear="1" data-b="cfg.rpe" value="' + esc(c.rpe) + '" aria-label="RPE" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><span class="mute">of 10 · how hard it feels</span></div>';
+      h += '<p class="mute">Leave Pace, Level or RPE empty if this machine or workout doesn’t use it. You can change all of them live during the workout.</p>';
     } else {
       h += setsField('Attempts', 'e.g. 3') + weightFields();
       h += '<p class="mute">Counts up from 0:00 during the workout. No settings needed.</p>' +
@@ -8592,6 +8611,7 @@
           return renderEditor(w, exId);
         }
         if (k === 'repsType') { var cc = d.cfg[d.mode]; cc.repsType = d.mode !== 'reps' && cc.repsType === s.dataset.v ? null : s.dataset.v; }
+        else if (k === 'paceUnit' || k === 'levelKind') d.cfg.cardio[k] = s.dataset.v;
         else d[k] = s.dataset.v;
         return renderEditor(w, exId);
       }
@@ -8623,7 +8643,7 @@
       }
       if (b.dataset.a === 'save') {
         if (d.saving) return;
-        var timeKeys = d.mode === 'timer' ? [['wm', 'ws'], ['rm', 'rs']] : d.mode === 'intervals' ? [['wm', 'ws']] : d.mode === 'reps' ? [['rm', 'rs']] : [];
+        var timeKeys = d.mode === 'timer' ? [['wm', 'ws'], ['rm', 'rs']] : d.mode === 'intervals' ? [['wm', 'ws']] : d.mode === 'reps' ? [['rm', 'rs']] : d.mode === 'cardio' ? [['tm', 'ts']] : [];
         fillOpenTime(d.cfg[d.mode], timeKeys);
         syncTimeInputs(d.cfg[d.mode], timeKeys);
         var plan = planMedia(d);
@@ -8725,6 +8745,7 @@
     if (d.mode === 'timer' && (blank(c.wm) || blank(c.ws)) && /^Work time must/.test(msg)) return true;
     if (d.mode === 'timer' && (blank(c.rm) || blank(c.rs)) && /^Rest time cannot/.test(msg)) return true;
     if (d.mode === 'stopwatch' && c.lapsEnabled && blank(c.lapCount) && /^Lap quantity/.test(msg)) return true;
+    if (d.mode === 'cardio' && (blank(c.tm) || blank(c.ts)) && /^Time must/.test(msg)) return true;
     return false;
   }
   function fillOpenTime(c, keys) {
@@ -8752,15 +8773,24 @@
   }
   function buildFromDraft(d) {
     var errs = [], c = d.cfg[d.mode], raw = [d.sets, d.wval];
-    var timeKeys = d.mode === 'timer' ? [['wm', 'ws'], ['rm', 'rs']] : d.mode === 'intervals' ? [['wm', 'ws']] : d.mode === 'reps' ? [['rm', 'rs']] : [];
+    var timeKeys = d.mode === 'timer' ? [['wm', 'ws'], ['rm', 'rs']] : d.mode === 'intervals' ? [['wm', 'ws']] : d.mode === 'reps' ? [['rm', 'rs']] : d.mode === 'cardio' ? [['tm', 'ts']] : [];
     fillOpenTime(c, timeKeys);
     var intOf = function (v) { var n = M.num(v); return n === null ? NaN : n; };
-    var ex = { id: d.id, name: d.name, sets: intOf(d.sets), weight: { unit: d.unit, value: d.unit === 'bodyweight' ? null : M.num(d.wval) },
+    var ex = { id: d.id, name: d.name, sets: d.mode === 'cardio' ? 1 : intOf(d.sets), weight: d.mode === 'cardio' ? { unit: 'bodyweight', value: null } : { unit: d.unit, value: d.unit === 'bodyweight' ? null : M.num(d.wval) },
       mode: d.mode, notes: d.notes, groupId: d.groupId, media: d.media, modeConfig: {} };
     if (d.mode === 'reps') { ex.modeConfig = { repsType: c.repsType, count: intOf(c.count), min: intOf(c.min), max: intOf(c.max), restSec: M.toSec(c.rm, c.rs) }; raw.push(c.rm, c.rs); if (c.repsType === 'number') raw.push(c.count); if (c.repsType === 'range') raw.push(c.min, c.max); }
     if (d.mode === 'intervals') { ex.modeConfig = { workSec: M.toSec(c.wm, c.ws) }; raw.push(c.wm, c.ws); }
     if (d.mode === 'timer') { ex.modeConfig = { workSec: M.toSec(c.wm, c.ws), restSec: M.toSec(c.rm, c.rs) }; raw.push(c.wm, c.ws, c.rm, c.rs); }
     if (d.mode === 'intervals' || d.mode === 'timer') { Object.assign(ex.modeConfig, { repsType: c.repsType, count: intOf(c.count), min: intOf(c.min), max: intOf(c.max) }); if (c.repsType === 'number') raw.push(c.count); if (c.repsType === 'range') raw.push(c.min, c.max); }
+    if (d.mode === 'cardio') {
+      var pace = window.WBCardio ? WBCardio.tenth(c.pace) : { ok: true, value: null };
+      var level = window.WBCardio ? WBCardio.tenth(c.level) : { ok: true, value: null };
+      var rpe = window.WBCardio ? WBCardio.rpeValue(c.rpe) : { ok: true, value: null };
+      ex.modeConfig = { timeSec: M.toSec(c.tm, c.ts), paceUnit: c.paceUnit === 'kph' ? 'kph' : 'mph', levelKind: c.levelKind === 'level' || c.levelKind === 'resistance' ? c.levelKind : 'incline', pace: pace.ok ? pace.value : null, level: level.ok ? level.value : null, rpe: rpe.ok ? rpe.value : null };
+      if (!pace.ok) errs.push('Pace must be a number from 0 to 99.9, in tenths.');
+      if (!level.ok) errs.push('Level must be a number from 0 to 99.9, in tenths.');
+      if (!rpe.ok) errs.push('RPE must be a whole number from 1 to 10.');
+    }
     if (d.mode === 'stopwatch') {
       ex.modeConfig = { lapsEnabled: !!c.lapsEnabled };
       if (c.lapsEnabled) {
@@ -8774,7 +8804,9 @@
       }
     }
     if (raw.some(function (v) { var n = M.num(v); return n !== null && n < 0; })) errs.push('Numbers cannot be negative.');
-    if (d.mode !== 'stopwatch') {
+    if (d.mode === 'cardio') {
+      if (timeTooBig(c.tm, c.ts)) errs.push('Time cannot be more than 99:59.');
+    } else if (d.mode !== 'stopwatch') {
       [['wm', 'ws'], ['rm', 'rs']].forEach(function (pair) {
         if (c[pair[0]] == null && c[pair[1]] == null) return;
         if (timeTooBig(c[pair[0]], c[pair[1]])) errs.push('Time cannot be more than 99:59.');

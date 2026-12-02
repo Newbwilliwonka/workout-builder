@@ -56,9 +56,17 @@
     var key = String(id || '').trim();
     return /^[A-Za-z0-9_-]{1,80}$/.test(key) ? key : null;
   }
+  function cardioApi() {
+    if (root.WBCardio) return root.WBCardio;
+    if (typeof require === 'function') {
+      try { return require('./cardio.js'); } catch (e) { return null; }
+    }
+    return null;
+  }
   function storedMode(ex) {
     var mode = ex && ex.mode;
     var reps = ex && ex.modeConfig && ex.modeConfig.repsType;
+    if (mode === 'cardio') return 'cardio';
     if (mode === 'reps' && reps === 'static') return 'static_hold';
     if (mode === 'reps' || mode === 'intervals' || mode === 'timer' || mode === 'stopwatch') return mode;
     return null;
@@ -133,6 +141,27 @@
     row.displayUnit = unit;
     row.plannedBodyweight = unit === 'bodyweight';
     row.actualBodyweight = unit === 'bodyweight';
+    if (mode === 'cardio') {
+      var cardio = cardioApi();
+      var segs = completed && result ? result.segments : [];
+      var packed = cardio ? cardio.pack(c, segs) : { plannedSec: num(c.timeSec) || 0, totalSec: 0, laps: null, events: null };
+      // Live tracking_save_session only accepts the modes it already knows.
+      // Cardio rides along as a timer row. The plan event is always stored,
+      // including when the set was skipped, so history can tell it from a timer.
+      row.mode = 'timer';
+      row.displayUnit = 'bodyweight';
+      row.plannedBodyweight = true;
+      row.actualBodyweight = true;
+      row.plannedWeight = null;
+      row.actualWeight = null;
+      row.plannedWorkSec = packed.plannedSec;
+      row.actualEvents = packed.events;
+      if (completed) {
+        row.actualWorkSec = packed.totalSec;
+        row.actualLaps = packed.laps;
+      }
+      return row;
+    }
     if (unit !== 'bodyweight') {
       row.plannedWeight = ex.weight && ex.weight.value != null ? num(ex.weight.value) : null;
       if (completed && result && result.weight != null) row.actualWeight = num(result.weight);

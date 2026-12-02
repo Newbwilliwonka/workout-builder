@@ -4,7 +4,7 @@
   var SCHEMA_VERSION = 4;
   var SAVE_SESSIONS = true; // store finished workout sessions in data.sessions
   var STORAGE_KEY = 'wb.data.v1';
-  var MODES = ['reps', 'intervals', 'timer', 'stopwatch'];
+  var MODES = ['reps', 'intervals', 'timer', 'stopwatch', 'cardio'];
   var REPS_TYPES = ['number', 'range', 'static'];   // timer + intervals
   var REPS_MODE_TYPES = ['number', 'range'];          // reps mode (no static since v3)
   var UNITS = ['lb', 'kg', 'bodyweight'];
@@ -31,6 +31,7 @@
       case 'intervals': return { workSec: 30, repsType: null, count: null, min: null, max: null }; // # of intervals = sets; no rest by design
       case 'timer': return { workSec: 45, restSec: 15, repsType: null, count: null, min: null, max: null }; // reps optional (null = none)
       case 'stopwatch': return { lapsEnabled: true, lapCount: 1 };          // counts up; laps recorded in sessions
+      case 'cardio': return { timeSec: 20 * 60, pace: null, paceUnit: 'mph', level: null, levelKind: 'incline', rpe: null };
       default: throw new Error('Unknown mode ' + mode);
     }
   }
@@ -59,14 +60,24 @@
   function validateExercise(ex) {
     var e = [];
     if (!ex.name || !String(ex.name).trim()) e.push('Name is required.');
+    var c = ex.modeConfig || {};
+    if (MODES.indexOf(ex.mode) < 0) e.push('Invalid mode.');
+    if (ex.mode === 'cardio') {
+      if (!(c.timeSec > 0)) e.push('Time must be more than 0:00.');
+      else if (c.timeSec > 99 * 60 + 59) e.push('Time cannot be more than 99:59.');
+      if (c.pace != null && !(typeof c.pace === 'number' && isFinite(c.pace) && c.pace >= 0 && c.pace <= 99.9 && Math.abs(c.pace * 10 - Math.round(c.pace * 10)) < 1e-6)) e.push('Pace must be a number from 0 to 99.9, in tenths.');
+      if (c.pace != null && c.paceUnit !== 'mph' && c.paceUnit !== 'kph') e.push('Pace unit must be mph or kph.');
+      if (c.level != null && !(typeof c.level === 'number' && isFinite(c.level) && c.level >= 0 && c.level <= 99.9 && Math.abs(c.level * 10 - Math.round(c.level * 10)) < 1e-6)) e.push('Level must be a number from 0 to 99.9, in tenths.');
+      if (c.level != null && c.levelKind !== 'level' && c.levelKind !== 'incline' && c.levelKind !== 'resistance') e.push('Level type must be level, incline, or resistance.');
+      if (c.rpe != null && !(Number.isInteger(c.rpe) && c.rpe >= 1 && c.rpe <= 10)) e.push('RPE must be a whole number from 1 to 10.');
+      return e;
+    }
     if (!Number.isInteger(ex.sets) || ex.sets < 1) e.push((ex.mode === 'stopwatch' ? 'Attempts' : 'Sets') + ' must be a whole number of 1 or more.');
     if (UNITS.indexOf(ex.weight && ex.weight.unit) < 0) e.push('Invalid weight unit.');
     else if (ex.weight.unit !== 'bodyweight') {
       var w = ex.weight.value;
       if (w !== null && (typeof w !== 'number' || isNaN(w) || w < 0)) e.push('Weight cannot be negative.');
     }
-    var c = ex.modeConfig || {};
-    if (MODES.indexOf(ex.mode) < 0) e.push('Invalid mode.');
     if (ex.mode === 'reps' || ex.mode === 'intervals' || ex.mode === 'timer') {
       if (ex.mode === 'reps' ? REPS_MODE_TYPES.indexOf(c.repsType) < 0 : (c.repsType != null && REPS_TYPES.indexOf(c.repsType) < 0)) e.push('Invalid reps type.');
       if (c.repsType === 'number' && !(Number.isInteger(c.count) && c.count >= 1)) e.push('Reps must be a whole number of 1 or more.');
@@ -91,10 +102,28 @@
   function normalizeExercise(ex) {
     var out = newExercise({ id: ex.id || uid('ex') });
     out.name = String(ex.name || '').trim();
-    out.sets = ex.sets;
-    out.weight = { unit: ex.weight.unit, value: ex.weight.unit === 'bodyweight' ? null : ex.weight.value };
     out.mode = ex.mode;
     var c = ex.modeConfig || {}, d = {};
+    if (ex.mode === 'cardio') {
+      out.sets = 1;
+      out.weight = { unit: 'bodyweight', value: null };
+      d.timeSec = Math.max(0, Math.round(Number(c.timeSec) || 0));
+      d.paceUnit = c.paceUnit === 'kph' ? 'kph' : 'mph';
+      d.levelKind = c.levelKind === 'level' || c.levelKind === 'resistance' ? c.levelKind : 'incline';
+      if (c.pace != null && c.pace !== '' && isFinite(Number(c.pace))) d.pace = Math.round(Number(c.pace) * 10) / 10;
+      else d.pace = null;
+      if (c.level != null && c.level !== '' && isFinite(Number(c.level))) d.level = Math.round(Number(c.level) * 10) / 10;
+      else d.level = null;
+      if (c.rpe != null && c.rpe !== '' && isFinite(Number(c.rpe))) d.rpe = Math.round(Number(c.rpe));
+      else d.rpe = null;
+      out.modeConfig = d;
+      out.notes = String(ex.notes || '');
+      out.groupId = ex.groupId || null;
+      out.media = cleanMedia(ex.media);
+      return out;
+    }
+    out.sets = ex.sets;
+    out.weight = { unit: ex.weight.unit, value: ex.weight.unit === 'bodyweight' ? null : ex.weight.value };
     if (ex.mode === 'reps' || ex.mode === 'intervals' || ex.mode === 'timer') {
       d.repsType = c.repsType || null;
       if (c.repsType === 'number') d.count = c.count;
@@ -153,7 +182,19 @@
 
   // Human-readable summary line for list views.
   function summarize(ex) {
-    var c = ex.modeConfig || {}, iv = ex.mode === 'intervals', p = [];
+    var c = ex.modeConfig || {};
+    if (ex.mode === 'cardio') {
+      var bits = [fmtTime(c.timeSec)];
+      if (c.pace != null && c.pace !== '') bits.push((Math.round(Number(c.pace) * 10) / 10).toFixed(1) + ' ' + (c.paceUnit === 'kph' ? 'kph' : 'mph'));
+      if (c.level != null && c.level !== '') {
+        var kind = c.levelKind === 'level' ? 'Level' : c.levelKind === 'resistance' ? 'Resistance' : 'Incline';
+        var lv = Math.round(Number(c.level) * 10) / 10;
+        bits.push(kind + ' ' + (Math.abs(lv - Math.round(lv)) < 0.001 ? String(Math.round(lv)) : lv.toFixed(1)));
+      }
+      if (c.rpe != null && c.rpe !== '') bits.push('RPE ' + Math.round(Number(c.rpe)));
+      return bits.join(' · ');
+    }
+    var iv = ex.mode === 'intervals', p = [];
     p.push(ex.mode === 'stopwatch' ? ex.sets + (ex.sets === 1 ? ' attempt' : ' attempts') : ex.sets + (iv ? (ex.sets === 1 ? ' interval' : ' intervals') : (ex.sets === 1 ? ' set' : ' sets')));
     if (ex.mode !== 'stopwatch' && c.repsType) p.push(repsText(c));
     if (ex.mode === 'reps' && c.restSec > 0) p.push(fmtTime(c.restSec) + ' rest');

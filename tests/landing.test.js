@@ -16,7 +16,7 @@ const HEADINGS = [
   'Effortless Group Circuits & Client Tracking'
 ];
 const VALUES = [
-  'Build sessions with reps, intervals, timed sets, and a built-in stopwatch with laps and events, plus free client access to the Workout Player, Calendar, History, Messaging, and Trainer Hub.',
+  'Build sessions with reps, intervals, timed sets, cardio, and a built-in stopwatch with laps and events, plus free client access to the Workout Player, Calendar, History, Messaging, and Trainer Hub.',
   'Manage your calendar and track progress in real time with custom client dashboards, while attracting new leads via our local and online Trainer Hub.'
 ];
 const PLANS_HEADING = 'Simple Plans for Every Coach';

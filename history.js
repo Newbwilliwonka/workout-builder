@@ -5,6 +5,13 @@
   'use strict';
   var LB_TO_KG = 0.45359237;
 
+  function cardioApi() {
+    if (root.WBCardio) return root.WBCardio;
+    if (typeof require === 'function') {
+      try { return require('./cardio.js'); } catch (e) { return null; }
+    }
+    return null;
+  }
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -153,6 +160,8 @@
     if (!Array.isArray(set.actualEvents)) set.actualEvents = [];
     set.key = exerciseKey(set);
     if (!set.key || !set.sessionId || !/^\d{4}-\d{2}-\d{2}$/.test(set.localDate)) return null;
+    var cardio = cardioApi();
+    if (cardio) cardio.attach(set);
     return set;
   }
   function prepare(sets) {
@@ -262,6 +271,13 @@
       if (actual && set.actualTotalSec != null) bits.push(formatStopwatch(set.actualTotalSec * 1000));
       return bits.join(' · ');
     }
+    if (mode === 'cardio') {
+      var cardio = cardioApi();
+      var model = set.cardio && cardio ? cardio.historyModel(set.cardio) : null;
+      if (!model) return '';
+      if (!actual) return [model.plannedTime, model.planned].filter(Boolean).join(' · ');
+      return model.total;
+    }
     return '';
   }
   function sameNum(a, b) {
@@ -334,13 +350,16 @@
       return { skipped: true, actual: 'Skipped', planned: planned, laps: [], counts: '', events: [] };
     }
     var actual = prescription(set, true);
+    var cardio = set.mode === 'cardio' && set.cardio && cardioApi() ? cardioApi().historyModel(set.cardio) : null;
+    var planned = cardio ? cardio.planned : plannedDiffers(set, actual);
     return {
       skipped: false,
       actual: actual,
-      planned: plannedDiffers(set, actual),
+      planned: planned,
       laps: set.mode === 'stopwatch' ? laps : [],
       counts: set.mode === 'stopwatch' ? events.counts : '',
-      events: set.mode === 'stopwatch' ? events.lines : []
+      events: set.mode === 'stopwatch' ? events.lines : [],
+      cardio: cardio
     };
   }
   function pickNewer(indexes, sets) {
@@ -677,10 +696,44 @@
       '<input id="history-q" type="search" aria-label="' + searchLabel + '" placeholder="' + searchLabel + '" autocomplete="off">' +
       '<div id="history-list">' + items + '</div>';
   }
+  function cardioPart(text, changed) {
+    if (!text) return '';
+    return '<span' + (changed ? ' class="hx-chg"' : '') + '>' + esc(text) + '</span>';
+  }
+  function cardioBlock(cardio) {
+    var head = cardio.columns || (cardio.levelTitle ? 'Pace · ' + cardio.levelTitle + ' · RPE' : 'Pace · RPE');
+    var h = '<table class="hx-cd"><thead><tr><th></th><th>Time</th><th>' + esc(head) + '</th><th>Total</th></tr></thead><tbody>';
+    (cardio.rows || []).forEach(function (row) {
+      var parts = [
+        cardioPart(row.pace, row.paceChanged),
+        cardioPart(row.level, row.levelChanged),
+        cardioPart(row.rpe, row.rpeChanged)
+      ].filter(Boolean).join(' · ');
+      h += '<tr><th scope="row">Seg ' + row.n + '</th><td>' + esc(row.time) + '</td><td>' + parts + '</td><td>' + esc(row.total) + '</td></tr>';
+    });
+    h += '</tbody></table>';
+    h += '<p class="hx-note">Blue = changed from the segment before.</p>';
+    if (cardio.settings && cardio.settings.length) {
+      h += '<h3 class="hx-sub">Time at each setting</h3>';
+      cardio.settings.forEach(function (row) {
+        h += '<div class="hx-at"><span>' + esc(row.label) + '</span><span>' + esc(row.text) + '</span></div>';
+      });
+    }
+    return h;
+  }
   function setBlock(set) {
-    var h = '<div class="hx-set' + (set.skipped ? ' is-skip' : '') + '"><div class="hx-set-top"><span class="hx-set-no">' + esc(set.label) + '</span>';
+    var h = '<div class="hx-set' + (set.skipped ? ' is-skip' : '') + (set.cardio ? ' hx-cardio' : '') + '"><div class="hx-set-top"><span class="hx-set-no">' + esc(set.label) + '</span>';
+    if (set.cardio) {
+      h += '<span class="hx-tag">Cardio</span>';
+      h += '<span class="hx-segs">' + set.cardio.count + (set.cardio.count === 1 ? ' segment' : ' segments') + '</span>';
+    }
     (set.badges || []).forEach(function (badge) { h += '<span class="hx-badge">' + esc(badge) + '</span>'; });
     h += '</div><div class="hx-actual">' + esc(set.actual) + '</div>';
+    if (set.cardio) {
+      var planLine = set.cardio.plannedTime + (set.cardio.planned ? ' · ' + set.cardio.planned : '');
+      h += '<div class="hx-plan">planned ' + esc(planLine) + '</div>';
+      return h + cardioBlock(set.cardio) + '</div>';
+    }
     if (set.planned) h += '<div class="hx-plan">planned ' + esc(set.planned) + '</div>';
     if (set.laps && set.laps.length) {
       h += '<ul class="hx-laps">';
