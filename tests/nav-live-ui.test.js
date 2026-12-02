@@ -113,7 +113,7 @@ function badge(page, id) {
         return Promise.resolve(n);
       };
       api.hubPosts = function () {
-        return Promise.resolve([{
+        var posts = [{
           id: postId,
           title: 'Saturday block',
           body: 'How was the session?',
@@ -123,7 +123,18 @@ function badge(page, id) {
           authorName: 'Coach Kim',
           authorRole: 'Trainer',
           mine: true
-        }]);
+        }];
+        if (window.__slowPosts) {
+          window.__slowPosts = false;
+          return new Promise(function (resolve) {
+            window.__releaseSlowPosts = function () { resolve(posts); };
+          });
+        }
+        if (window.__failPostsOnce) {
+          window.__failPostsOnce = false;
+          return Promise.reject(new Error('Could not load Trainer Hub.'));
+        }
+        return Promise.resolve(posts);
       };
       api.hubUnreadReplies = function () {
         var rows = [];
@@ -421,6 +432,27 @@ function badge(page, id) {
   await page.evaluate(function () { window.__releaseSlowRequest(); });
   await new Promise(function (r) { setTimeout(r, 150); });
   assert.strictEqual(await page.$eval('#hub-requests .request-count', function (el) { return el.textContent; }), '7');
+
+  await page.evaluate(function () {
+    window.__slowPosts = true;
+    location.hash = '#/account';
+  });
+  await page.waitForFunction(function () { return location.hash.indexOf('#/account') === 0; });
+  await page.evaluate(function () { location.hash = '#/hub'; });
+  await page.waitForFunction(function () {
+    return typeof window.__releaseSlowPosts === 'function' && document.body.innerText.indexOf('Loading') !== -1;
+  });
+  await page.evaluate(function () {
+    window.__failPostsOnce = true;
+    window.__hubWatch({ table: 'hub_replies' });
+  });
+  await page.waitForFunction(function () {
+    return document.getElementById('hub-list') && document.body.innerText.indexOf('Saturday block') !== -1;
+  });
+  await page.evaluate(function () { window.__releaseSlowPosts(); });
+  await new Promise(function (r) { setTimeout(r, 150); });
+  assert.ok(await page.$('#hub-list'));
+  assert.strictEqual(await page.$('#hub-error'), null);
 
   assert.strictEqual(errors.length, 0, errors.join('\n'));
   await browser.close();

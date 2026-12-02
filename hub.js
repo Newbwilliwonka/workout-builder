@@ -593,6 +593,9 @@
       showFailure(err);
     });
   }
+  function hubListShown() {
+    return !!(document.getElementById('hub-list') || document.getElementById('hub-empty') || document.getElementById('hub-error') || document.getElementById('hub-wait'));
+  }
   function refreshLive() {
     if (!ctx || parts()[1]) return;
     var auth = root.WBAuth;
@@ -602,7 +605,10 @@
     loadListData().then(function (data) {
       if (!ctx || myGen !== gen || seq !== listSeq || parts()[1]) return;
       showList(data.posts, viewerOf(data.viewer), data.requests);
-    }, function () {});
+    }, function () {
+      if (!ctx || myGen !== gen || seq !== listSeq || parts()[1] || hubListShown()) return;
+      loadList(myGen);
+    });
   }
   function markPostSeen(id) {
     var auth = root.WBAuth;
