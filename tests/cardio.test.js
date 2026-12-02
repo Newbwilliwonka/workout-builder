@@ -103,6 +103,29 @@ assert.strictEqual(live.segments[1].ms, 3000);
 assert.strictEqual(live.segments[1].pace, 6.5);
 assert.strictEqual(C.totalMs(live), 8000);
 
+// Re-entering a step resets the countdown to 0 while the sealed segments stay.
+// The new elapsed time must still close a new segment.
+const again = C.liveState({ timeSec: 1200, pace: 6, paceUnit: 'mph', level: 2, levelKind: 'incline', rpe: 6 });
+assert.strictEqual(C.applyLive(again, 5000, { pace: 6.5 }), true);
+C.noteClock(again);
+assert.strictEqual(C.activeMs(again, 0), 0);
+assert.strictEqual(C.activeMs(again, 3000), 3000);
+assert.strictEqual(C.applyLive(again, 3000, { pace: 7 }), true);
+assert.strictEqual(again.segments.length, 2);
+assert.strictEqual(again.segments[1].ms, 3000);
+assert.strictEqual(again.segments[1].pace, 6.5);
+C.seal(again, 4000);
+assert.strictEqual(again.segments.length, 3);
+assert.strictEqual(again.segments[2].ms, 1000);
+assert.strictEqual(again.segments[2].pace, 7);
+// The same reset without a new clock mark records nothing.
+const stuck = C.liveState({ timeSec: 1200, pace: 6, paceUnit: 'mph', level: 2, levelKind: 'incline', rpe: 6 });
+assert.strictEqual(C.applyLive(stuck, 5000, { pace: 6.5 }), true);
+assert.strictEqual(C.activeMs(stuck, 3000), 0);
+assert.strictEqual(C.applyLive(stuck, 3000, { pace: 7 }), true);
+assert.strictEqual(stuck.segments.length, 1);
+assert.strictEqual(stuck.pace, 7);
+
 const planned = { timeSec: 1200, pace: 6, paceUnit: 'mph', level: 2, levelKind: 'incline', rpe: 6 };
 const sample = [
   { sec: 300, pace: 4, paceUnit: 'mph', level: 1, levelKind: 'incline', rpe: 3 },
@@ -190,6 +213,90 @@ assert.strictEqual(built.sets[1].plannedWorkSec, 1200);
 assert.strictEqual(built.sets[1].actualWorkSec, 1200);
 assert.ok(built.sets[1].actualEvents.some(function (ev) { return String(ev.name).indexOf('wb.cardio') === 0; }));
 assert.strictEqual(T.build({ track: false, id: 'ses_preview', workout: built && { id: 'wo', name: 'Cardio Day', items: [cardioEx] }, queue: [{ exerciseId: 'ex_tread', set: 1, of: 1 }], results: { 0: { logged: true, segments: sample } }, startedAt: 1, endedAt: 2 }), null);
+
+const skippedBuild = T.build({
+  track: true,
+  id: 'ses_skip',
+  workout: { id: 'wo', name: 'Cardio Day (example)', items: [squat, cardioEx] },
+  queue: [
+    { exerciseId: 'ex_squat', set: 1, of: 1, groupId: null },
+    { exerciseId: 'ex_tread', set: 1, of: 1, groupId: null }
+  ],
+  results: {
+    0: { name: 'Squat', reps: 5, weight: 100, unit: 'lb', logged: true }
+  },
+  startedAt: Date.parse('2026-11-12T15:00:00.000Z'),
+  endedAt: Date.parse('2026-11-12T15:20:00.000Z'),
+  ownWork: true
+});
+assert.strictEqual(skippedBuild.sets[1].status, 'skipped');
+assert.strictEqual(skippedBuild.sets[1].mode, 'timer');
+assert.strictEqual(skippedBuild.sets[1].plannedWorkSec, 1200);
+assert.strictEqual(skippedBuild.sets[1].actualWorkSec, null);
+assert.ok(skippedBuild.sets[1].actualEvents.some(function (ev) { return String(ev.name).indexOf('wb.cardio plan') === 0 && String(ev.name).indexOf('p=6') >= 0; }));
+const skippedRows = H.fromRows(
+  [{ id: 'ses_skip', local_date: '2026-11-12', started_at: '2026-11-12T15:00:00.000Z', workout_name: 'Cardio Day (example)', status: 'ended_early' }],
+  skippedBuild.sets.map(function (set, i) {
+    return {
+      session_id: 'ses_skip',
+      library_exercise_id: set.libraryExerciseId || (set.exerciseName === 'Squat' ? 'squat' : 'tread'),
+      stable_key: set.stableKey || '',
+      exercise_name: set.exerciseName,
+      mode: set.mode,
+      set_number: set.setNumber,
+      status: set.status,
+      display_unit: set.displayUnit,
+      planned_work_sec: set.plannedWorkSec,
+      actual_work_sec: set.actualWorkSec,
+      actual_laps: set.actualLaps,
+      actual_events: set.actualEvents,
+      planned_reps: set.plannedReps,
+      actual_reps: set.actualReps,
+      planned_weight_kg: null,
+      actual_weight_kg: null
+    };
+  }),
+  []
+);
+const skippedCardio = skippedRows.filter(function (set) { return set.exerciseName === 'Treadmill run (example)'; })[0];
+assert.ok(skippedCardio, 'skipped cardio row was kept');
+assert.strictEqual(skippedCardio.mode, 'cardio');
+assert.strictEqual(skippedCardio.status, 'skipped');
+assert.strictEqual(skippedCardio.cardio.pace, 6);
+assert.strictEqual(skippedCardio.cardio.level, 2);
+assert.strictEqual(skippedCardio.cardio.rpe, 6);
+assert.strictEqual(skippedCardio.cardio.paceUnit, 'mph');
+assert.strictEqual(skippedCardio.cardio.levelKind, 'incline');
+const skippedHtml = H.sessionHtml(H.sessionDetail(skippedRows, 'ses_skip'), {});
+assert.ok(skippedHtml.indexOf('Skipped') >= 0, skippedHtml);
+assert.ok(skippedHtml.indexOf('6.0 mph') >= 0, skippedHtml);
+assert.ok(skippedHtml.indexOf('Incline 2') >= 0, skippedHtml);
+assert.ok(skippedHtml.indexOf('RPE 6') >= 0, skippedHtml);
+
+const timerMiss = {
+  sessionId: 'ses-timer',
+  localDate: '2026-11-12',
+  status: 'completed',
+  mode: 'timer',
+  key: 'lib-swing',
+  libraryExerciseId: 'swing',
+  exerciseName: 'Swing',
+  plannedWorkSec: 30,
+  actualWorkSec: 10,
+  actualLaps: [],
+  actualEvents: [],
+  plannedEvents: []
+};
+const plan = D.build({
+  sets: [timerMiss, skippedCardio],
+  sessions: [
+    { id: 'ses-timer', localDate: '2026-11-12', status: 'completed' },
+    { id: 'ses_skip', localDate: '2026-11-12', status: 'ended_early' }
+  ],
+  now: new Date(2026, 10, 16, 12, 0, 0)
+});
+assert.strictEqual(plan.plan.total, 1);
+assert.strictEqual(plan.plan.hits, 0);
 
 function iso(day) {
   const y = day.getFullYear();

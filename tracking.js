@@ -143,9 +143,11 @@
     row.actualBodyweight = unit === 'bodyweight';
     if (mode === 'cardio') {
       var cardio = cardioApi();
-      var packed = cardio ? cardio.pack(c, result && result.segments) : { plannedSec: num(c.timeSec) || 0, totalSec: 0, laps: null, events: null };
+      var segs = completed && result ? result.segments : [];
+      var packed = cardio ? cardio.pack(c, segs) : { plannedSec: num(c.timeSec) || 0, totalSec: 0, laps: null, events: null };
       // Live tracking_save_session only accepts the modes it already knows.
-      // Cardio rides along as a timer row. The event names carry the settings.
+      // Cardio rides along as a timer row. The plan event is always stored,
+      // including when the set was skipped, so history can tell it from a timer.
       row.mode = 'timer';
       row.displayUnit = 'bodyweight';
       row.plannedBodyweight = true;
@@ -153,10 +155,10 @@
       row.plannedWeight = null;
       row.actualWeight = null;
       row.plannedWorkSec = packed.plannedSec;
+      row.actualEvents = packed.events;
       if (completed) {
         row.actualWorkSec = packed.totalSec;
         row.actualLaps = packed.laps;
-        row.actualEvents = packed.events;
       }
       return row;
     }

@@ -191,7 +191,15 @@
     logResting(); S.prompt = false;
     S.idx = i; S.running = false; S.acc = 0; S.rep = 1; if (S.run) { stopTones(); S.run = null; }
     var ex = exOf(i);
-    if (ex.mode === 'cardio') { res(i); startTimer('work'); render(); return; }
+    if (ex.mode === 'cardio') {
+      var cardioResult = res(i);
+      // The countdown starts over. Mark the segments already sealed so the new
+      // elapsed time is recorded as new segments instead of disappearing under them.
+      if (window.WBCardio) WBCardio.noteClock(cardioResult);
+      startTimer('work');
+      render();
+      return;
+    }
     S.phase = ex.mode === 'reps' && ex.modeConfig.repsType !== 'static' ? 'work' : 'ready';
     res(i); render();
   }

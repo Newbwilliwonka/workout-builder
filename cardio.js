@@ -140,7 +140,17 @@
     return used;
   }
   function activeMs(state, elapsedMs) {
-    return Math.max(0, (num(elapsedMs) || 0) - usedMs(state));
+    // clockBase is the sealed time already on the result when this countdown
+    // started. Re-entering a step resets elapsed to 0; without the base, that
+    // new time is smaller than the old segments and nothing new is recorded.
+    var base = state && num(state.clockBase);
+    if (base == null) base = 0;
+    return Math.max(0, (num(elapsedMs) || 0) - (usedMs(state) - base));
+  }
+  function noteClock(state) {
+    if (!state) return state;
+    state.clockBase = usedMs(state);
+    return state;
   }
   function applyLive(state, elapsedMs, patch) {
     patch = patch || {};
@@ -282,8 +292,13 @@
     };
   }
   function eventList(set) {
-    var raw = set && (set.actualEvents || set.actual_events);
-    return Array.isArray(raw) ? raw : [];
+    if (!set) return [];
+    var actual = set.actualEvents || set.actual_events;
+    var planned = set.plannedEvents || set.planned_events;
+    var out = [];
+    if (Array.isArray(actual)) out = out.concat(actual);
+    if (Array.isArray(planned)) out = out.concat(planned);
+    return out;
   }
   function lapList(set) {
     var raw = set && (set.actualLaps || set.actual_laps);
@@ -553,6 +568,7 @@
     stepRpe: stepRpe,
     liveState: liveState,
     activeMs: activeMs,
+    noteClock: noteClock,
     applyLive: applyLive,
     seal: seal,
     totalMs: totalMs,
