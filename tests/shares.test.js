@@ -15,11 +15,11 @@ const dashSrc = fs.readFileSync(path.join(__dirname, '../dashboard.js'), 'utf8')
 const shareSrc = fs.readFileSync(path.join(__dirname, '../shares.js'), 'utf8');
 const sql = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261116150000_shared_dashboards.sql'), 'utf8');
 
-assert.deepStrictEqual(S.standard(), ['plan', 'workouts', 'volume', 'strength', 'calendar', 'holds', 'circuit']);
+assert.deepStrictEqual(S.standard(), ['plan', 'workouts', 'volume', 'strength', 'calendar', 'holds', 'circuit', 'cardio']);
 assert.deepStrictEqual(S.orderOf(['pass', 'plan', 'plan', 'nope', 'holds']), ['pass', 'plan', 'holds']);
 assert.deepStrictEqual(S.orderOf(['records', 'stopwatch', 'pass', 'nope']), ['records', 'stopwatch', 'pass']);
 assert.deepStrictEqual(S.addCard(S.standard(), 'pass'), S.standard().concat(['pass']));
-assert.deepStrictEqual(S.addCard(S.standard().concat(['records', 'stopwatch', 'pass']), 'pass').length, 10);
+assert.deepStrictEqual(S.addCard(S.standard().concat(['records', 'stopwatch', 'pass']), 'pass').length, 11);
 assert.deepStrictEqual(S.removeCard(['plan', 'records', 'pass'], 'records'), ['plan', 'pass']);
 assert.deepStrictEqual(S.moveCard(['plan', 'volume', 'records'], 'volume', -1), ['volume', 'plan', 'records']);
 assert.deepStrictEqual(S.moveCard(['plan'], 'plan', -1), ['plan']);
@@ -48,10 +48,11 @@ const keptOrder = D.freeze(live, ['records', 'stopwatch', 'pass'], { asOf: '2026
 live.plan.pct = 1;
 live.plan.rating = { label: 'Changed', color: '#000000' };
 live.pass.pct = 1;
-assert.strictEqual(frozen.cards.length, 8);
+assert.strictEqual(frozen.cards.length, 9);
 assert.strictEqual(frozen.cards[0].plan.pct, 65);
 assert.strictEqual(frozen.cards[0].plan.rating.label, 'Keep trying');
-assert.strictEqual(frozen.cards[7].pass.pct, 63);
+assert.strictEqual(frozen.cards[8].pass.pct, 63);
+assert.strictEqual(frozen.cards[7].type, 'cardio');
 assert.strictEqual(frozen.cards[6].type, 'circuit');
 assert.strictEqual(frozen.cards[5].type, 'holds');
 assert.strictEqual(frozen.cards[2].type, 'volume');

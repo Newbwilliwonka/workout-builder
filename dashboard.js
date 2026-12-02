@@ -25,6 +25,13 @@
   var DOW = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   var DOW_LETTER = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
+  function cardioApi() {
+    if (root.WBCardio) return root.WBCardio;
+    if (typeof require === 'function') {
+      try { return require('./cardio.js'); } catch (e) { return null; }
+    }
+    return null;
+  }
   function historyApi() {
     if (root.WBHistory) return root.WBHistory;
     if (typeof module !== 'undefined' && module.exports && typeof require === 'function') {
@@ -179,7 +186,7 @@
     var key = exerciseKey(set);
     var sessionId = String(set.sessionId || set.session_id || '');
     if (!key || !sessionId) return null;
-    if (set.key === key && set.sessionId === sessionId && Array.isArray(set.actualLaps) && Array.isArray(set.actualEvents)) return set;
+    if (set.key === key && set.sessionId === sessionId && Array.isArray(set.actualLaps) && Array.isArray(set.actualEvents)) return markCardio(set);
     var copy = {};
     Object.keys(set).forEach(function (k) { copy[k] = set[k]; });
     copy.key = key;
@@ -190,7 +197,12 @@
     if (!Array.isArray(copy.actualLaps)) copy.actualLaps = [];
     if (!Array.isArray(copy.actualEvents)) copy.actualEvents = [];
     if (!Array.isArray(copy.plannedEvents)) copy.plannedEvents = [];
-    return copy;
+    return markCardio(copy);
+  }
+  function markCardio(set) {
+    var cardio = cardioApi();
+    if (cardio && set) cardio.attach(set);
+    return set;
   }
   function usableSession(row) {
     if (!row) return null;
@@ -272,6 +284,7 @@
     var hits = 0;
     sets.forEach(function (set) {
       if (set.localDate.slice(0, 7) !== key) return;
+      if (set.mode === 'cardio') return;
       total++;
       if (hitPlan(set)) hits++;
     });
@@ -824,8 +837,14 @@
       holds: holdsBlock(sets, now, input.workouts, input.schemaVersion),
       stopwatch: stopwatchBlock(sets, now),
       pass: passBlock(sets, now),
-      circuit: circuitBlock(sessions, sets, now)
+      circuit: circuitBlock(sessions, sets, now),
+      cardio: cardioBlock(sets, now)
     };
+  }
+  function cardioBlock(sets, now) {
+    var cardio = cardioApi();
+    if (!cardio) return null;
+    return cardio.dashboardBlock(sets, now);
   }
   function passBlock(sets, now) {
     var key = monthKey(now);
@@ -1198,6 +1217,51 @@
     }
     return h + '</section>';
   }
+  function cardioBars(weeks) {
+    var max = 1;
+    (weeks || []).forEach(function (week) { if (week.minutes > max) max = week.minutes; });
+    var h = '<div class="db-cardio-bars" id="dashboard-cardio-bars" role="img" aria-label="Cardio minutes for weeks 1 through 8">';
+    (weeks || []).forEach(function (week) {
+      var pct = week.minutes > 0 ? Math.round((week.minutes / max) * 100) : 0;
+      h += '<div class="db-cardio-col"><span class="db-cardio-min">' + (week.minutes > 0 ? esc(String(week.minutes)) : '') + '</span>';
+      h += '<span class="db-cardio-plot"><span class="db-cardio-fill" style="height:' + pct + '%"></span></span>';
+      h += '<span class="db-cardio-week">' + esc(String(week.n)) + '</span></div>';
+    });
+    return h + '</div>';
+  }
+  function cardioRows(rows, id) {
+    var h = '';
+    (rows || []).forEach(function (row) {
+      h += '<div class="db-break"><div class="db-break-top"><span>' + esc(row.label) + '</span>';
+      h += '<span>' + esc(String(row.minutes)) + ' min · ' + esc(String(row.pct)) + '%</span></div>';
+      h += '<div class="db-break-track" role="img" aria-label="' + esc(row.label + ', ' + row.minutes + ' minutes, ' + row.pct + ' percent') + '">';
+      h += '<span class="db-break-fill" style="width:' + Math.max(0, Math.min(100, row.pct || 0)) + '%"></span></div></div>';
+    });
+    return h ? '<div id="' + id + '">' + h + '</div>' : '';
+  }
+  function cardioHtml(block) {
+    if (!block || !block.sessions) return '';
+    var noun = block.sessions === 1 ? 'cardio workout' : 'cardio workouts';
+    var h = '<section class="db-sec" id="dashboard-cardio" aria-labelledby="dashboard-cardio-title">';
+    h += '<h2 class="db-label" id="dashboard-cardio-title">Cardio</h2>';
+    h += '<div class="db-vol" id="dashboard-cardio-minutes">' + esc(String(block.minutes)) + ' min</div>';
+    h += '<p class="db-note" id="dashboard-cardio-count">' + block.sessions + ' ' + noun + ' · last 8 weeks</p>';
+    h += cardioBars(block.weeks || []);
+    h += '<p class="db-note" id="dashboard-cardio-weeks">Weeks 1–8</p>';
+    (block.pace || []).forEach(function (group) {
+      h += '<h3 class="db-sub">' + esc(group.title) + '</h3>';
+      h += cardioRows(group.rows, 'dashboard-cardio-pace-' + group.unit);
+    });
+    (block.levels || []).forEach(function (group) {
+      h += '<h3 class="db-sub">' + esc(group.title) + '</h3>';
+      h += cardioRows(group.rows, 'dashboard-cardio-level-' + group.kind);
+    });
+    if (block.rpe && block.rpe.rows && block.rpe.rows.length) {
+      h += '<h3 class="db-sub">' + esc(block.rpe.title || 'Time by RPE') + '</h3>';
+      h += cardioRows(block.rpe.rows, 'dashboard-cardio-rpe');
+    }
+    return h + '</section>';
+  }
   function html(model) {
     if (!model || model.empty) {
       return '<div id="dashboard"><div class="empty db-empty" id="dashboard-empty"><div class="name">Finish a workout and your dashboard will fill in.</div></div></div>';
@@ -1218,10 +1282,11 @@
     holds: 'Static holds',
     stopwatch: 'Stopwatch',
     pass: 'Stopwatch pass rate',
-    circuit: 'Circuit'
+    circuit: 'Circuit',
+    cardio: 'Cardio'
   };
-  var STANDARD = ['plan', 'workouts', 'volume', 'strength', 'calendar', 'holds', 'circuit'];
-  var CARD_ALL = ['plan', 'workouts', 'volume', 'strength', 'records', 'calendar', 'holds', 'stopwatch', 'pass', 'circuit'];
+  var STANDARD = ['plan', 'workouts', 'volume', 'strength', 'calendar', 'holds', 'circuit', 'cardio'];
+  var CARD_ALL = ['plan', 'workouts', 'volume', 'strength', 'records', 'calendar', 'holds', 'stopwatch', 'pass', 'circuit', 'cardio'];
   function keptOrder(order) {
     var seen = {};
     var out = [];
@@ -1244,6 +1309,7 @@
     if (id === 'stopwatch') return stopwatchHtml(model.stopwatch || []);
     if (id === 'pass') return passHtml(model.pass || { passes: 0, total: 0, pct: null });
     if (id === 'circuit') return circuitHtml(model.circuit);
+    if (id === 'cardio') return cardioHtml(model.cardio);
     return '';
   }
   function passHtml(block) {
@@ -1382,9 +1448,32 @@
             })
           }
         });
+      } else if (id === 'cardio') {
+        var cardio = model.cardio || { sessions: 0, seconds: 0, minutes: 0, weeks: [], pace: [], levels: [], rpe: { rows: [] } };
+        cards.push({
+          type: 'cardio',
+          cardio: {
+            sessions: cardio.sessions || 0,
+            seconds: cardio.seconds || 0,
+            minutes: cardio.minutes || 0,
+            weeks: (cardio.weeks || []).map(function (week) {
+              return { n: week.n, minutes: week.minutes || 0, seconds: week.seconds || 0 };
+            }),
+            pace: (cardio.pace || []).map(function (group) {
+              return { unit: group.unit, title: group.title, rows: (group.rows || []).map(copyBreak) };
+            }),
+            levels: (cardio.levels || []).map(function (group) {
+              return { kind: group.kind, title: group.title, rows: (group.rows || []).map(copyBreak) };
+            }),
+            rpe: { title: cardio.rpe && cardio.rpe.title, rows: cardio.rpe && cardio.rpe.rows ? cardio.rpe.rows.map(copyBreak) : [] }
+          }
+        });
       }
     });
     return { asOf: asOf, trainerName: name, cards: cards };
+  }
+  function copyBreak(row) {
+    return { label: row.label, seconds: row.seconds || 0, minutes: row.minutes || 0, pct: row.pct || 0 };
   }
   function stampText(snap) {
     snap = snap || {};
@@ -1406,6 +1495,7 @@
     if (card.type === 'calendar') model.calendar = card.calendar;
     if (card.type === 'pass') model.pass = card.pass;
     if (card.type === 'circuit') model.circuit = card.circuit;
+    if (card.type === 'cardio') model.cardio = card.cardio;
     return model;
   }
   function snapshotHtml(snap) {

@@ -1,0 +1,343 @@
+// Cardio config, live segments, history, and the 8-week dashboard card.
+// No browser and no database.
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const M = require('../model.js');
+const C = require('../cardio.js');
+const T = require('../tracking.js');
+const H = require('../history.js');
+const D = require('../dashboard.js');
+
+function ex(over) {
+  return M.normalizeExercise(M.newExercise(over));
+}
+
+const treadmill = ex({
+  name: 'Treadmill run (example)',
+  mode: 'cardio',
+  modeConfig: {
+    timeSec: 20 * 60,
+    pace: 12.5,
+    paceUnit: 'mph',
+    level: 15.5,
+    levelKind: 'incline',
+    rpe: 6
+  }
+});
+assert.strictEqual(treadmill.sets, 1);
+assert.strictEqual(treadmill.weight.unit, 'bodyweight');
+assert.strictEqual(treadmill.weight.value, null);
+assert.strictEqual(treadmill.modeConfig.pace, 12.5);
+assert.strictEqual(treadmill.modeConfig.level, 15.5);
+assert.deepStrictEqual(M.validateExercise(treadmill), []);
+assert.strictEqual(M.summarize(treadmill), '20:00 · 12.5 mph · Incline 15.5 · RPE 6');
+assert.ok(!/set/.test(M.summarize(treadmill)));
+
+assert.deepStrictEqual(M.validateExercise(ex({
+  name: 'Easy spin',
+  mode: 'cardio',
+  modeConfig: { timeSec: 10 * 60, pace: null, paceUnit: 'kph', level: null, levelKind: 'level', rpe: null }
+})), []);
+assert.strictEqual(M.summarize(ex({
+  name: 'Easy spin', mode: 'cardio', modeConfig: { timeSec: 600, pace: null, level: null, rpe: null }
+})), '10:00');
+
+assert.ok(M.validateExercise(ex({ name: 'x', mode: 'cardio', modeConfig: { timeSec: 0 } })).some(function (m) { return /Time must/.test(m); }));
+assert.ok(M.validateExercise(ex({ name: 'x', mode: 'cardio', modeConfig: { timeSec: 100 * 60 } })).some(function (m) { return /99:59/.test(m); }));
+assert.ok(M.validateExercise(M.newExercise({ name: 'x', mode: 'cardio', modeConfig: { timeSec: 60, pace: 12.55 } })).some(function (m) { return /Pace/.test(m); }));
+assert.ok(M.validateExercise(ex({ name: 'x', mode: 'cardio', modeConfig: { timeSec: 60, level: 100 } })).some(function (m) { return /Level/.test(m); }));
+assert.ok(M.validateExercise(ex({ name: 'x', mode: 'cardio', modeConfig: { timeSec: 60, rpe: 11 } })).some(function (m) { return /RPE/.test(m); }));
+assert.deepStrictEqual(M.validateExercise(ex({ name: 'x', mode: 'cardio', modeConfig: { timeSec: 75, pace: 0, level: 0, rpe: 1 } })), []);
+
+// 1:75 rolls into 2:15, and 99:59 is the ceiling. Same rule as the other time fields.
+assert.strictEqual(M.toSec(1, 75), 135);
+assert.strictEqual(M.toSec(99, 59), 99 * 60 + 59);
+const rolled = ex({ name: 'Roll', mode: 'cardio', modeConfig: { timeSec: M.toSec(1, 75) } });
+assert.strictEqual(rolled.modeConfig.timeSec, 135);
+assert.strictEqual(M.summarize(rolled), '2:15');
+
+// A saved reps workout still loads, and cardio does not require a new schema version.
+const old = {
+  version: 4,
+  workouts: [{
+    id: 'w', name: 'Old', items: [ex({ name: 'Squat', sets: 3, weight: { unit: 'lb', value: 40 }, mode: 'reps', modeConfig: { repsType: 'number', count: 8, restSec: 30 } })],
+    createdAt: 1, updatedAt: 1
+  }],
+  sessions: [],
+  programs: []
+};
+const mem = { s: {}, getItem: function (k) { return this.s[k] || null; }, setItem: function (k, v) { this.s[k] = String(v); } };
+mem.setItem(M.STORAGE_KEY, JSON.stringify(old));
+const loaded = M.load(mem);
+assert.strictEqual(loaded.workouts[0].items[0].mode, 'reps');
+assert.strictEqual(loaded.workouts[0].items[0].modeConfig.count, 8);
+assert.deepStrictEqual(M.validateExercise(loaded.workouts[0].items[0]), []);
+
+// Tenths, including a value wide enough for 00.0.
+assert.deepStrictEqual(C.tenth('12.5'), { ok: true, value: 12.5 });
+assert.deepStrictEqual(C.tenth('15.5'), { ok: true, value: 15.5 });
+assert.deepStrictEqual(C.tenth('6'), { ok: true, value: 6 });
+assert.deepStrictEqual(C.tenth(''), { ok: true, value: null });
+assert.strictEqual(C.tenth('12.55').ok, false);
+assert.strictEqual(C.tenth('100').ok, false);
+assert.deepStrictEqual(C.rpeValue('10'), { ok: true, value: 10 });
+assert.strictEqual(C.rpeValue('0').ok, false);
+assert.strictEqual(C.stepPace(6, 0.5), 6.5);
+assert.strictEqual(C.stepPace(0, -0.5), 0);
+assert.strictEqual(C.stepPace(99.9, 0.5), 99.9);
+assert.strictEqual(C.stepLevel(15.5, 1), 16.5);
+assert.strictEqual(C.stepRpe(10, 1), 10);
+assert.strictEqual(C.stepRpe(1, -1), 1);
+
+// Pause time is not part of a segment. A change closes the active time and starts the next.
+const live = C.liveState({ timeSec: 1200, pace: 6, paceUnit: 'mph', level: 2, levelKind: 'incline', rpe: 6 });
+assert.strictEqual(C.applyLive(live, 5000, { pace: 6.5 }), true);
+assert.strictEqual(live.segments.length, 1);
+assert.strictEqual(live.segments[0].ms, 5000);
+assert.strictEqual(live.segments[0].pace, 6);
+assert.strictEqual(C.applyLive(live, 5000, { pace: 6.5 }), false);
+C.seal(live, 8000);
+assert.strictEqual(live.segments.length, 2);
+assert.strictEqual(live.segments[1].ms, 3000);
+assert.strictEqual(live.segments[1].pace, 6.5);
+assert.strictEqual(C.totalMs(live), 8000);
+
+const planned = { timeSec: 1200, pace: 6, paceUnit: 'mph', level: 2, levelKind: 'incline', rpe: 6 };
+const sample = [
+  { sec: 300, pace: 4, paceUnit: 'mph', level: 1, levelKind: 'incline', rpe: 3 },
+  { sec: 270, pace: 5.5, paceUnit: 'mph', level: 1, levelKind: 'incline', rpe: 5 },
+  { sec: 210, pace: 6, paceUnit: 'mph', level: 2, levelKind: 'incline', rpe: 6 },
+  { sec: 240, pace: 6.5, paceUnit: 'mph', level: 2, levelKind: 'incline', rpe: 7 },
+  { sec: 180, pace: 6, paceUnit: 'mph', level: 2, levelKind: 'incline', rpe: 6 }
+];
+const packed = C.pack(planned, sample);
+assert.strictEqual(packed.laps.length, 5);
+assert.strictEqual(packed.events.length, 6);
+assert.strictEqual(packed.totalSec, 1200);
+assert.ok(packed.events.every(function (ev) { return ev.name.length <= 80 && ev.result === 'pass'; }));
+assert.ok(packed.events[5].name.indexOf('wb.cardio plan') === 0);
+
+const row = {
+  sessionId: 'ses-cardio',
+  localDate: '2026-11-12',
+  startedAt: '2026-11-12T15:00:00.000Z',
+  workoutName: 'Cardio Day (example)',
+  exerciseName: 'Treadmill run (example)',
+  libraryExerciseId: 'tread',
+  mode: 'timer',
+  setNumber: 1,
+  status: 'completed',
+  displayUnit: 'bodyweight',
+  plannedWorkSec: packed.plannedSec,
+  actualWorkSec: packed.totalSec,
+  actualLaps: packed.laps,
+  actualEvents: packed.events,
+  plannedEvents: []
+};
+const cleaned = H.fromRows(
+  [{ id: 'ses-cardio', local_date: '2026-11-12', started_at: row.startedAt, workout_name: row.workoutName, status: 'completed' }],
+  [Object.assign({ session_id: 'ses-cardio' }, row)],
+  []
+);
+assert.strictEqual(cleaned.length, 1);
+assert.strictEqual(cleaned[0].mode, 'cardio');
+const view = H.sessionDetail(cleaned, 'ses-cardio');
+const html = H.sessionHtml(view, {});
+assert.ok(html.indexOf('Cardio Day (example)') >= 0);
+assert.ok(html.indexOf('Treadmill run (example)') >= 0);
+assert.ok(html.indexOf('Seg 1') >= 0 && html.indexOf('Seg 5') >= 0);
+assert.ok(html.indexOf('05:00') >= 0);
+assert.ok(html.indexOf('planned 20:00 · 6.0 mph · Incline 2 · RPE 6') >= 0);
+assert.ok(html.indexOf('hx-chg') >= 0);
+assert.ok(html.indexOf('Blue = changed from the segment before.') >= 0);
+assert.ok(html.indexOf('Time at each setting') >= 0);
+assert.ok(html.indexOf('4.0 mph 05:00 · 5.5 mph 04:30 · 6.0 mph 06:30 · 6.5 mph 04:00') >= 0);
+assert.ok(html.indexOf('1 · 09:30 · 2 · 10:30') >= 0);
+assert.ok(html.indexOf('3 · 05:00 · 5 · 04:30 · 6 · 06:30 · 7 · 04:00') >= 0);
+assert.ok(html.indexOf('Pace · Incline · RPE') >= 0);
+// The first segment is the baseline, so nothing on it is marked changed.
+assert.ok(html.indexOf('<td><span>4.0 mph</span>') >= 0);
+
+const squat = {
+  id: 'ex_squat', name: 'Squat', sets: 1,
+  weight: { unit: 'lb', value: 100 },
+  mode: 'reps', modeConfig: { repsType: 'number', count: 5, restSec: 0 }
+};
+const cardioEx = ex({
+  id: 'ex_tread', name: 'Treadmill run (example)', mode: 'cardio',
+  modeConfig: planned
+});
+const built = T.build({
+  track: true,
+  id: 'ses_cardio',
+  workout: { id: 'wo', name: 'Cardio Day (example)', items: [squat, cardioEx] },
+  queue: [
+    { exerciseId: 'ex_squat', set: 1, of: 1, groupId: null },
+    { exerciseId: 'ex_tread', set: 1, of: 1, groupId: null }
+  ],
+  results: {
+    0: { name: 'Squat', reps: 5, weight: 100, unit: 'lb', logged: true },
+    1: { name: 'Treadmill run (example)', mode: 'cardio', segments: sample, logged: true }
+  },
+  startedAt: Date.parse('2026-11-12T15:00:00.000Z'),
+  endedAt: Date.parse('2026-11-12T15:20:00.000Z'),
+  ownWork: true
+});
+assert.strictEqual(built.sets[0].mode, 'reps');
+assert.strictEqual(built.sets[1].mode, 'timer');
+assert.strictEqual(built.sets[1].plannedWorkSec, 1200);
+assert.strictEqual(built.sets[1].actualWorkSec, 1200);
+assert.ok(built.sets[1].actualEvents.some(function (ev) { return String(ev.name).indexOf('wb.cardio') === 0; }));
+assert.strictEqual(T.build({ track: false, id: 'ses_preview', workout: built && { id: 'wo', name: 'Cardio Day', items: [cardioEx] }, queue: [{ exerciseId: 'ex_tread', set: 1, of: 1 }], results: { 0: { logged: true, segments: sample } }, startedAt: 1, endedAt: 2 }), null);
+
+function iso(day) {
+  const y = day.getFullYear();
+  const m = day.getMonth() + 1;
+  const d = day.getDate();
+  return y + '-' + (m < 10 ? '0' : '') + m + '-' + (d < 10 ? '0' : '') + d;
+}
+const now = new Date(2026, 10, 16, 12, 0, 0);
+const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+const weekMinutes = [45, 60, 0, 85, 70, 95, 110, 75];
+const sets = [];
+weekMinutes.forEach(function (minutes, index) {
+  if (!minutes) return;
+  const day = new Date(start.getFullYear(), start.getMonth(), start.getDate() - (7 - index) * 7 + 1);
+  sets.push({
+    sessionId: 'week-' + (index + 1),
+    localDate: iso(day),
+    status: 'completed',
+    mode: 'cardio',
+    libraryExerciseId: 'run',
+    exerciseName: 'Treadmill',
+    cardio: {
+      plannedSec: minutes * 60,
+      pace: 6,
+      paceUnit: 'mph',
+      level: 2,
+      levelKind: 'incline',
+      rpe: 6,
+      segments: [{ sec: minutes * 60, pace: index < 2 ? 3.5 : index < 4 ? 5 : index < 6 ? 6.5 : 8.5, paceUnit: 'mph', level: 2, levelKind: 'incline', rpe: 6 }]
+    }
+  });
+});
+// A kph block in the current week, kept out of the mph buckets.
+sets.push({
+  sessionId: 'week-kph',
+  localDate: iso(new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1)),
+  status: 'completed',
+  mode: 'cardio',
+  libraryExerciseId: 'bike',
+  exerciseName: 'Bike',
+  cardio: {
+    plannedSec: 600,
+    pace: 20,
+    paceUnit: 'kph',
+    level: 4,
+    levelKind: 'resistance',
+    rpe: 8,
+    segments: [{ sec: 600, pace: 20, paceUnit: 'kph', level: 4, levelKind: 'resistance', rpe: 8 }]
+  }
+});
+const block = C.dashboardBlock(sets, now);
+assert.ok(block);
+assert.deepStrictEqual(block.weeks.map(function (week) { return week.n; }), [1, 2, 3, 4, 5, 6, 7, 8]);
+assert.strictEqual(block.weeks[2].minutes, 0);
+assert.ok(block.pace.some(function (group) { return group.unit === 'mph'; }));
+assert.ok(block.pace.some(function (group) { return group.unit === 'kph' && group.title === 'Time by pace (kph)'; }));
+assert.ok(block.levels.some(function (group) { return group.kind === 'incline'; }));
+assert.ok(block.levels.some(function (group) { return group.kind === 'resistance'; }));
+assert.ok(block.rpe.rows.length > 0);
+
+const margins = C.dashboardBlock([{
+  sessionId: 'margins',
+  localDate: iso(new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1)),
+  status: 'completed',
+  mode: 'cardio',
+  libraryExerciseId: 'run',
+  cardio: {
+    plannedSec: 540 * 60,
+    paceUnit: 'mph',
+    levelKind: 'incline',
+    segments: [
+      { sec: 60 * 60, pace: 3.5, paceUnit: 'mph', level: 1, levelKind: 'incline', rpe: 3 },
+      { sec: 150 * 60, pace: 5, paceUnit: 'mph', level: 2, levelKind: 'incline', rpe: 5 },
+      { sec: 240 * 60, pace: 6.5, paceUnit: 'mph', level: 4, levelKind: 'incline', rpe: 7 },
+      { sec: 90 * 60, pace: 8.5, paceUnit: 'mph', level: 6, levelKind: 'incline', rpe: 9 }
+    ]
+  }
+}], now);
+assert.strictEqual(margins.minutes, 540);
+assert.strictEqual(margins.sessions, 1);
+assert.deepStrictEqual(margins.pace[0].rows.map(function (row) { return row.label + ' ' + row.minutes + ' ' + row.pct; }), [
+  'Under 4.0 60 11',
+  '4.0 – 5.9 150 28',
+  '6.0 – 7.9 240 44',
+  '8.0 and up 90 17'
+]);
+assert.strictEqual(margins.levels[0].title, 'Time by incline (or level / resistance)');
+assert.deepStrictEqual(margins.levels[0].rows.map(function (row) { return row.minutes; }), [60, 150, 240, 90]);
+assert.deepStrictEqual(margins.rpe.rows.map(function (row) { return row.label; }), [
+  '1 – 3 · easy', '4 – 6 · moderate', '7 – 8 · hard', '9 – 10 · max'
+]);
+
+const sheet = D.html(D.build({ sets: margins ? [{
+  sessionId: 'margins',
+  localDate: iso(new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1)),
+  status: 'completed',
+  mode: 'cardio',
+  key: 'lib-run',
+  libraryExerciseId: 'run',
+  exerciseName: 'Treadmill',
+  actualLaps: [],
+  actualEvents: [],
+  cardio: margins && {
+    plannedSec: 540 * 60,
+    segments: [
+      { sec: 60 * 60, pace: 3.5, paceUnit: 'mph', level: 1, levelKind: 'incline', rpe: 3 },
+      { sec: 150 * 60, pace: 5, paceUnit: 'mph', level: 2, levelKind: 'incline', rpe: 5 },
+      { sec: 240 * 60, pace: 6.5, paceUnit: 'mph', level: 4, levelKind: 'incline', rpe: 7 },
+      { sec: 90 * 60, pace: 8.5, paceUnit: 'mph', level: 6, levelKind: 'incline', rpe: 9 }
+    ]
+  }
+}] : [], sessions: [{ id: 'margins', localDate: iso(new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1)), status: 'completed' }], now: now }));
+assert.ok(sheet.indexOf('id="dashboard-cardio"') >= 0);
+assert.ok(sheet.indexOf('540 min') >= 0);
+assert.ok(sheet.indexOf('Weeks 1–8') >= 0);
+assert.ok(sheet.indexOf('>1<') >= 0 && sheet.indexOf('>8<') >= 0);
+assert.ok(sheet.indexOf('Time by pace (mph)') >= 0);
+assert.ok(sheet.indexOf('Time by RPE') >= 0);
+assert.strictEqual(sheet.indexOf('week starting'), -1);
+
+const frozen = D.freeze(D.build({
+  sets: [{
+    sessionId: 'margins',
+    localDate: iso(new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1)),
+    status: 'completed',
+    mode: 'cardio',
+    key: 'lib-run',
+    libraryExerciseId: 'run',
+    exerciseName: 'Treadmill',
+    actualLaps: [],
+    actualEvents: [],
+    cardio: {
+      segments: [{ sec: 600, pace: 6, paceUnit: 'mph', level: 2, levelKind: 'incline', rpe: 6 }]
+    }
+  }],
+  sessions: [{ id: 'margins', localDate: iso(new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1)), status: 'completed' }],
+  now: now
+}), D.STANDARD, { asOf: '2026-11-16', trainerName: 'Coach Lee' });
+assert.ok(frozen.cards.some(function (card) { return card.type === 'cardio' && card.cardio.minutes === 10; }));
+const shared = D.snapshotHtml(frozen);
+assert.ok(shared.indexOf('id="dashboard-cardio"') >= 0);
+assert.ok(shared.indexOf('Weeks 1–8') >= 0);
+
+const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261202103000_cardio.sql'), 'utf8');
+assert.ok(/jsonb_array_length\(cards\) <= 11/.test(migration));
+assert.ok(/'circuit', 'cardio'/.test(migration));
+assert.ok(/Do not run this from the app/.test(migration));
+assert.ok(!/alter table public\.workout_sets/.test(migration));
+
+console.log('CARDIO OK');

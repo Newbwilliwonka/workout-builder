@@ -71,6 +71,13 @@
     if (ex.mode === 'reps') { if (c.repsType === 'number') r.reps = c.count; else if (c.repsType === 'range') r.reps = c.max; else r.holdSec = 0; }
     if (ex.mode === 'intervals' || ex.mode === 'timer') { r.workSec = c.workSec; if (c.repsType === 'number') r.reps = c.count; else if (c.repsType === 'range') r.reps = c.max; }
     if (ex.mode === 'stopwatch') { r.durationMs = 0; r.laps = []; }
+    if (ex.mode === 'cardio' && window.WBCardio) {
+      var live = WBCardio.liveState(c);
+      r.segments = [];
+      r.pace = live.pace; r.paceUnit = live.paceUnit; r.paceOn = live.paceOn;
+      r.level = live.level; r.levelKind = live.levelKind; r.levelOn = live.levelOn;
+      r.rpe = live.rpe; r.rpeOn = live.rpeOn;
+    }
     return (S.results[i] = r);
   }
   function target(ex) {
@@ -78,6 +85,7 @@
     if (ex.mode === 'reps') return (c.repsType === 'number' ? c.count + ' reps' : c.repsType === 'range' ? c.min + '–' + c.max + ' reps' : 'Static hold') + (c.restSec ? ' · ' + M.fmtTime(c.restSec) + ' rest' : '');
     if (ex.mode === 'intervals') return M.fmtTime(c.workSec) + ' interval' + (c.repsType ? ' · ' + M.repsText(c) : '');
     if (ex.mode === 'timer') return M.fmtTime(c.workSec) + ' work · ' + M.fmtTime(c.restSec) + ' rest' + (c.repsType ? ' · ' + M.repsText(c) : '');
+    if (ex.mode === 'cardio') return M.fmtTime(c.timeSec) + ' cardio';
     return c.lapsEnabled ? c.lapCount + (c.lapCount === 1 ? ' lap' : ' laps') : 'Stopwatch';
   }
   function infoLines(ex) { // weight, reps/laps, and work/rest — no set or attempt counters
@@ -128,8 +136,25 @@
     var ex = exOf(S.idx), c = ex.modeConfig;
     if (S.phase === 'standoff') return STANDOFF * 1000;
     if (S.phase === 'rest') return effectiveRest(S.idx) * 1000;
+    if (S.phase === 'work' && ex.mode === 'cardio') return (c.timeSec || 0) * 1000;
     if (S.phase === 'work' && (ex.mode === 'intervals' || ex.mode === 'timer')) return c.workSec * 1000;
     return null;
+  }
+  function cardioElapsedMs() {
+    var ex = exOf(S.idx);
+    if (!ex || ex.mode !== 'cardio') return 0;
+    var cap = (ex.modeConfig.timeSec || 0) * 1000;
+    var el = elapsed();
+    if (cap > 0 && el > cap) el = cap;
+    return Math.max(0, el);
+  }
+  function sealCardio(andLog) {
+    if (!S || S.idx == null || !window.WBCardio) return;
+    var ex = exOf(S.idx);
+    if (!ex || ex.mode !== 'cardio') return;
+    var r = res(S.idx);
+    WBCardio.seal(r, cardioElapsedMs());
+    if (andLog && WBCardio.totalMs(r) >= 1) log(S.idx);
   }
   function logRound(i) { roundMembers(i).forEach(log); } // final rest / interrupt logs remaining members
   function logResting() { if (S.phase === 'rest') logRound(S.idx); } // rest end/interrupt/End-during-rest
@@ -162,10 +187,11 @@
     log(S.idx);
   }
   function enterStep(i) {
-    if (S.idx != null && i !== S.idx) logPartialInterval();
+    if (S.idx != null && i !== S.idx) { logPartialInterval(); sealCardio(true); }
     logResting(); S.prompt = false;
     S.idx = i; S.running = false; S.acc = 0; S.rep = 1; if (S.run) { stopTones(); S.run = null; }
     var ex = exOf(i);
+    if (ex.mode === 'cardio') { res(i); startTimer('work'); render(); return; }
     S.phase = ex.mode === 'reps' && ex.modeConfig.repsType !== 'static' ? 'work' : 'ready';
     res(i); render();
   }
@@ -282,6 +308,7 @@
   }
   function phaseEnd(over) {
     var ex = exOf(S.idx), c = ex.modeConfig, r = res(S.idx);
+    if (ex.mode === 'cardio') { sealCardio(true); beep(); return advance(); }
     if (S.phase === 'standoff') { startTimer('work'); S.t0 = now() - over; return render(); }
     if (ex.mode === 'intervals' && S.run) {
       var nx = S.idx + 1;
@@ -366,7 +393,7 @@
       return;
     }
     if (S.phase === 'rest') logResting();
-    else { logPartialInterval(); logStartedInRound(); }
+    else { logPartialInterval(); sealCardio(true); logStartedInRound(); }
     S.running = false; cancelAnimationFrame(S.raf);
     var logged = Object.keys(S.results).map(function (k) { return S.results[k]; }).filter(function (r) { return r.logged; }).sort(function (a, b) { return a.step - b.step; });
     var sess = { id: M.uid('ses'), workoutId: S.w.id, workoutName: S.w.name, startedAt: S.startedAt, endedAt: Date.now(), results: logged, ownWork: !S.w.sourceTrainerId };
@@ -428,6 +455,11 @@
     if (r.rounds != null) p.push(r.rounds + ' rounds');
     if (r.workSec != null) p.push(M.fmtTime(r.workSec) + ' work');
     if (r.mode === 'stopwatch') p.push(M.formatStopwatch(r.durationMs) + (r.laps.length ? ' · ' + r.laps.length + ' laps' : ''));
+    if (r.mode === 'cardio') {
+      var sec = window.WBCardio ? WBCardio.totalMs(r) / 1000 : 0;
+      var nSeg = (r.segments || []).length;
+      p.push(M.fmtTime(sec) + ' · ' + nSeg + (nSeg === 1 ? ' segment' : ' segments'));
+    }
     p.push(r.unit === 'bodyweight' ? 'BW' : r.weight != null ? r.weight + ' ' + r.unit : '');
     return p.filter(Boolean).join(' · ');
   }
@@ -454,7 +486,7 @@
     if (!s.results.length) h += '<p class="mute">Nothing was logged.</p>';
     else h += '<p class="mute" data-save-note></p>';
     s.results.forEach(function (r) {
-      h += '<div class="pl-row"><div class="grow"><b>' + esc(r.name) + '</b> <span class="mute">' + (r.mode === 'stopwatch' ? 'attempt ' : 'set ') + r.set + '/' + r.of + '</span><div class="mute">' + esc(resultLine(r)) + '</div>' +
+      h += '<div class="pl-row"><div class="grow"><b>' + esc(r.name) + '</b> <span class="mute">' + (r.mode === 'stopwatch' ? 'attempt ' : r.mode === 'cardio' ? 'cardio ' : 'set ') + (r.mode === 'cardio' ? '' : r.set + '/' + r.of) + '</span><div class="mute">' + esc(resultLine(r)) + '</div>' +
         (r.laps && r.laps.length ? '<div class="pl-laps sm">' + r.laps.map(function (l, k) { return '<span>L' + (k + 1) + ' ' + M.formatStopwatch(l.lapMs) + '</span>'; }).join('') + '</div>' : '') +
         eventSummaryHtml(r) + '</div></div>';
     });
@@ -590,8 +622,78 @@
       if (img.complete && img.naturalWidth === 0) fail();
     });
   }
+  function cardioStep(field, label, value, delta, deci) {
+    return '<div class="cd-field"><span>' + esc(label) + '</span><div class="pl-step">' +
+      '<button type="button" data-cd="' + field + '" data-d="-' + delta + '" aria-label="Decrease ' + esc(label) + '">−</button>' +
+      '<input class="' + (deci ? 'cd-deci' : 'cd-int') + '" data-cd-in="' + field + '" inputmode="' + (deci ? 'decimal' : 'numeric') + '" aria-label="' + esc(label) + '" value="' + esc(value) + '" autocomplete="off" autocorrect="off" spellcheck="false">' +
+      '<button type="button" data-cd="' + field + '" data-d="' + delta + '" aria-label="Increase ' + esc(label) + '">+</button></div></div>';
+  }
+  var cardioCommit = false;
+  function commitCardioInput(el) {
+    if (cardioCommit || !S || !el || !window.WBCardio || !el.isConnected) return;
+    var field = el.getAttribute('data-cd-in');
+    if (!field) return;
+    var r = res(S.idx);
+    var parsed = field === 'rpe' ? WBCardio.rpeValue(el.value) : WBCardio.tenth(el.value);
+    function show() {
+      if (!el.isConnected) return;
+      el.value = field === 'pace' ? WBCardio.formatPace(r.pace) : field === 'level' ? WBCardio.formatLevel(r.level) : WBCardio.formatRpe(r.rpe);
+    }
+    if (!parsed.ok || parsed.value == null) { show(); return; }
+    var patch = {};
+    patch[field] = parsed.value;
+    cardioCommit = true;
+    var changed = WBCardio.applyLive(r, cardioElapsedMs(), patch);
+    cardioCommit = false;
+    if (changed) render();
+    else show();
+  }
+  function adjustCardio(field, delta) {
+    if (!S || !window.WBCardio) return;
+    var input = S.root.querySelector('[data-cd-in="' + field + '"]');
+    if (input) commitCardioInput(input);
+    if (!S) return;
+    var r = res(S.idx);
+    var patch = {};
+    if (field === 'pace') patch.pace = WBCardio.stepPace(r.pace, delta);
+    else if (field === 'level') patch.level = WBCardio.stepLevel(r.level, delta);
+    else patch.rpe = WBCardio.stepRpe(r.rpe, delta);
+    WBCardio.applyLive(r, cardioElapsedMs(), patch);
+    render();
+  }
+  function renderCardio() {
+    var ex = exOf(S.idx), r = res(S.idx), C = window.WBCardio;
+    var ms = C ? C.activeMs(r, cardioElapsedMs()) : 0;
+    var liveTime = M.fmtTime(Math.floor(ms / 1000));
+    var n = (r.segments || []).length + 1;
+    var h = '<div class="pl cd"><div class="cd-clock">';
+    h += '<div class="pl-top"><span class="pl-chip">Cardio</span>' + (S.track === false ? '<span class="tag" id="pv-not-tracked">Preview - not tracked</span>' : '') + '</div>';
+    h += '<div class="pl-ro" id="ro">' + readout() + '</div>';
+    h += '<button type="button" class="cd-tap" data-p="primary" id="cd-tap">' + (S.running ? 'Tap to pause' : 'Tap to resume') + '</button>';
+    h += '<div class="pl-bar"><i id="pg"></i></div></div>';
+    h += '<div class="cd-head"><b>' + esc(ex.name) + '</b><span id="cd-seg">Segment ' + n + ' · ' + liveTime + '</span></div>';
+    h += '<div class="cd-controls">';
+    if (r.paceOn) h += cardioStep('pace', 'Pace (' + (r.paceUnit === 'kph' ? 'kph' : 'mph') + ')', C.formatPace(r.pace), 0.5, true);
+    if (r.levelOn) h += cardioStep('level', C.kindLabel(r.levelKind), C.formatLevel(r.level), 1, true);
+    if (r.rpeOn) h += cardioStep('rpe', 'RPE (1–10)', C.formatRpe(r.rpe), 1, false);
+    h += '</div><p class="cd-hint">Tap − or + to change a setting, or tap a number to type it. Each change starts a new timed segment.</p>';
+    h += '<div class="cd-sofar"><div class="cd-kicker">Segments so far</div><div id="cd-list">';
+    (r.segments || []).forEach(function (seg, i) {
+      h += '<div class="cd-row"><span class="cd-n">' + (i + 1) + '</span><span class="cd-time">' + M.fmtTime(Math.floor((seg.ms || 0) / 1000)) + '</span><span class="cd-detail">' + esc(C.detail(seg)) + '</span></div>';
+    });
+    h += '<div class="cd-row is-now"><span class="cd-n">' + n + '</span><span class="cd-time"><b id="cd-now">' + liveTime + '</b> · now</span><span class="cd-detail">' + esc(C.detail({
+      pace: r.paceOn ? r.pace : null, paceUnit: r.paceUnit,
+      level: r.levelOn ? r.level : null, levelKind: r.levelKind,
+      rpe: r.rpeOn ? r.rpe : null
+    })) + '</span></div>';
+    h += '</div></div><button class="pl-endw" data-p="end">End workout</button></div>';
+    if (S.prompt) h += '<div class="pl-modal"><div class="card"><h3>Workout complete</h3><p class="mute">' + (S.track === false ? 'This preview is not tracked. Nothing will be saved.' : 'End the workout now, or keep editing your logged sets.') + '</p><button class="pri" data-p="endnow">End workout</button><button data-p="keep">Keep editing</button></div></div>';
+    S.root.innerHTML = h;
+    tick(true);
+  }
   function render() {
     var i = S.idx, st = S.queue[i], ex = exOf(i), c = ex.modeConfig, r = res(i);
+    if (ex.mode === 'cardio') return renderCardio();
     var chip = statusChip(ex);
     var showRO = S.phase === 'rest' || !(ex.mode === 'reps' && c.repsType !== 'static');
     var h = '<div class="pl">';
@@ -736,6 +838,14 @@
       var ro = document.getElementById('ro'), pg = document.getElementById('pg'), veil = document.getElementById('rest-veil');
       if (ro) ro.textContent = readout();
       if (pg) pg.style.width = (d ? Math.min(100, elapsed() / d * 100) : 0) + '%';
+      var cdNow = document.getElementById('cd-now'), cdSeg = document.getElementById('cd-seg');
+      if ((cdNow || cdSeg) && window.WBCardio && exOf(S.idx).mode === 'cardio') {
+        var liveMs = WBCardio.activeMs(res(S.idx), cardioElapsedMs());
+        var liveText = M.fmtTime(Math.floor(liveMs / 1000));
+        var liveN = (res(S.idx).segments || []).length + 1;
+        if (cdNow) cdNow.textContent = liveText;
+        if (cdSeg) cdSeg.textContent = 'Segment ' + liveN + ' · ' + liveText;
+      }
       // Same clock as the rest countdown: full cover at the start, gone at zero, frozen while paused.
       if (veil) veil.style.width = (d ? Math.max(0, 1 - Math.min(1, elapsed() / d)) * 100 : 0) + '%';
       playDueTones(); // countdown ticks share this frame's visible second
@@ -756,6 +866,7 @@
       if (S.root.querySelector('.pl-sw-weight-edit')) render();
     }, 0);
     var b = e.target.closest('button,[data-p]'); if (!b || b.disabled) return;
+    if (b.dataset.cd) { adjustCardio(b.dataset.cd, Number(b.dataset.d)); return; }
     if (b.dataset.pf) { // stopwatch event pass/fail — does not touch the clock or lap times
       var si = b.dataset.si != null ? +b.dataset.si : S.idx, rr = res(si);
       rr.eventResults = rr.eventResults || {};
@@ -826,6 +937,21 @@
       S = { root: root, w: w, data: data, persist: persist, onExit: onExit, queue: M.buildPlayQueue(w), results: {}, startedAt: Date.now(), acc: 0, running: false, nodes: [], track: !(opts && opts.track === false), programId: opts && opts.programId || null, reschedule: opts && opts.reschedule || null };
       document.body.classList.add('playing');
       root.onclick = onClick; root.oninput = onInput; root.onchange = onInput;
+      root.onfocusout = function (ev) {
+        var t = ev.target;
+        if (!t || !t.hasAttribute || !t.hasAttribute('data-cd-in')) return;
+        commitCardioInput(t);
+      };
+      root.onkeydown = function (ev) {
+        var t = ev.target;
+        if (!t || !t.hasAttribute || !t.hasAttribute('data-cd-in') || ev.key !== 'Enter') return;
+        ev.preventDefault();
+        commitCardioInput(t);
+      };
+      root.onmousedown = function (ev) {
+        var step = ev.target && ev.target.closest && ev.target.closest('[data-cd]');
+        if (step) ev.preventDefault();
+      };
       document.addEventListener('visibilitychange', onVis);
       enterStep(0); tick();
       window.__wbPlayer = S; // for tests / debugging
