@@ -5169,6 +5169,7 @@
     app.insertAdjacentHTML('beforeend', WBDownload.sheetHtml(profile || {}));
     var sheet = document.getElementById('download-data-sheet');
     if (!sheet) return;
+    if (window.WBSheetDrag) WBSheetDrag.bind(sheet, closeDownloadData);
     sheet.addEventListener('click', function (e) {
       if (e.target && e.target.id === 'download-data-sheet') closeDownloadData();
     });
@@ -5262,6 +5263,7 @@
     if (old) old.remove();
     var h = '<div class="pv-sheet" id="delete-account-sheet">';
     h += '<div class="pv-sheet-card" role="dialog" aria-modal="true" aria-labelledby="delete-account-title">';
+    h += (window.WBSheetDrag && WBSheetDrag.grabHtml) ? WBSheetDrag.grabHtml() : '<div class="pv-grab" data-sheet-grab="1" role="button" aria-label="Close"></div>';
     h += '<h3 id="delete-account-title">Delete account</h3>';
     if (admin) {
       h += '<p class="delete-admin" id="delete-admin-note">The admin account cannot be deleted from the app.</p>';
@@ -5284,6 +5286,7 @@
     app.insertAdjacentHTML('beforeend', h);
     var sheet = document.getElementById('delete-account-sheet');
     if (!sheet) return;
+    if (window.WBSheetDrag) WBSheetDrag.bind(sheet, closeDeleteAccount);
     sheet.addEventListener('click', function (e) {
       if (e.target && e.target.id === 'delete-account-sheet') closeDeleteAccount();
     });
