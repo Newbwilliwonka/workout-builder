@@ -121,7 +121,8 @@ const TIERS = ['free_client', 'enthusiast', 'trainer', 'master_trainer'];
         && sheet.getAttribute('data-required') === '1'
         && document.getElementById('title').textContent === 'Profile'
         && !document.getElementById('profile-cancel')
-        && document.getElementById('back').hidden;
+        && document.getElementById('back').hidden
+        && !document.getElementById('title').getAttribute('role');
     });
   }
 
@@ -164,6 +165,11 @@ const TIERS = ['free_client', 'enthusiast', 'trainer', 'master_trainer'];
     assert.strictEqual(view.me, 'true', tier);
     assert.strictEqual(view.sign, false, tier);
     assert.strictEqual(view.feedback, false, tier);
+    await p.click('#title');
+    assert.strictEqual(await p.$eval('#profile-sheet', function (el) { return el.getAttribute('data-required'); }), '1', tier);
+    assert.ok((await p.evaluate(function () { return location.hash; })).indexOf('#/account') === 0, tier);
+    await p.keyboard.press('Escape');
+    assert.strictEqual(await p.$eval('#profile-sheet', function (el) { return el.getAttribute('data-required'); }), '1', tier);
     await p.evaluate(function () { location.hash = '#/hub'; });
     await p.waitForFunction(function () {
       var sheet = document.getElementById('profile-sheet');

@@ -222,7 +222,7 @@ const CLIENT_NOTE = 'Your exact pin is private. It is only used to find trainers
   await p.waitForFunction(function () {
     return window.__removedClientPin === true && window.__clientPin === null && document.getElementById('pin-remove').hidden;
   });
-  await p.evaluate(function () { document.getElementById('profile-cancel').click(); });
+  await p.evaluate(function () { document.getElementById('back').click(); });
   await p.waitForFunction(function () { return !document.getElementById('profile-sheet'); });
 
   await p.evaluate(function (pin) { window.__clientPin = pin; }, PIN);

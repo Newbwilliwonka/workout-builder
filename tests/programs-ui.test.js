@@ -14,6 +14,24 @@ function workout(name) {
   return w;
 }
 
+async function assertCalendarBack(page, label) {
+  await page.waitForFunction(function () {
+    var title = document.getElementById('title');
+    var back = document.getElementById('back');
+    return title && back && title.textContent === 'Calendar' && !back.hidden && title.getAttribute('role') === 'button' && title.getAttribute('tabindex') === '0';
+  });
+  const chrome = await page.evaluate(function () {
+    return {
+      hidden: document.getElementById('back').hidden,
+      text: document.getElementById('title').textContent,
+      role: document.getElementById('title').getAttribute('role')
+    };
+  });
+  assert.strictEqual(chrome.hidden, false, label);
+  assert.strictEqual(chrome.text, 'Calendar', label);
+  assert.strictEqual(chrome.role, 'button', label);
+}
+
 async function stub(page, extra) {
   await require('./allow.js').stubAuth(page, { profile: extra.profile, session: extra.session });
   await page.evaluateOnNewDocument(function (extra) {
@@ -101,6 +119,7 @@ async function stub(page, extra) {
     const root = document.getElementById('pv-root');
     return root && root.getAttribute('data-role-now') === 'enthusiast' && document.querySelector('.pv-check');
   });
+  await assertCalendarBack(enthusiast, 'enthusiast');
   const legendColors = await enthusiast.evaluate(function () {
     function read(kind) {
       var el = document.querySelector('.pv-legend .pv-ico.' + kind);
@@ -542,6 +561,7 @@ async function stub(page, extra) {
     const note = document.getElementById('pv-role-note');
     return note && note.innerText.indexOf('Your trainer schedules your program') !== -1;
   });
+  await assertCalendarBack(client, 'free_client');
   assert.strictEqual(await client.$('#pv-workouts .actions'), null);
   assert.strictEqual(await client.$('#pv-workouts button'), null);
   assert.strictEqual(await client.$('.pv-handle'), null);
@@ -695,6 +715,7 @@ async function stub(page, extra) {
   await trainer.reload();
   await trainer.click('#calendar-open');
   await trainer.waitForSelector('#pv-client');
+  await assertCalendarBack(trainer, 'master_trainer');
   await trainer.waitForSelector('#pv-workouts [data-drag]');
   assert.strictEqual(await trainer.$('.pv-handle'), null);
   assert.strictEqual(await trainer.$eval('#pv-client', function (el) { return el.value; }), 'all');
@@ -774,6 +795,7 @@ async function stub(page, extra) {
   await lone.reload();
   await lone.click('#calendar-open');
   await lone.waitForSelector('#pv-cal');
+  await assertCalendarBack(lone, 'trainer');
   await lone.waitForSelector('#pv-schedule-hint');
   assert.strictEqual(await lone.$('#pv-client'), null);
   assert.ok((await lone.$eval('#app', function (el) { return el.innerText; })).indexOf('No clients yet') !== -1);

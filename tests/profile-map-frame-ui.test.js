@@ -178,7 +178,7 @@ const PIN = {
         attrIn: inside('pin-error') && !!body.querySelector('.pin-attr'),
         removeIn: inside('pin-remove'),
         saveOut: !frame.contains(save),
-        cancelInBar: !!(document.getElementById('profile-cancel') && document.getElementById('app-bar').contains(document.getElementById('profile-cancel'))),
+        backShown: !document.getElementById('back').hidden && !document.getElementById('profile-cancel') && document.getElementById('title').textContent === 'Profile' && document.getElementById('title').getAttribute('role') === 'button',
         gap: Math.round(saveBox.top - frameBox.bottom),
         border: getComputedStyle(frame).borderTopWidth,
         radius: getComputedStyle(frame).borderRadius
@@ -222,7 +222,7 @@ const PIN = {
   assert.strictEqual(collapsed.noteOutside, true);
   assert.strictEqual(collapsed.titleOutside, true);
   assert.strictEqual(collapsed.saveOut, true);
-  assert.strictEqual(collapsed.cancelInBar, true);
+  assert.strictEqual(collapsed.backShown, true);
   assert.ok(collapsed.gap >= 28, 'save gap ' + collapsed.gap);
   assert.strictEqual(collapsed.border, '1px');
   assert.ok(collapsed.radius.indexOf('14px') === 0);

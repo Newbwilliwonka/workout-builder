@@ -169,7 +169,7 @@ const ART = '/opt/cursor/artifacts';
   assert.ok(profileSeal.bioBeforeSeal === 0);
   await p.screenshot({ path: ART + '/profile-seal.png' });
 
-  await p.click('#profile-cancel');
+  await p.click('#back');
   await p.evaluate(function () { location.hash = '#/messages/coach-1'; });
   await p.waitForFunction(function () {
     var title = document.getElementById('title');

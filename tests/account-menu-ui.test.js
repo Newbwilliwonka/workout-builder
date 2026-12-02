@@ -340,12 +340,16 @@ const names = { free_client: 'Free Client', enthusiast: 'Enthusiast', trainer: '
     return {
       sign: document.getElementById('account-signout').hidden,
       cancel: !!document.getElementById('profile-cancel'),
+      backHidden: document.getElementById('back').hidden,
+      titleRole: document.getElementById('title').getAttribute('role'),
       me: document.getElementById('account-me').getAttribute('aria-disabled'),
       hash: location.hash
     };
   });
   assert.strictEqual(gate.sign, false);
   assert.strictEqual(gate.cancel, false);
+  assert.strictEqual(gate.backHidden, true);
+  assert.strictEqual(gate.titleRole, null);
   assert.strictEqual(gate.me, 'true');
   assert.strictEqual(gate.hash, '#/account');
   await locked.click('#account-signout');

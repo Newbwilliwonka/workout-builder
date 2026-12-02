@@ -254,6 +254,13 @@
     return window.WBBilling && WBBilling.httpsUrl ? WBBilling.httpsUrl(url) : '';
   }
   backBtn.onclick = function () {
+    // Edit profile closes from the header arrow. A required name lock, or a save
+    // still in flight, must not fall through into the page underneath.
+    var profileSheet = document.getElementById('profile-sheet');
+    if (profileSheet) {
+      if (profileSheet.getAttribute('data-required') !== '1' && !profileSheet.classList.contains('is-saving')) closeProfileSheet(true);
+      return;
+    }
     var page = hashPage();
     if ((page === 'programs' || page === 'preview') && window.WBPreview && WBPreview.back()) return;
     if (backBtn.hidden) return;
@@ -307,10 +314,67 @@
   // A control drawn inside the title (rename a workout or circuit) keeps its action.
   titleEl.addEventListener('click', function (e) {
     if (backBtn.hidden) return;
+    // Enter (keydown) and Space (keyup) already run Back. Ignore the extra click
+    // a button role would also fire for those keys.
+    if (e && e.detail === 0) return;
     var t = e.target;
     if (t && t.closest && t.closest('button, a, input, textarea, select, label')) return;
     backBtn.click();
   });
+  var TITLE_CONTROLS = 'button, a, input, textarea, select, label';
+  var titleSpaceHeld = false;
+  function releaseTitleSpace() { titleSpaceHeld = false; }
+  function titleHasControl() {
+    return !!(titleEl && titleEl.querySelector(TITLE_CONTROLS));
+  }
+  function titleActsAsBack() {
+    return !!(titleEl && backBtn && !backBtn.hidden && titleEl.getAttribute('role') === 'button');
+  }
+  function isSpaceKey(e) { return !!(e && (e.key === ' ' || e.key === 'Spacebar')); }
+  // Android Touch to Search ignores user-select on a plain heading and grabs the
+  // next text node. A real button role stops that while Back is showing.
+  function syncTitleButton() {
+    if (!titleEl || !backBtn) return;
+    if (backBtn.hidden) releaseTitleSpace();
+    var on = !backBtn.hidden && !titleHasControl();
+    if (on) {
+      if (titleEl.getAttribute('role') !== 'button') titleEl.setAttribute('role', 'button');
+      if (titleEl.getAttribute('tabindex') !== '0') titleEl.setAttribute('tabindex', '0');
+      return;
+    }
+    if (titleEl.getAttribute('role') === 'button') titleEl.removeAttribute('role');
+    if (titleEl.getAttribute('tabindex') === '0') titleEl.removeAttribute('tabindex');
+  }
+  // Match a native button: Enter activates on keydown, Space on keyup, and a
+  // held key does not repeat. Space is released before any confirm can open.
+  titleEl.addEventListener('keydown', function (e) {
+    if (!e || !titleActsAsBack()) return;
+    var space = isSpaceKey(e);
+    if (e.key !== 'Enter' && !space) return;
+    if (e.repeat) {
+      if (space) e.preventDefault();
+      return;
+    }
+    e.preventDefault();
+    if (space) titleSpaceHeld = true;
+    else backBtn.click();
+  });
+  titleEl.addEventListener('keyup', function (e) {
+    if (!isSpaceKey(e)) return;
+    var held = titleSpaceHeld;
+    titleSpaceHeld = false;
+    if (!held || !titleActsAsBack()) return;
+    e.preventDefault();
+    backBtn.click();
+  });
+  titleEl.addEventListener('blur', releaseTitleSpace);
+  titleEl.addEventListener('focusout', releaseTitleSpace);
+  if (window.MutationObserver && backBtn && titleEl) {
+    var titleButtonObs = new MutationObserver(function () { syncTitleButton(); });
+    titleButtonObs.observe(backBtn, { attributes: true, attributeFilter: ['hidden'] });
+    titleButtonObs.observe(titleEl, { childList: true, subtree: true });
+  }
+  syncTitleButton();
 
   function onAuthPage() { var p = hashPage(); return p === 'signin' || p === 'join' || p === 'reset'; }
   var INVITE_KEY = 'wb.invite', TRAINER_KEY = 'wb.trainer', pendingInviteNotice = null;
@@ -2856,13 +2920,14 @@
     closeProfileSheet(true);
   }
   var profileBarTitle = '';
+  var profileBarBackHidden = true;
   function closeProfileSheet(force) {
     var el = document.getElementById('profile-sheet');
     if (!el) return;
     if (!force && el.getAttribute('data-required') === '1') return;
     if (titleEl && titleEl.textContent === 'Profile' && profileBarTitle) titleEl.textContent = profileBarTitle;
-    var parked = document.querySelector('#app-bar #profile-cancel');
-    if (parked) parked.remove();
+    if (backBtn) backBtn.hidden = profileBarBackHidden;
+    syncTitleButton();
     if (window.WBPlaces && WBPlaces.destroyProfilePin) WBPlaces.destroyProfilePin();
     el.remove();
     profileSheetRequired = false;
@@ -2880,6 +2945,7 @@
     var open = document.getElementById('profile-sheet');
     if (!(open && open.getAttribute('data-required') === '1')) openProfileSheet(profile, { required: true });
     syncChrome();
+    syncTitleButton();
   }
   function setProfileMapFrame(open) {
     var body = document.getElementById('pin-map-body');
@@ -2898,11 +2964,15 @@
   function openProfileSheet(profile, opts) {
     opts = opts || {};
     if (!window.WBProfile) return;
+    var hadSheet = !!document.getElementById('profile-sheet');
     profile = profile || cachedProfile || {};
     profileSheetRequired = !!opts.required;
     if (profileSheetRequired) profileGateOn = true;
+    if (backBtn && !hadSheet) profileBarBackHidden = profileSheetRequired ? true : !!backBtn.hidden;
     if (titleEl && titleEl.textContent !== 'Profile') profileBarTitle = titleEl.textContent;
     if (titleEl) titleEl.textContent = 'Profile';
+    if (backBtn) backBtn.hidden = !!profileSheetRequired;
+    syncTitleButton();
     profilePhotoBlob = null;
     if (profileObjectUrl) {
       try { URL.revokeObjectURL(profileObjectUrl); } catch (err) {}
@@ -3139,7 +3209,6 @@
         return;
       }
       if (e.target && e.target.id === 'profile-sheet' && !profileSheetRequired) closeProfileSheet(true);
-      if (e.target && e.target.closest && (e.target.closest('#profile-cancel') || e.target.closest('#profile-cancel-top'))) closeProfileSheet(true);
       if (e.target && e.target.closest && e.target.closest('#profile-save')) saveProfileFromSheet(profile, readFields, mark, showErr);
       if (e.target && e.target.closest && e.target.closest('#verify-open')) openVerifyForm();
       if (e.target && e.target.closest && e.target.closest('#verify-submit')) submitVerification(profile);
@@ -3150,16 +3219,6 @@
         var photoEl = document.getElementById('profile-photo');
         if (url && photoEl && photoEl.isConnected && !profilePhotoBlob) photoEl.innerHTML = '<img alt="" src="' + esc(url) + '">';
       }).catch(function () {});
-    }
-    var cancelBtn = document.getElementById('profile-cancel');
-    var signOut = document.getElementById('account-signout');
-    if (cancelBtn && signOut && signOut.parentNode) {
-      signOut.parentNode.insertBefore(cancelBtn, signOut);
-      cancelBtn.addEventListener('click', function () {
-        var open = document.getElementById('profile-sheet');
-        if (open && open.classList.contains('is-saving')) return;
-        closeProfileSheet(true);
-      });
     }
     if (nameEl && opts.required && !String(nameEl.value || '').replace(/^\s+|\s+$/g, '')) {
       nameEl.classList.add('is-empty');

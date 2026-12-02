@@ -44,6 +44,7 @@ function titleState() {
     cursor: cs.cursor,
     role: el.getAttribute('role'),
     tabIndex: el.getAttribute('tabindex'),
+    hasControl: !!el.querySelector('button, a, input, textarea, select, label'),
     rule: rule,
     hash: location.hash,
     backHits: window.__backHits || 0
@@ -111,6 +112,9 @@ function titleState() {
       api.googleCalendarStatus = function () {
         return Promise.resolve({ connected: false, calendar_summary: 'Coach Trainer', needs_reconnect: false });
       };
+      api.roster = function () { return Promise.resolve({ role: null, clients: [] }); };
+      api.shareSetting = function () { return Promise.resolve({ on: false, enthusiast: true }); };
+      api.programEntries = function () { return Promise.resolve([]); };
       return api;
     }
     Object.defineProperty(window, 'WBAuth', {
@@ -149,8 +153,13 @@ function titleState() {
     assert.ok(state.webkitUserSelect === 'none' || state.webkitUserSelect === '', state.webkitUserSelect);
     assert.ok(state.tap === 'transparent' || state.tap === 'rgba(0, 0, 0, 0)', state.tap);
     assert.strictEqual(state.cursor, 'pointer', state.hash);
-    assert.strictEqual(state.role, null);
-    assert.strictEqual(state.tabIndex, null);
+    if (state.hasControl) {
+      assert.strictEqual(state.role, null, state.hash);
+      assert.strictEqual(state.tabIndex, null, state.hash);
+    } else {
+      assert.strictEqual(state.role, 'button', state.hash);
+      assert.strictEqual(state.tabIndex, '0', state.hash);
+    }
   }
   const servedCss = await page.evaluate(function () {
     return fetch('style.css').then(function (res) { return res.text(); });
@@ -159,11 +168,21 @@ function titleState() {
   ['cursor:pointer', 'user-select:none', '-webkit-user-select:none', '-webkit-touch-callout:none', '-webkit-tap-highlight-color:transparent'].forEach(function (bit) {
     assert.ok(titleRule.indexOf(bit) !== -1, bit + ' missing from ' + titleRule);
   });
+  const barRule = servedCss.split('.bar,.nav-top,#back,#title,.nav-links,.nav-links a,.bar button,.bar a{')[1].split('}')[0];
+  ['user-select:none', '-webkit-user-select:none', '-webkit-touch-callout:none', '-webkit-tap-highlight-color:transparent', 'touch-action:manipulation'].forEach(function (bit) {
+    assert.ok(barRule.indexOf(bit) !== -1, bit + ' missing from ' + barRule);
+  });
+  const fieldRule = servedCss.split('#title input,#title textarea,')[1].split('}')[0];
+  ['cursor:text', 'user-select:text', '-webkit-user-select:text', '-webkit-touch-callout:default'].forEach(function (bit) {
+    assert.ok(fieldRule.indexOf(bit) !== -1, bit + ' missing from ' + fieldRule);
+  });
   function assertSelectableOn(state) {
     assert.strictEqual(state.hidden, true, state.hash);
-    assert.notStrictEqual(state.userSelect, 'none', state.hash);
+    assert.strictEqual(state.userSelect, 'none', state.hash);
+    assert.ok(state.webkitUserSelect === 'none' || state.webkitUserSelect === '', state.hash);
     assert.notStrictEqual(state.cursor, 'pointer');
     assert.strictEqual(state.role, null);
+    assert.strictEqual(state.tabIndex, null);
   }
 
   for (const tier of TIERS) {
@@ -196,11 +215,123 @@ function titleState() {
     assert.strictEqual(state.hash, '#/workouts', tier);
     assert.strictEqual(state.backHits, hits, tier);
     assert.strictEqual(state.text, 'Workouts', tier);
+    const navSelect = await page.evaluate(function () {
+      function read(el) {
+        var cs = getComputedStyle(el);
+        return {
+          userSelect: cs.userSelect,
+          webkit: cs.getPropertyValue('-webkit-user-select'),
+          callout: cs.getPropertyValue('-webkit-touch-callout'),
+          tap: cs.getPropertyValue('-webkit-tap-highlight-color'),
+          touch: cs.touchAction || cs.getPropertyValue('touch-action')
+        };
+      }
+      return {
+        bar: read(document.querySelector('.bar')),
+        link: read(document.querySelector('.nav-links a')),
+        title: read(document.getElementById('title'))
+      };
+    });
+    ['bar', 'link', 'title'].forEach(function (key) {
+      assert.strictEqual(navSelect[key].userSelect, 'none', tier + ' ' + key);
+      assert.ok(navSelect[key].webkit === 'none' || navSelect[key].webkit === '', tier + ' ' + key + ' ' + navSelect[key].webkit);
+      assert.ok(navSelect[key].callout === 'none' || navSelect[key].callout === '', tier + ' ' + key + ' ' + navSelect[key].callout);
+      assert.ok(navSelect[key].tap === 'transparent' || navSelect[key].tap === 'rgba(0, 0, 0, 0)', tier + ' ' + key + ' ' + navSelect[key].tap);
+      assert.strictEqual(navSelect[key].touch, 'manipulation', tier + ' ' + key + ' ' + navSelect[key].touch);
+    });
+
+    await page.evaluate(function () { location.hash = '#/programs'; });
+    await page.waitForFunction(function () {
+      var title = document.getElementById('title');
+      var back = document.getElementById('back');
+      return title.textContent === 'Calendar' && !back.hidden && title.getAttribute('role') === 'button';
+    });
+    await armBack();
+    state = await page.evaluate(titleState);
+    assert.strictEqual(state.text, 'Calendar', tier);
+    assertSelectableOff(state);
+    const calHits = state.backHits;
+    await page.click('#title');
+    await page.waitForFunction(function () {
+      return (location.hash === '#/workouts' || location.hash === '#')
+        && document.getElementById('back').hidden
+        && document.getElementById('title').textContent === 'Workouts'
+        && !document.getElementById('title').getAttribute('role');
+    });
+    state = await page.evaluate(titleState);
+    assert.strictEqual(state.backHits, calHits + 1, tier);
+    assertSelectableOn(state);
+    await page.evaluate(function () { location.hash = '#/programs'; });
+    await page.waitForFunction(function () {
+      return document.getElementById('title').textContent === 'Calendar' && !document.getElementById('back').hidden;
+    });
+    await page.click('#back');
+    await page.waitForFunction(function () {
+      return (location.hash === '#/workouts' || location.hash === '#')
+        && document.getElementById('back').hidden
+        && document.getElementById('title').textContent === 'Workouts';
+    });
   }
 
   await boot('#/play/' + w.id, 'trainer');
   await page.waitForSelector('.pl-screen');
   await armBack();
+  await page.focus('#title');
+  async function backHits() {
+    return page.evaluate(function () { return window.__backHits || 0; });
+  }
+  async function keyOnTitle(type, key, repeat) {
+    return page.evaluate(function (type, key, repeat) {
+      var title = document.getElementById('title');
+      var ev = new KeyboardEvent(type, { key: key, bubbles: true, cancelable: true, repeat: !!repeat });
+      title.dispatchEvent(ev);
+      return { prevented: ev.defaultPrevented, hits: window.__backHits || 0 };
+    }, type, key, !!repeat);
+  }
+  const beforeKeys = await backHits();
+  let repeated = await keyOnTitle('keydown', 'Enter', true);
+  assert.strictEqual(repeated.hits, beforeKeys);
+  assert.strictEqual(repeated.prevented, false);
+  repeated = await keyOnTitle('keydown', ' ', true);
+  assert.strictEqual(repeated.hits, beforeKeys);
+  assert.strictEqual(repeated.prevented, true);
+  repeated = await keyOnTitle('keydown', 'Spacebar', true);
+  assert.strictEqual(repeated.hits, beforeKeys);
+  let armed = await keyOnTitle('keydown', ' ', false);
+  assert.strictEqual(armed.hits, beforeKeys);
+  assert.strictEqual(armed.prevented, true);
+  armed = await keyOnTitle('keydown', ' ', true);
+  assert.strictEqual(armed.hits, beforeKeys, 'held Space does not repeat Back');
+  const spaceUp = answerNext('dismiss');
+  let released = await keyOnTitle('keyup', ' ', false);
+  assert.strictEqual(await spaceUp, 'End workout? Logged sets will be saved.');
+  assert.strictEqual(released.hits, beforeKeys + 1);
+  assert.strictEqual(released.prevented, true);
+
+  await page.focus('#title');
+  const beforeBlur = await backHits();
+  await keyOnTitle('keydown', ' ', false);
+  await page.evaluate(function () { document.getElementById('title').blur(); });
+  released = await keyOnTitle('keyup', ' ', false);
+  assert.strictEqual(released.hits, beforeBlur, 'blur drops the pending Space');
+  await page.focus('#title');
+  await keyOnTitle('keydown', 'Spacebar', false);
+  await page.evaluate(function () { document.getElementById('back').hidden = true; });
+  await page.waitForFunction(function () { return document.getElementById('title').getAttribute('role') !== 'button'; });
+  released = await keyOnTitle('keyup', 'Spacebar', false);
+  assert.strictEqual(released.hits, beforeBlur, 'hiding Back drops the pending Space');
+  assert.strictEqual(released.prevented, false);
+  await page.evaluate(function () { document.getElementById('back').hidden = false; });
+  await page.waitForFunction(function () { return document.getElementById('title').getAttribute('role') === 'button'; });
+
+  await page.focus('#title');
+  const enterPrompt = answerNext('dismiss');
+  await page.keyboard.press('Enter');
+  assert.strictEqual(await enterPrompt, 'End workout? Logged sets will be saved.');
+  const spacePrompt = answerNext('dismiss');
+  await page.keyboard.press('Space');
+  assert.strictEqual(await spacePrompt, 'End workout? Logged sets will be saved.');
+  await page.evaluate(function () { window.__backHits = 0; });
   const endPrompt = answerNext('accept');
   await page.click('#title');
   assert.strictEqual(await endPrompt, 'End workout? Logged sets will be saved.');
@@ -219,6 +350,10 @@ function titleState() {
   await page.click('#title');
   await page.waitForSelector('#wo-name-input');
   assert.strictEqual(await page.evaluate(() => location.hash), stayed);
+  const editingTitle = await page.evaluate(titleState);
+  assert.strictEqual(editingTitle.role, null);
+  assert.strictEqual(editingTitle.tabIndex, null);
+  assert.strictEqual(editingTitle.hasControl, true);
   const editing = await page.$eval('#wo-name-input', function (el) {
     var cs = getComputedStyle(el);
     return { userSelect: cs.userSelect, cursor: cs.cursor };

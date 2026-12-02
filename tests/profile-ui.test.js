@@ -139,6 +139,7 @@ const ART = '/opt/cursor/artifacts';
       sameLine: Math.abs((title.top + title.height / 2) - (sign.top + sign.height / 2)) < 14,
       signRight: sign.left > title.left,
       backHidden: document.getElementById('back').hidden,
+      titleRole: document.getElementById('title').getAttribute('role'),
       mark: mark.textContent,
       markSize: getComputedStyle(mark).fontSize,
       navHidden: nav.hidden,
@@ -160,6 +161,10 @@ const ART = '/opt/cursor/artifacts';
   assert.strictEqual(gate.sameLine, true);
   assert.strictEqual(gate.signRight, true);
   assert.strictEqual(gate.backHidden, true);
+  assert.strictEqual(gate.titleRole, null);
+  await p.click('#title');
+  assert.ok(await p.$('#profile-sheet[data-required="1"]'));
+  assert.strictEqual(await p.evaluate(function () { return location.hash; }), '#/account');
   assert.strictEqual(gate.mark, 'Required');
   assert.strictEqual(gate.markSize, '11px');
   assert.strictEqual(gate.navHidden, false);
@@ -330,19 +335,41 @@ const ART = '/opt/cursor/artifacts';
   await p.click('#profile-edit');
   await p.waitForSelector('#profile-name');
   const fromEdit = await p.evaluate(function () {
+    var title = document.getElementById('title');
     return {
       name: document.getElementById('profile-name').value,
       save: !!document.getElementById('profile-save'),
       cancel: !!document.getElementById('profile-cancel'),
-      required: document.getElementById('profile-sheet').getAttribute('data-required')
+      required: document.getElementById('profile-sheet').getAttribute('data-required'),
+      backHidden: document.getElementById('back').hidden,
+      title: title.textContent,
+      role: title.getAttribute('role'),
+      tab: title.getAttribute('tabindex'),
+      signHidden: document.getElementById('account-signout').hidden
     };
   });
   assert.strictEqual(fromEdit.name, 'J');
   assert.strictEqual(fromEdit.save, true);
-  assert.strictEqual(fromEdit.cancel, true);
+  assert.strictEqual(fromEdit.cancel, false);
   assert.notStrictEqual(fromEdit.required, '1');
-  await p.click('#profile-cancel');
-  await p.waitForFunction(function () { return !document.getElementById('profile-sheet'); });
+  assert.strictEqual(fromEdit.backHidden, false);
+  assert.strictEqual(fromEdit.title, 'Profile');
+  assert.strictEqual(fromEdit.role, 'button');
+  assert.strictEqual(fromEdit.tab, '0');
+  assert.strictEqual(fromEdit.signHidden, false);
+  await p.evaluate(function () { document.getElementById('profile-sheet').classList.add('is-saving'); });
+  await p.click('#back');
+  assert.ok(await p.$('#profile-sheet.is-saving'));
+  await p.click('#title');
+  assert.ok(await p.$('#profile-sheet.is-saving'));
+  await p.evaluate(function () { document.getElementById('profile-sheet').classList.remove('is-saving'); });
+  await p.click('#title');
+  await p.waitForFunction(function () {
+    return !document.getElementById('profile-sheet')
+      && document.getElementById('title').textContent === 'Account'
+      && document.getElementById('back').hidden
+      && !document.getElementById('title').getAttribute('role');
+  });
 
   await p.focus('#profile-edit');
   await p.keyboard.press('Enter');
@@ -358,8 +385,12 @@ const ART = '/opt/cursor/artifacts';
   assert.strictEqual(counter, '26/150');
   assert.strictEqual(await p.$('#profile-prompt'), null);
   await p.screenshot({ path: ART + '/profile-open.png' });
-  await p.click('#profile-cancel');
-  await p.waitForFunction(function () { return !document.getElementById('profile-sheet'); });
+  await p.click('#back');
+  await p.waitForFunction(function () {
+    return !document.getElementById('profile-sheet')
+      && document.getElementById('title').textContent === 'Account'
+      && document.getElementById('back').hidden;
+  });
 
   await p.evaluate(function () {
     window.__profile.membership = 'trainer';
