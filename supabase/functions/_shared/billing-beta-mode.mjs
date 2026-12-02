@@ -106,25 +106,30 @@ export function enabledFromBody(body) {
   return null
 }
 
-// db.applyMode persists the switch after private.is_admin() accepts the caller.
-// Turning Beta off moves unlocked Beta-priced subscriptions first. The flag
-// is written only after that finishes, so a Stripe failure leaves Beta on
-// and Turn off can be retried. Each retry skips prices that already moved.
+// db.isAdmin reads private.is_admin() for this caller. It runs before any
+// Stripe call and before the Beta flag is written. Turning Beta off then
+// moves unlocked subscriptions, and beta_enabled is set false only after
+// that finishes, so a Stripe failure leaves Beta on and can be retried.
 export async function setBetaMode(input) {
   assertStripeKeyAllowed(input.secretKey, input.testMode)
+  const db = input.db
+  if (!db || typeof db.isAdmin !== 'function' || typeof db.applyMode !== 'function') {
+    throw new BillingError('Beta pricing could not be changed.', 500)
+  }
+  const admin = await db.isAdmin()
+  if (admin !== true) {
+    throw new BillingError('Only the admin can change Beta pricing.', 403)
+  }
   const enabled = input.enabled
   if (enabled !== true && enabled !== false) {
     throw new BillingError('Choose Beta on or off.', 400)
   }
-  if (!input.db || typeof input.db.applyMode !== 'function') {
-    throw new BillingError('Beta pricing could not be changed.', 500)
-  }
   if (enabled === true) {
-    await input.db.applyMode(true)
+    await db.applyMode(true)
     return { status: 200, body: { beta_enabled: true, moved: 0 } }
   }
   const moved = await moveUnlockedOffBeta(input.stripe, input.db)
-  await input.db.applyMode(false)
+  await db.applyMode(false)
   return { status: 200, body: { beta_enabled: false, moved: moved } }
 }
 

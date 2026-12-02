@@ -56,8 +56,14 @@ const authed = withSupabase({ auth: 'user', cors: 'disabled' }, async (req, ctx)
       testMode: env.testMode,
       enabled: enabledFromBody(body),
       db: {
+        isAdmin: async function () {
+          // account_is_admin reads private.is_admin() for this caller's JWT.
+          const { data, error } = await user.rpc('account_is_admin')
+          if (error) throw new BillingError('Beta pricing could not be changed.', 500)
+          return data === true
+        },
         applyMode: async function (enabled: boolean) {
-          // set_beta_enabled calls private.is_admin() with this caller's JWT.
+          // set_beta_enabled calls private.is_admin() again before it writes.
           const { error } = await user.rpc('set_beta_enabled', { p_enabled: enabled })
           if (!error) return
           if (/only the admin/i.test(messageOf(error))) {

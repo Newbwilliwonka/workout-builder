@@ -2964,29 +2964,33 @@ async function main() {
       secretKey: TEST_KEY,
       testMode: 'true',
       enabled: 'yes',
-      db: { applyMode: async function () { throw new Error('should not write'); } }
+      db: {
+        isAdmin: async function () { return true; },
+        applyMode: async function () { throw new Error('should not write'); }
+      }
     });
   }, /Choose Beta on or off/);
 
-  const betaDenied = [];
+  const outsiderStripe = stripeMock();
+  const outsiderWrites = [];
   await assert.rejects(function () {
     return betaMode.setBetaMode({
-      stripe: stripeMock(),
+      stripe: outsiderStripe,
       secretKey: TEST_KEY,
       testMode: 'true',
       enabled: false,
       db: {
-        applyMode: async function () {
-          betaDenied.push('apply');
-          throw new guard.BillingError('Only the admin can change Beta pricing.', 403);
-        }
+        isAdmin: async function () { return false; },
+        applyMode: async function (enabled) { outsiderWrites.push(enabled); }
       }
     });
   }, function (err) {
     assert.strictEqual(err.status, 403);
+    assert.strictEqual(err.message, 'Only the admin can change Beta pricing.');
     return true;
   });
-  assert.deepStrictEqual(betaDenied, ['apply']);
+  assert.deepStrictEqual(outsiderStripe.calls, []);
+  assert.deepStrictEqual(outsiderWrites, []);
 
   function betaSub(id, plan, status, locked) {
     return {
@@ -3042,6 +3046,7 @@ async function main() {
   const modeDb = {
     writes: [],
     movedBeforeWrite: -1,
+    isAdmin: async function () { return true; },
     applyMode: async function (enabled) {
       modeDb.movedBeforeWrite = betaStripe.calls.length;
       modeDb.writes.push(enabled);
@@ -3122,6 +3127,7 @@ async function main() {
   };
   const retryDb = {
     writes: [],
+    isAdmin: async function () { return true; },
     applyMode: async function (enabled) { retryDb.writes.push(enabled); },
     profileForSubscription: async function () { return { id: 'p-open', beta_locked: false }; }
   };
@@ -3150,7 +3156,9 @@ async function main() {
 
   const modeSrc = fs.readFileSync(path.join(__dirname, '..', 'supabase/functions/set-beta-mode/index.ts'), 'utf8');
   assert.ok(modeSrc.indexOf('set_beta_enabled') !== -1);
+  assert.ok(modeSrc.indexOf('account_is_admin') !== -1);
   assert.ok(modeSrc.indexOf('private.is_admin') !== -1);
+  assert.ok(fs.readFileSync(path.join(shared, 'billing-beta-mode.mjs'), 'utf8').indexOf('db.isAdmin') !== -1);
   assert.ok(modeSrc.indexOf("proration_behavior: 'none'") === -1);
   assert.ok(fs.readFileSync(path.join(shared, 'billing-beta-mode.mjs'), 'utf8').indexOf("proration_behavior: 'none'") !== -1);
   assert.ok(checkoutSrc.indexOf('plan_ended_at') !== -1);
