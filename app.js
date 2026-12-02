@@ -554,7 +554,8 @@
     app.onchange = null;
   }
   var routeToken = 0;
-  var cachedProfile = null, applyingCopies = false, copyStamp = {}, copySaveGen = {}, removedCopies = [], pullToken = 0, profileLookup = 0;
+  var cachedProfile = null, applyingCopies = false, copyStamp = {}, copySaveGen = {}, copyFlight = {}, copyPending = {}, removedCopies = [], pullToken = 0, profileLookup = 0;
+  var copyBaselineReady = false;
   var profileGateOn = false, accessWaitOn = false, profileSheetRequired = false, profilePhotoBlob = null, profileObjectUrl = '', profileKeyBound = false;
   var shareState = window.WBSharing ? WBSharing.initialState() : null;
   var shareUser = '', shareLoadGen = 0, shareSaveGen = 0, linkShareChoice = true;
@@ -600,7 +601,7 @@
     }).join('|');
   }
   function applyCopies(list) {
-    if (!window.WBSends || !Array.isArray(list)) return;
+    if (signingOut || !window.WBSends || !Array.isArray(list)) return;
     // No profile yet means we do not know. A newer local copy stays; a Free Client result is never invented.
     var canEdit = !cachedProfile || WBSends.canEditCopy(cachedProfile, { sourceTrainerId: '1' });
     applyingCopies = true;
@@ -617,7 +618,12 @@
       if (body == null) return;
       var server = serverBody[String(w.id)];
       // A local edit the server does not have yet stays pending so the next refresh can send it.
-      if (server != null && server !== body) return;
+      // Pending is the signal. A missing stamp is only a copy this session has not baselined.
+      if (server != null && server !== body) {
+        copyPending[w.id] = true;
+        return;
+      }
+      delete copyPending[w.id];
       copyStamp[w.id] = body;
     });
     persistLocal();
@@ -632,12 +638,12 @@
     try { pending = WBAuth.workoutCopies(); } catch (e) { return; }
     if (!pending || !pending.then) return;
     pending.then(function (list) {
-      if (token !== pullToken || route !== routeToken) return;
+      if (token !== pullToken || route !== routeToken || signingOut) return;
       var incoming = Array.isArray(list) ? list : [];
       var need = incoming.length || data.workouts.some(function (w) { return w && w.sourceTrainerId; });
       var step = need ? ensureProfile() : Promise.resolve();
       step.then(function () {
-        if (token !== pullToken || route !== routeToken) return;
+        if (token !== pullToken || route !== routeToken || signingOut) return;
         var before = listSig(data.workouts);
         applyCopies(incoming);
         refreshNavBadges();
@@ -645,34 +651,80 @@
       });
     }, function () {});
   }
+  // A trainer copy loaded from this device is clean until this session changes it
+  // or a pull shows the server has something else. A missing stamp is not an edit:
+  // sign-out used to upload every saved copy before that pull finished.
+  function baselineLoadedCopies() {
+    if (copyBaselineReady) return;
+    copyBaselineReady = true;
+    (data.workouts || []).forEach(function (w) {
+      if (!w || !w.sourceTrainerId || copyPending[w.id]) return;
+      if (Object.prototype.hasOwnProperty.call(copyStamp, w.id)) return;
+      var body = copyBody(w.name, w.items);
+      if (body != null) copyStamp[w.id] = body;
+    });
+  }
+  function copyIsDirty(w) {
+    if (!w || !w.sourceTrainerId || !window.WBSends || !WBSends.serverId(w.id)) return false;
+    var stamp = copyBody(w.name, w.items);
+    if (stamp == null) return false;
+    if (copyPending[w.id]) return true;
+    if (!Object.prototype.hasOwnProperty.call(copyStamp, w.id)) return false;
+    return copyStamp[w.id] !== stamp;
+  }
+  function copiesEditable() {
+    return !!(window.WBSends && WBSends.canEditCopy(cachedProfile, { sourceTrainerId: '1' }));
+  }
+  function trackCopyFlight(id, stamp, promise) {
+    copyFlight[id] = { stamp: stamp, promise: promise };
+    function clear() {
+      if (copyFlight[id] && copyFlight[id].promise === promise) delete copyFlight[id];
+    }
+    promise.then(clear, clear);
+    return promise;
+  }
+  function startCopySave(w) {
+    var flight = copyFlight[w.id];
+    var stamp = copyBody(w.name, w.items);
+    if (flight && stamp != null && flight.stamp === stamp) return flight.promise;
+    if (!copyIsDirty(w) || stamp == null) return flight ? flight.promise : Promise.resolve();
+    var items;
+    try { items = JSON.parse(JSON.stringify(w.items || [])); } catch (e2) { return Promise.resolve(); }
+    delete copyPending[w.id];
+    copyStamp[w.id] = stamp;
+    var gen = (copySaveGen[w.id] = (copySaveGen[w.id] || 0) + 1);
+    var id = w.id, name = w.name;
+    var promise = Promise.resolve().then(function () {
+      return WBAuth.saveWorkoutCopy(id, name, items);
+    }).then(function (row) {
+      if (copySaveGen[id] !== gen) return;
+      var current = getW(id);
+      if (!current || !row || row.updatedAt == null) return;
+      if (copyStamp[id] !== stamp) return;
+      delete copyPending[id];
+      current.updatedAt = WBSends.stamp(row.updatedAt);
+      applyingCopies = true;
+      persistLocal();
+      applyingCopies = false;
+    }, function (err) {
+      if (copySaveGen[id] === gen && copyStamp[id] === stamp) {
+        delete copyStamp[id];
+        copyPending[id] = true;
+      }
+      if (!signingOut) toast('Could not save that copy');
+      throw err;
+    });
+    return trackCopyFlight(id, stamp, promise);
+  }
   function scheduleCopySave() {
-    if (applyingCopies || !window.WBSends || !WBAuth.saveWorkoutCopy) return;
-    var pending = data.workouts.some(function (w) { return w && w.sourceTrainerId && WBSends.serverId(w.id); });
-    if (!pending) return;
+    if (signingOut || applyingCopies || !window.WBSends || !WBAuth.saveWorkoutCopy) return;
+    baselineLoadedCopies();
+    if (!(data.workouts || []).some(copyIsDirty)) return;
     ensureProfile().then(function () {
-      if (applyingCopies || !WBSends.canEditCopy(cachedProfile, { sourceTrainerId: '1' })) return;
-      data.workouts.forEach(function (w) {
-        if (!w || !w.sourceTrainerId || !WBSends.serverId(w.id)) return;
-        var stamp = copyBody(w.name, w.items);
-        if (stamp == null) return;
-        if (copyStamp[w.id] === stamp) return;
-        copyStamp[w.id] = stamp;
-        var gen = (copySaveGen[w.id] = (copySaveGen[w.id] || 0) + 1);
-        var id = w.id, name = w.name, items;
-        try { items = JSON.parse(JSON.stringify(w.items || [])); } catch (e2) { return; }
-        WBAuth.saveWorkoutCopy(id, name, items).then(function (row) {
-          if (copySaveGen[id] !== gen) return;
-          var current = getW(id);
-          if (!current || !row || row.updatedAt == null) return;
-          if (copyStamp[id] !== stamp) return;
-          current.updatedAt = WBSends.stamp(row.updatedAt);
-          applyingCopies = true;
-          persistLocal();
-          applyingCopies = false;
-        }, function () {
-          if (copySaveGen[id] === gen && copyStamp[id] === stamp) delete copyStamp[id];
-          toast('Could not save that copy');
-        });
+      if (signingOut || applyingCopies || !copiesEditable()) return;
+      (data.workouts || []).forEach(function (w) {
+        if (!copyIsDirty(w)) return;
+        startCopySave(w).then(function () {}, function () {});
       });
     });
   }
@@ -912,6 +964,8 @@
       guestStamp = {};
       guestGen = {};
       copyStamp = {};
+      copyFlight = {};
+      copyPending = {};
       removedCopies = [];
       applyingLibrary = true;
       try { persistLocal(); }
@@ -2552,14 +2606,24 @@
   }
   function flushCopies() {
     if (!window.WBSends || !WBAuth.saveWorkoutCopy) return Promise.resolve();
-    var jobs = [];
-    data.workouts.forEach(function (w) {
-      if (!w || !w.sourceTrainerId || !WBSends.serverId(w.id)) return;
-      var stamp = copyBody(w.name, w.items);
-      if (stamp == null || copyStamp[w.id] === stamp) return;
-      jobs.push(Promise.resolve().then(function () { return WBAuth.saveWorkoutCopy(w.id, w.name, w.items); }));
+    baselineLoadedCopies();
+    var needs = (data.workouts || []).some(function (w) {
+      return !!(w && (copyFlight[w.id] || copyIsDirty(w)));
     });
-    return Promise.all(jobs);
+    // Unedited copies loaded on this device are already baselined. Do not wait
+    // on the profile, and do not call saveWorkoutCopy, just to sign out.
+    if (!needs) return Promise.resolve();
+    return ensureProfile().then(function () {
+      // Free Client, Trainer, and Master Trainer cannot edit a trainer copy.
+      // A profile that has not loaded is not permission to try.
+      if (!copiesEditable()) return;
+      var jobs = [];
+      (data.workouts || []).forEach(function (w) {
+        if (!w || (!copyFlight[w.id] && !copyIsDirty(w))) return;
+        jobs.push(startCopySave(w));
+      });
+      return Promise.all(jobs);
+    });
   }
   function flushCircuits(userId) {
     if (!userId || !window.WBCircuitHistory || !WBCircuitHistory.pendingCount(userId)) return Promise.resolve();
@@ -2610,6 +2674,9 @@
     clearClientInfo();
     copyStamp = {};
     copySaveGen = {};
+    copyFlight = {};
+    copyPending = {};
+    copyBaselineReady = false;
     removedCopies = [];
     shareUser = '';
     resetShareLookup();
@@ -7695,6 +7762,8 @@
           if (w.sourceTrainerId) {
             removedCopies.push(w.id);
             delete copyStamp[w.id];
+            delete copyPending[w.id];
+            delete copyFlight[w.id];
             if (WBAuth.deleteWorkoutCopy && !copyLocked(w)) {
               WBAuth.deleteWorkoutCopy(w.id).catch(function () { toast('Could not remove that copy'); });
             }
@@ -8889,6 +8958,7 @@
   }
   document.addEventListener('fullscreenchange', syncFullscreenButton);
   syncFullscreenButton();
+  baselineLoadedCopies();
   if ('serviceWorker' in navigator) {
     var workerSecure = false;
     try { workerSecure = window.isSecureContext; } catch (e) {}
