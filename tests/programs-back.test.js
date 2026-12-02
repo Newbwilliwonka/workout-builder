@@ -140,7 +140,7 @@ function today() {
   assert.strictEqual(await page.$('.pl-screen'), null);
 
   await openPrograms();
-  // Top-level Programs has no back arrow. Workouts in the link row leaves the calendar.
+  // Workouts in the link row leaves the calendar. Header back does the same when no sheet is open.
   await page.click('#workouts-nav');
   await page.waitForFunction(() => (location.hash === '#/workouts' || location.hash === '#') && document.querySelector('[data-a=new]'));
   assert.strictEqual(await page.$('#pv-root'), null);
@@ -315,7 +315,7 @@ function today() {
 
   await page.click('.pv-day.today .pv-day-h');
   await page.waitForSelector('[data-sheet-grab]');
-  assert.strictEqual(await page.$eval('#back', function (el) { return el.hidden; }), true);
+  assert.strictEqual(await page.$eval('#back', function (el) { return el.hidden; }), false);
   await page.evaluate(function () {
     var grab = document.querySelector('[data-sheet-grab]');
     var box = grab.getBoundingClientRect();
@@ -329,7 +329,7 @@ function today() {
 
   await page.click('.pv-day.today .pv-day-h');
   await page.waitForSelector('#pv-day-sheet');
-  assert.strictEqual(await page.$eval('#back', function (el) { return el.hidden; }), true);
+  assert.strictEqual(await page.$eval('#back', function (el) { return el.hidden; }), false);
   await page.evaluate(function () { return window.WBPreview.back(); });
   await page.waitForFunction(function () { return !document.getElementById('pv-day-sheet'); });
   await page.evaluate(() => history.back());
@@ -345,6 +345,39 @@ function today() {
   await page.waitForSelector('#pv-not-tracked');
   await page.evaluate(() => history.back());
   await page.waitForFunction(() => document.getElementById('pv-root') && !document.querySelector('.pl-screen') && location.hash === '#/programs');
+
+  // Header back and the Calendar title close a sheet first, then return to Workouts.
+  assert.strictEqual(await page.$eval('#back', function (el) { return el.hidden; }), false);
+  assert.strictEqual(await page.$eval('#title', function (el) { return el.textContent; }), 'Calendar');
+  assert.strictEqual(await page.$eval('#title', function (el) { return el.getAttribute('role'); }), 'button');
+  await page.click('.pv-day.today .pv-day-h');
+  await page.waitForSelector('#pv-day-sheet');
+  await page.click('#title');
+  await page.waitForFunction(() => !document.getElementById('pv-day-sheet') && location.hash === '#/programs' && document.getElementById('pv-root'));
+  await page.click('.pv-day.today .pv-day-h');
+  await page.waitForSelector('#pv-day-sheet');
+  await page.click('#back');
+  await page.waitForFunction(() => !document.getElementById('pv-day-sheet') && location.hash === '#/programs' && document.getElementById('pv-root'));
+  await page.click('#title');
+  await page.waitForFunction(() => (location.hash === '#/workouts' || location.hash === '#') && document.querySelector('[data-a=new]') && !document.getElementById('pv-root'));
+
+  await openPrograms();
+  await page.click('.pv-day.today .pv-day-h');
+  await page.waitForSelector('#pv-day-sheet .pv-day-row');
+  await page.click('#pv-day-sheet .pv-day-row');
+  await page.waitForSelector('[data-run]');
+  await page.click('[data-run]');
+  await page.waitForSelector('.pl-screen');
+  const headerPrompt = answerNext('dismiss');
+  await page.click('#title');
+  assert.strictEqual(await headerPrompt, 'End workout? Logged sets will be saved.');
+  assert.strictEqual(await page.evaluate(() => location.hash), '#/programs');
+  assert.ok(await page.$('.pl-screen'));
+  const headerBack = answerNext('dismiss');
+  await page.click('#back');
+  assert.strictEqual(await headerBack, 'End workout? Logged sets will be saved.');
+  assert.strictEqual(await page.evaluate(() => location.hash), '#/programs');
+  assert.ok(await page.$('.pl-screen'));
 
   assert.deepStrictEqual(unexpected, []);
   assert.deepStrictEqual(errors, []);

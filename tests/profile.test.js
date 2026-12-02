@@ -131,7 +131,7 @@ assert.ok(edit.indexOf('id="profile-prompt"') === -1);
 assert.ok(edit.indexOf('>Required</span>') > 0);
 assert.ok(edit.indexOf('id="name-required" hidden') > 0);
 assert.ok(sheet.indexOf('id="name-required" hidden') === -1);
-assert.ok(edit.indexOf('id="profile-cancel"') > 0);
+assert.ok(edit.indexOf('id="profile-cancel"') === -1);
 assert.ok(edit.indexOf('Show me in trainer search') === -1);
 const coachSheet = P.sheetHtml({
   required: false,
@@ -246,7 +246,6 @@ assertBefore(sheet, [
 assert.ok(sheet.indexOf('id="verify-slot"') === -1);
 assert.ok(sheet.indexOf('id="profile-listing"') === -1);
 assertBefore(inPerson, [
-  'id="profile-cancel"',
   'id="profile-title"',
   'id="profile-photo"',
   'id="profile-file"',
@@ -341,7 +340,6 @@ assert.ok(clientSheet.indexOf('No pin yet') === -1);
 assert.ok(clientSheet.indexOf('id="pin-public"') === -1);
 assert.ok(clientSheet.indexOf('@') === -1);
 assertBefore(clientSheet, [
-  'id="profile-cancel"',
   'id="profile-title"',
   'id="profile-name"',
   'id="profile-bio"',

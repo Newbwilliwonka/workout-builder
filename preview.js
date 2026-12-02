@@ -1283,7 +1283,7 @@
   function applyChrome() {
     if (titleEl && !(state && state.screen === 'player')) titleEl.textContent = 'Calendar';
     if (!backBtn) return;
-    backBtn.hidden = !(state && (state.screen === 'player' || state.playerLive));
+    backBtn.hidden = false;
   }
   function returnsToList(sheet) {
     if (!sheet || !sheet.date) return false;

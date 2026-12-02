@@ -13,10 +13,12 @@ body::before{content:"";position:fixed;z-index:-1;inset:0;pointer-events:none;ba
 .nav-top{display:flex;align-items:center;flex-wrap:nowrap;gap:4px;min-height:52px;padding:0 12px 0 4px}
 .nav-top:has(#back[hidden]){padding-left:12px}
 .bar h1{font-size:18px;font-weight:700;margin:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-/* Title sits against Back. While that arrow is showing, the title is the same tap
-   and must not highlight (Android selects it and opens Touch to Search). */
+/* Title sits against Back. While that arrow is showing, the title is the same tap.
+   Android Touch to Search skips user-select on a plain heading and snaps onto the
+   next text node (a nav tab). The whole bar refuses selection; inline renames stay editable. */
+.bar,.nav-top,#back,#title,.nav-links,.nav-links a,.bar button,.bar a{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .nav-top:not(:has(#back[hidden])) #title{cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
-.nav-top:not(:has(#back[hidden])) #title input,.nav-top:not(:has(#back[hidden])) #title textarea{cursor:text;user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}
+#title input,#title textarea,.nav-top:not(:has(#back[hidden])) #title input,.nav-top:not(:has(#back[hidden])) #title textarea{cursor:text;user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}
 .nav-links{display:flex;gap:0;padding:0 8px;height:44px;justify-content:space-between;align-items:stretch;border-top:1px solid #1f2937;overflow:hidden}
 .nav-links[hidden]{display:none !important}
 .nav-links a{flex:none;padding:0 10px;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:600;color:#9ca3af;text-decoration:none;position:relative;white-space:nowrap}
@@ -482,7 +484,6 @@ body:has(#profile-sheet[data-required="1"]) #profile-sheet{top:96px}
 #pin-need[hidden]{display:none !important}
 #profile-sheet .pv-sheet-card{max-height:none;height:100%;width:100%;max-width:640px;margin:0 auto;border-radius:0;box-shadow:none;background:#fff;padding:16px}
 #profile-sheet .pv-sheet-card::before{display:none}
-#app-bar #profile-cancel.profile-bar-cancel{position:static;height:auto;min-height:0;margin:0 4px 0 0;padding:8px;background:transparent;color:#fff;font-weight:600;font-size:16px;border-radius:0}
 .profile-id{display:flex;align-items:center;gap:12px}
 #profile-sheet .avatar{width:72px;height:72px;min-width:72px;min-height:72px;align-self:center}
 #profile-sheet .avatar svg{width:36px;height:36px}
