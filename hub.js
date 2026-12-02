@@ -182,7 +182,12 @@
       h += '<span class="hub-body">' + esc(previewText(row.body)) + '</span>';
       h += '<span class="hub-by"><span class="av ' + toneOf(author.name) + '" aria-hidden="true">' + esc(initialsOf(author.name)) + '</span>';
       h += '<b>' + nameHtml(author) + '</b>' + badgeHtml(author.role);
-      h += '<span class="mute">' + esc(replyLabel(row.replyCount)) + '</span></span></button>';
+      h += '<span class="hub-reply-meta"><span class="mute">' + esc(replyLabel(row.replyCount)) + '</span>';
+      var unread = Math.max(0, Number(row.unreadReplies) || 0);
+      if (unread) {
+        h += '<span class="request-count" aria-label="' + esc(unread === 1 ? '1 unread reply' : (unread + ' unread replies')) + '">' + esc(String(unread)) + '</span>';
+      }
+      h += '</span></span></button>';
     });
     h += '</div>';
     return h;
@@ -534,12 +539,26 @@
       replyDrafts[openCache.id] = draft;
     }
   }
-  function loadList(myGen) {
+  function withUnread(rows, counts) {
+    var map = {};
+    (counts || []).forEach(function (row) {
+      if (!row) return;
+      var id = row.postId || row.post_id;
+      if (!id) return;
+      map[String(id)] = Math.max(0, Number(row.unread) || 0);
+    });
+    return (rows || []).map(function (row) {
+      if (!row) return row;
+      var n = map[String(row.id)] || 0;
+      if (!n && !row.unreadReplies) return row;
+      var copy = {};
+      Object.keys(row).forEach(function (key) { copy[key] = row[key]; });
+      copy.unreadReplies = n;
+      return copy;
+    });
+  }
+  function loadListData() {
     var auth = root.WBAuth;
-    if (!ctx) return;
-    if (!auth || !auth.hubPosts) return showUnavailable();
-    ctx.titleEl.textContent = 'Trainer Hub';
-    ctx.app.innerHTML = '<p class="mute">Loading…</p>';
     var postsP = Promise.resolve().then(function () { return auth.hubPosts(); });
     var profileP = auth.profile
       ? Promise.resolve().then(function () { return auth.profile(); }).catch(function () { return null; })
@@ -547,13 +566,45 @@
     var countP = auth.trainerRequestCount
       ? Promise.resolve().then(function () { return auth.trainerRequestCount(); }).catch(function () { return 0; })
       : Promise.resolve(0);
-    Promise.all([postsP, profileP, countP]).then(function (pair) {
+    var unreadP = auth.hubUnreadReplies
+      ? Promise.resolve().then(function () { return auth.hubUnreadReplies(); }).catch(function () { return []; })
+      : Promise.resolve([]);
+    return Promise.all([postsP, profileP, countP, unreadP]).then(function (pair) {
+      return {
+        posts: withUnread(pair[0] || [], pair[3] || []),
+        viewer: pair[1],
+        requests: pair[2]
+      };
+    });
+  }
+  function loadList(myGen) {
+    var auth = root.WBAuth;
+    if (!ctx) return;
+    if (!auth || !auth.hubPosts) return showUnavailable();
+    ctx.titleEl.textContent = 'Trainer Hub';
+    ctx.app.innerHTML = '<p class="mute">Loading…</p>';
+    loadListData().then(function (data) {
       if (!ctx || myGen !== gen || parts()[1]) return;
-      showList(pair[0] || [], viewerOf(pair[1]), pair[2]);
+      showList(data.posts, viewerOf(data.viewer), data.requests);
     }, function (err) {
       if (!ctx || myGen !== gen) return;
       showFailure(err);
     });
+  }
+  function refreshLive() {
+    if (!ctx || parts()[1]) return;
+    var auth = root.WBAuth;
+    if (!auth || !auth.hubPosts) return;
+    var myGen = gen;
+    loadListData().then(function (data) {
+      if (!ctx || myGen !== gen || parts()[1]) return;
+      showList(data.posts, viewerOf(data.viewer), data.requests);
+    }, function () {});
+  }
+  function markPostSeen(id) {
+    var auth = root.WBAuth;
+    if (!id || !auth || !auth.hubMarkPostSeen) return;
+    Promise.resolve().then(function () { return auth.hubMarkPostSeen(id); }).then(function () {}, function () {});
   }
   function onFindList() {
     return parts()[1] === 'find' && !parts()[2];
@@ -790,6 +841,7 @@
       if (!ctx || myGen !== gen || parts()[1] !== id) return;
       var post = data && data.post;
       if (!post) return showFailure(new Error('That post is not available.'));
+      markPostSeen(post.id);
       if (edit) {
         if (!post.mine) {
           ctx.go('#/hub/' + id);
@@ -958,7 +1010,12 @@
     if (t.id === 'hub-reply-send' && postId) return saveReply(postId, '');
     if (t.hasAttribute('data-post') && !t.getAttribute('data-hub-report')) {
       var id = t.getAttribute('data-post');
-      if (id) ctx.go('#/hub/' + encodeURIComponent(id));
+      if (id) {
+        var pill = t.querySelector('.request-count');
+        if (pill) pill.remove();
+        markPostSeen(id);
+        ctx.go('#/hub/' + encodeURIComponent(id));
+      }
       return;
     }
     var editId = t.getAttribute('data-reply-edit');
@@ -1018,7 +1075,8 @@
     postHtml: postHtml,
     reportCardsHtml: reportCardsHtml,
     mount: mount,
-    stop: stop
+    stop: stop,
+    refreshLive: refreshLive
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.WBHub = api;

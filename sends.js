@@ -556,7 +556,6 @@
       h += '</div></div>';
     });
     ctx.app.innerHTML = h;
-    if (ctx.markSeen) ctx.markSeen(copies.map(function (w) { return w.id; }));
     ctx.app.onclick = function (e) {
       var t = e.target && e.target.closest ? e.target.closest('[data-open-copy], [data-run-copy], [data-view-copy]') : null;
       if (!t || !ctx) return;

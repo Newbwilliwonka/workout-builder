@@ -623,60 +623,6 @@
     persistLocal();
     applyingCopies = false;
     scheduleCopySave();
-    paintReceivedDot();
-  }
-  var RECEIVED_SEEN = 'wb.receivedSeen';
-  function receivedSeenKey() {
-    var id = cachedProfile && cachedProfile.id;
-    return RECEIVED_SEEN + '.' + (id || 'local');
-  }
-  function readReceivedSeen() {
-    try {
-      var raw = JSON.parse(localStorage.getItem(receivedSeenKey()) || '{}');
-      return raw && typeof raw === 'object' ? raw : {};
-    } catch (e) { return {}; }
-  }
-  function markReceivedSeen(ids) {
-    var seen = readReceivedSeen();
-    var changed = false;
-    (ids || []).forEach(function (id) {
-      if (id == null) return;
-      var key = String(id);
-      if (seen[key]) return;
-      seen[key] = 1;
-      changed = true;
-    });
-    if (changed) {
-      try { localStorage.setItem(receivedSeenKey(), JSON.stringify(seen)); } catch (e2) {}
-    }
-    paintReceivedDot();
-  }
-  function unseenReceivedCount() {
-    if (window.WBPrograms && WBPrograms.isTrainer(WBPrograms.roleOf(cachedProfile))) return 0;
-    var seen = readReceivedSeen();
-    var n = 0;
-    (data.workouts || []).forEach(function (w) {
-      if (w && w.sourceTrainerId && !seen[String(w.id)]) n += 1;
-    });
-    return n;
-  }
-  function paintReceivedDot() {
-    var link = document.getElementById('workouts-nav');
-    if (!link) return;
-    var n = unseenReceivedCount();
-    var badge = link.querySelector('.request-count');
-    if (!n) {
-      if (badge) badge.remove();
-      return;
-    }
-    if (!badge) {
-      badge = document.createElement('span');
-      badge.className = 'request-count';
-      link.appendChild(badge);
-    }
-    badge.hidden = false;
-    badge.textContent = String(n);
-    badge.setAttribute('aria-label', n === 1 ? '1 new workout' : (n + ' new workouts'));
   }
   function pullCopies() {
     if (!WBAuth.workoutCopies || !window.WBSends) return;
@@ -2505,8 +2451,6 @@
     lockControl(me);
     if (nameLocked || (me && me.hidden)) closeAccountMenu();
     syncHeaderSignOut();
-    paintReceivedDot();
-    refreshRequestBadges();
     if (!noteNavSection()) refreshNavBadges();
     if (window.WBFeedback) WBFeedback.sync({ signedIn: !!signedInNow });
   }
@@ -2661,7 +2605,6 @@
   }
   function wipeDeviceData() {
     data = M.emptyData();
-    forgetRequestBadges();
     clearNavBadges();
     cachedProfile = null;
     clearClientInfo();
@@ -3651,7 +3594,6 @@
     h += '</div>';
     app.innerHTML = h;
     if (returned) clearHashParam('checkout');
-    refreshRequestBadges();
     if (!session) backBtn.hidden = true;
     showHeaderSignIn(false);
     syncChrome();
@@ -5463,7 +5405,6 @@
     watchClientInfo();
     paintAccountAvatar(profile);
     paintTrainerAvatar(conn);
-    refreshRequestBadges();
     syncChrome();
     if (window.WBProfile && session && WBProfile.isAdminEmail(session.user && session.user.email)) loadPendingCount();
     if (shareHere) loadShare();
@@ -5501,10 +5442,6 @@
       if (handleInvite(e, function () { renderSimpleAccount(); })) return;
     };
   }
-  function paintRequestBadges() {
-    // Trainer message requests stay on the Hub Requests button.
-    // The Messages link count is unread messages, painted with the other nav badges.
-  }
   var navBadgeGen = 0;
   var navWriteGen = 0;
   var navSeenSeq = 0;
@@ -5512,8 +5449,9 @@
   var navBadgePending = false;
   var navSection = '';
   var navBadgeUser = '';
-  var navCounts = { messages: 0, hub: 0, tracking: 0 };
-  var navSeenFlight = { messages: 0, hub: 0, tracking: 0 };
+  var navCounts = { messages: 0, hub: 0, tracking: 0, workouts: 0 };
+  var navSeenFlight = { messages: 0, hub: 0, tracking: 0, workouts: 0 };
+  var navHoldQuiet = { messages: false, hub: false, tracking: false, workouts: false };
   var navWatchGen = 0;
   var navWatchOff = null;
   var navWatchPending = false;
@@ -5521,17 +5459,20 @@
     if (page === 'messages') return 'messages';
     if (page === 'hub') return 'hub';
     if (page === 'tracking' || page === 'history') return 'tracking';
+    if (page === 'workouts') return 'workouts';
     return '';
   }
   function paintNavBadges(counts) {
     navCounts = {
       messages: Math.max(0, Number(counts && counts.messages) || 0),
       hub: Math.max(0, Number(counts && counts.hub) || 0),
-      tracking: Math.max(0, Number(counts && counts.tracking) || 0)
+      tracking: Math.max(0, Number(counts && counts.tracking) || 0),
+      workouts: Math.max(0, Number(counts && counts.workouts) || 0)
     };
     paintNavCount('messages-nav', navCounts.messages, 'unread message', 'unread messages');
     paintNavCount('hub-nav', navCounts.hub, 'new reply', 'new replies');
     paintNavCount('tracking-open', navCounts.tracking, 'new tracking item', 'new tracking items');
+    paintNavCount('workouts-nav', navCounts.workouts, 'new workout', 'new workouts');
   }
   function paintNavCount(id, count, one, many) {
     var link = document.getElementById(id);
@@ -5566,7 +5507,12 @@
     Promise.resolve().then(function () {
       return WBAuth.watchHub(function () {
         if (gen !== navWatchGen || !signedInNow) return;
+        var here = navSectionOf(hashPage());
+        if (here) navHoldQuiet[here] = false;
         refreshNavBadges();
+        if (here === 'hub' && window.WBHub && typeof WBHub.refreshLive === 'function') {
+          try { WBHub.refreshLive(); } catch (e1) {}
+        }
       });
     }).then(function (off) {
       if (gen !== navWatchGen || !signedInNow) {
@@ -5589,19 +5535,24 @@
     navBadgePending = false;
     navSection = '';
     navBadgeUser = '';
-    navSeenFlight = { messages: 0, hub: 0, tracking: 0 };
+    navSeenFlight = { messages: 0, hub: 0, tracking: 0, workouts: 0 };
+    navHoldQuiet = { messages: false, hub: false, tracking: false, workouts: false };
     stopNavWatch();
-    paintNavBadges({ messages: 0, hub: 0, tracking: 0 });
+    paintNavBadges({ messages: 0, hub: 0, tracking: 0, workouts: 0 });
   }
   function countsWithHold(counts, started) {
     var out = {
       messages: Math.max(0, Number(counts && counts.messages) || 0),
       hub: Math.max(0, Number(counts && counts.hub) || 0),
-      tracking: Math.max(0, Number(counts && counts.tracking) || 0)
+      tracking: Math.max(0, Number(counts && counts.tracking) || 0),
+      workouts: Math.max(0, Number(counts && counts.workouts) || 0)
     };
+    var here = navSectionOf(hashPage());
+    if (here) out[here] = 0;
     if (started.messages || navSeenFlight.messages) out.messages = 0;
     if (started.hub || navSeenFlight.hub) out.hub = 0;
     if (started.tracking || navSeenFlight.tracking) out.tracking = 0;
+    if (started.workouts || navSeenFlight.workouts) out.workouts = 0;
     return out;
   }
   function setNavGateReady() {
@@ -5626,8 +5577,9 @@
       if (switched) {
         stopNavWatch();
         navSection = '';
-        navSeenFlight = { messages: 0, hub: 0, tracking: 0 };
-        paintNavBadges({ messages: 0, hub: 0, tracking: 0 });
+        navSeenFlight = { messages: 0, hub: 0, tracking: 0, workouts: 0 };
+        navHoldQuiet = { messages: false, hub: false, tracking: false, workouts: false };
+        paintNavBadges({ messages: 0, hub: 0, tracking: 0, workouts: 0 });
       }
     }
     ensureNavWatch();
@@ -5636,21 +5588,30 @@
     var started = {
       messages: navSeenFlight.messages,
       hub: navSeenFlight.hub,
-      tracking: navSeenFlight.tracking
+      tracking: navSeenFlight.tracking,
+      workouts: navSeenFlight.workouts
     };
     var gen = ++navBadgeGen;
     if (!window.WBAuth || !WBAuth.navBadges) return;
-    Promise.resolve().then(function () { return WBAuth.navBadges(); }).then(function (counts) {
-      if (gen !== navBadgeGen || write !== navWriteGen || seq !== navSeenSeq) return;
+    Promise.resolve().then(function () {
+      if (gen !== navBadgeGen || write !== navWriteGen || seq !== navSeenSeq || !navGateReady || !signedInNow) return null;
+      return WBAuth.navBadges();
+    }).then(function (counts) {
+      if (gen !== navBadgeGen || write !== navWriteGen || seq !== navSeenSeq || !navGateReady) return;
       if (counts == null) return;
+      var here = navSectionOf(hashPage());
+      var rawHere = here ? Math.max(0, Number(counts[here]) || 0) : 0;
       paintNavBadges(countsWithHold(counts, started));
+      if (!here || rawHere <= 0 || navSeenFlight[here] || navHoldQuiet[here] || !signedInNow) return;
+      markNavSeen(here);
     }, function () {});
   }
   function markNavSeen(section) {
     if (!signedInNow) return;
-    if (section !== 'messages' && section !== 'hub' && section !== 'tracking') return;
+    if (section !== 'messages' && section !== 'hub' && section !== 'tracking' && section !== 'workouts') return;
     var write = ++navWriteGen;
     navBadgeGen++;
+    navHoldQuiet[section] = true;
     navSeenFlight[section] += 1;
     navCounts[section] = 0;
     paintNavBadges(navCounts);
@@ -5676,20 +5637,6 @@
     }
     navSection = section;
     return false;
-  }
-  var badgeGen = 0;
-  function forgetRequestBadges() {
-    badgeGen++;
-    paintRequestBadges(0);
-  }
-  function refreshRequestBadges() {
-    var gen = ++badgeGen;
-    if (!window.WBProfile || !WBProfile.canListInSearch || !WBProfile.canListInSearch(cachedProfile)) return;
-    if (!window.WBAuth || !WBAuth.trainerRequestCount) return;
-    Promise.resolve().then(function () { return WBAuth.trainerRequestCount(); }).then(function (n) {
-      if (gen !== badgeGen) return;
-      paintRequestBadges(n);
-    }, function () {});
   }
   function paintPendingCount(n) {
     var badge = document.getElementById('admin-count');
@@ -6060,8 +6007,7 @@
           app: app, titleEl: titleEl, backBtn: backBtn, go: go, toast: toast,
           profile: function () { return cachedProfile; },
           workouts: function () { return data.workouts; },
-          applyCopies: function (list) { applyCopies(list || []); },
-          markSeen: function (ids) { markReceivedSeen(ids); }
+          applyCopies: function (list) { applyCopies(list || []); }
         });
       });
     }).catch(function () {
@@ -6083,7 +6029,7 @@
       if (!window.WBMessages) return;
       WBMessages.mount({
         app: app, titleEl: titleEl, backBtn: backBtn, go: go, toast: toast,
-        onBadges: function () { refreshRequestBadges(); refreshNavBadges(); }
+        onBadges: function () { refreshNavBadges(); }
       });
     }).catch(function () {
       if (token !== routeToken || location.hash !== requested) return;
@@ -6534,16 +6480,11 @@
     if (e.preventDefault) e.preventDefault();
     if (e.stopPropagation) e.stopPropagation();
   }, true);
-  var workoutsNav = document.getElementById('workouts-nav');
-  if (workoutsNav) workoutsNav.addEventListener('click', function () {
-    var ids = [];
-    (data.workouts || []).forEach(function (w) { if (w && w.sourceTrainerId) ids.push(w.id); });
-    if (ids.length) markReceivedSeen(ids);
-  });
   [
     ['messages-nav', 'messages'],
     ['hub-nav', 'hub'],
-    ['tracking-open', 'tracking']
+    ['tracking-open', 'tracking'],
+    ['workouts-nav', 'workouts']
   ].forEach(function (pair) {
     var link = document.getElementById(pair[0]);
     if (!link) return;
@@ -7693,7 +7634,6 @@
       h += '</div></div>';
     });
     app.innerHTML = h;
-    refreshRequestBadges();
     syncChrome();
     if (data.workouts.some(function (w) { return w && w.sourceTrainerId; }) && !cachedProfile) {
       var paint = routeToken;
@@ -7731,18 +7671,15 @@
         var nw = M.newWorkout(name.trim() || 'New workout'); data.workouts.unshift(nw); persist(); go('#/w/' + nw.id);
       } else if (a === 'open') {
         if (!(w && w.sourceTrainerId) && !levelCan(cachedProfile, 'open')) { levelNoteOn = true; return renderList(); }
-        if (w && w.sourceTrainerId) markReceivedSeen([w.id]);
         setCopyReturn(''); go('#/w/' + w.id);
       }
       else if (a === 'run') {
         if (!(w && w.items && w.items.length)) return;
         if (!workoutRunnable(w)) { toast(RUN_NEEDS_NUMBERS); return; }
-        if (w && w.sourceTrainerId) markReceivedSeen([w.id]);
         setCopyReturn(''); go('#/play/' + w.id);
       }
       else if (a === 'view') {
         if (!(w && w.items && w.items.length)) return;
-        if (w && w.sourceTrainerId) markReceivedSeen([w.id]);
         setCopyReturn(''); go('#/view/' + w.id);
       }
       else if (a === 'del') {

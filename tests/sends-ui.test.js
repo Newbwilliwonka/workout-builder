@@ -163,7 +163,20 @@ function install(page, who, opts) {
           return window.__wbSend(deliveries, name, items, source);
         },
         saveWorkoutCopy: function (id, name, items) { return window.__wbSave(id, name, items); },
-        deleteWorkoutCopy: function () { return Promise.resolve({ id: 'x' }); }
+        deleteWorkoutCopy: function () { return Promise.resolve({ id: 'x' }); },
+        navBadges: function () {
+          var trainer = who.membership === 'trainer' || who.membership === 'master_trainer';
+          return window.__wbCopies(who.id).then(function (rows) {
+            var n = (window.__workoutsSeen || trainer) ? 0 : (rows || []).length;
+            return { messages: 0, hub: 0, tracking: 0, workouts: n };
+          }, function () {
+            return { messages: 0, hub: 0, tracking: 0, workouts: 0 };
+          });
+        },
+        navMarkSeen: function (section) {
+          if (section === 'workouts') window.__workoutsSeen = true;
+          return Promise.resolve('2026-12-02T00:00:00.000Z');
+        }
       };
       Object.defineProperty(window, 'WBAuth', {
         configurable: true, enumerable: true,
@@ -605,6 +618,10 @@ function armSlow() {
   await enthusiast.waitForFunction(function () {
     return !document.getElementById('send-go') && (document.getElementById('level-note') || document.getElementById('send-locked'));
   });
+  await enthusiast.waitForFunction(function () {
+    var badge = document.querySelector('#workouts-nav .request-count');
+    return badge && badge.textContent === '1' && badge.getAttribute('aria-label') === '1 new workout';
+  });
   await enthusiast.goto(URL + '#/workouts');
   await enthusiast.waitForFunction(function () {
     return document.body.innerText.indexOf('From Trainer') === -1 &&
@@ -617,7 +634,7 @@ function armSlow() {
   assert.strictEqual(await enthusiast.$('[data-a=rename]'), null);
   assert.ok(await enthusiast.$('[data-a=del][data-id="' + copyId + '"]'));
   assert.strictEqual(await enthusiast.$('#received-open'), null);
-  assert.strictEqual(await enthusiast.$eval('#workouts-nav .request-count', function (el) { return el.textContent; }), '1');
+  assert.strictEqual(await enthusiast.$('#workouts-nav .request-count'), null);
   assert.ok((await enthusiast.$eval('#app', function (el) { return el.innerText; })).indexOf('Workouts from your trainer') === -1);
   await enthusiast.screenshot({ path: ART + '/enthusiast-received-list.png', fullPage: true });
   await enthusiast.click('[data-a=open][data-id="' + copyId + '"]');
