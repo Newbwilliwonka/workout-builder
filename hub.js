@@ -446,7 +446,7 @@
     }).join('');
   }
 
-  var ctx = null, gen = 0, editingReply = '', replyDrafts = {}, postAttempt = null, replyAttempt = null, openCache = null, findCache = null, findSeq = 0, pinSeq = 0;
+  var ctx = null, gen = 0, editingReply = '', replyDrafts = {}, postAttempt = null, replyAttempt = null, openCache = null, findCache = null, findSeq = 0, pinSeq = 0, listSeq = 0;
 
   function ask(message) {
     if (root && typeof root.confirm === 'function') return root.confirm(message);
@@ -467,6 +467,7 @@
   function stop() {
     gen += 1;
     findSeq += 1;
+    listSeq += 1;
     editingReply = '';
     openCache = null;
     ctx = null;
@@ -581,13 +582,14 @@
     var auth = root.WBAuth;
     if (!ctx) return;
     if (!auth || !auth.hubPosts) return showUnavailable();
+    var seq = ++listSeq;
     ctx.titleEl.textContent = 'Trainer Hub';
     ctx.app.innerHTML = '<p class="mute">Loading…</p>';
     loadListData().then(function (data) {
-      if (!ctx || myGen !== gen || parts()[1]) return;
+      if (!ctx || myGen !== gen || seq !== listSeq || parts()[1]) return;
       showList(data.posts, viewerOf(data.viewer), data.requests);
     }, function (err) {
-      if (!ctx || myGen !== gen) return;
+      if (!ctx || myGen !== gen || seq !== listSeq) return;
       showFailure(err);
     });
   }
@@ -596,8 +598,9 @@
     var auth = root.WBAuth;
     if (!auth || !auth.hubPosts) return;
     var myGen = gen;
+    var seq = ++listSeq;
     loadListData().then(function (data) {
-      if (!ctx || myGen !== gen || parts()[1]) return;
+      if (!ctx || myGen !== gen || seq !== listSeq || parts()[1]) return;
       showList(data.posts, viewerOf(data.viewer), data.requests);
     }, function () {});
   }

@@ -46,6 +46,7 @@ assert.ok(auth.indexOf('workouts: Math.max(0, Number(data.workouts) || 0)') !== 
 
 assert.ok(hub.indexOf('hub-reply-meta') !== -1);
 assert.ok(hub.indexOf('unreadReplies') !== -1);
+assert.ok(hub.indexOf('listSeq') !== -1);
 assert.ok(hub.indexOf('refreshLive') !== -1);
 assert.ok(hub.indexOf('hubMarkPostSeen') !== -1);
 assert.ok(hub.indexOf('hubUnreadReplies') !== -1);

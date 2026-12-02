@@ -102,7 +102,16 @@ function badge(page, id) {
       api.messages = function () { return Promise.resolve({ person: null, messages: [] }); };
       api.myHistory = function () { return Promise.resolve({ sets: [], sessions: [], exercises: [] }); };
       api.myShares = function () { return Promise.resolve({ shares: [] }); };
-      api.trainerRequestCount = function () { return Promise.resolve(window.__requests); };
+      api.trainerRequestCount = function () {
+        var n = window.__requests;
+        if (window.__slowRequest) {
+          window.__slowRequest = false;
+          return new Promise(function (resolve) {
+            window.__releaseSlowRequest = function () { resolve(n); };
+          });
+        }
+        return Promise.resolve(n);
+      };
       api.hubPosts = function () {
         return Promise.resolve([{
           id: postId,
@@ -392,6 +401,26 @@ function badge(page, id) {
   await page.waitForFunction(function () {
     return window.__counts.workouts === 0 && !document.querySelector('#workouts-nav .request-count');
   });
+
+  await page.evaluate(function () { location.hash = '#/hub'; });
+  await page.waitForSelector('#hub-list');
+  await page.evaluate(function () {
+    window.__slowRequest = true;
+    window.__requests = 2;
+    window.__hubWatch({ table: 'trainer_requests' });
+  });
+  await page.waitForFunction(function () { return typeof window.__releaseSlowRequest === 'function'; });
+  await page.evaluate(function () {
+    window.__requests = 7;
+    window.__hubWatch({ table: 'hub_replies' });
+  });
+  await page.waitForFunction(function () {
+    var requests = document.querySelector('#hub-requests .request-count');
+    return requests && requests.textContent === '7';
+  });
+  await page.evaluate(function () { window.__releaseSlowRequest(); });
+  await new Promise(function (r) { setTimeout(r, 150); });
+  assert.strictEqual(await page.$eval('#hub-requests .request-count', function (el) { return el.textContent; }), '7');
 
   assert.strictEqual(errors.length, 0, errors.join('\n'));
   await browser.close();
