@@ -5459,7 +5459,7 @@
     if (page === 'messages') return 'messages';
     if (page === 'hub') return 'hub';
     if (page === 'tracking' || page === 'history') return 'tracking';
-    if (page === 'workouts' || page === 'w' || page === 'play' || page === 'view' || page === 'received') return 'workouts';
+    if (page === 'workouts' || page === 'w' || page === 'play' || page === 'view' || page === 'received' || page === 'send' || page === 'circuits') return 'workouts';
     return '';
   }
   function paintNavBadges(counts) {

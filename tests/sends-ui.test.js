@@ -614,13 +614,15 @@ function armSlow() {
   await enthusiast.setViewport({ width: 412, height: 915, isMobile: true, deviceScaleFactor: 2 });
   await install(enthusiast, { id: E, email: 'hempled@gmail.com', membership: 'enthusiast', intended: 'enthusiast' });
   await seed(enthusiast, dataWith([ownWorkout()]));
-  await enthusiast.goto(URL + '#/send');
-  await enthusiast.waitForFunction(function () {
-    return !document.getElementById('send-go') && (document.getElementById('level-note') || document.getElementById('send-locked'));
-  });
+  await enthusiast.goto(URL + '#/account');
   await enthusiast.waitForFunction(function () {
     var badge = document.querySelector('#workouts-nav .request-count');
-    return badge && badge.textContent === '1' && badge.getAttribute('aria-label') === '1 new workout';
+    return location.hash.indexOf('#/account') === 0 && badge && badge.textContent === '1' && badge.getAttribute('aria-label') === '1 new workout';
+  });
+  await enthusiast.goto(URL + '#/send');
+  await enthusiast.waitForFunction(function () {
+    return !document.getElementById('send-go') && (document.getElementById('level-note') || document.getElementById('send-locked'))
+      && !document.querySelector('#workouts-nav .request-count');
   });
   await enthusiast.goto(URL + '#/workouts');
   await enthusiast.waitForFunction(function () {

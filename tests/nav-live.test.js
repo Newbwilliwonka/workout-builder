@@ -29,7 +29,7 @@ assert.strictEqual(app.indexOf('unseenReceivedCount'), -1);
 assert.strictEqual(app.indexOf('paintRequestBadges'), -1);
 assert.strictEqual(app.indexOf('refreshRequestBadges'), -1);
 assert.strictEqual(app.indexOf('trainerRequestCount'), -1);
-assert.ok(app.indexOf("page === 'workouts' || page === 'w' || page === 'play' || page === 'view' || page === 'received'") !== -1);
+assert.ok(app.indexOf("page === 'workouts' || page === 'w' || page === 'play' || page === 'view' || page === 'received' || page === 'send' || page === 'circuits'") !== -1);
 assert.ok(app.indexOf("table === 'hub_replies' || table === 'trainer_requests'") !== -1);
 assert.ok(app.indexOf("['workouts-nav', 'workouts']") !== -1);
 assert.ok(app.indexOf('navHoldQuiet') !== -1);

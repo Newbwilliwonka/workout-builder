@@ -362,6 +362,37 @@ function badge(page, id) {
     return requests && requests.textContent === '9';
   });
 
+  await page.evaluate(function () {
+    window.__counts.workouts = 3;
+    location.hash = '#/send';
+  });
+  await page.waitForFunction(function () {
+    return location.hash.indexOf('#/send') === 0
+      && !document.querySelector('#workouts-nav .request-count')
+      && window.__marks.indexOf('workouts') !== -1;
+  });
+  await page.evaluate(function () {
+    window.__counts.workouts = 5;
+    window.__hubWatch({ table: 'workout_copies' });
+  });
+  await page.waitForFunction(function () {
+    return window.__counts.workouts === 0 && !document.querySelector('#workouts-nav .request-count');
+  });
+  await page.evaluate(function () {
+    window.__counts.workouts = 4;
+    location.hash = '#/circuits';
+  });
+  await page.waitForFunction(function () {
+    return location.hash.indexOf('#/circuits') === 0 && !document.querySelector('#workouts-nav .request-count');
+  });
+  await page.evaluate(function () {
+    window.__counts.workouts = 6;
+    window.__hubWatch({ table: 'workout_copies' });
+  });
+  await page.waitForFunction(function () {
+    return window.__counts.workouts === 0 && !document.querySelector('#workouts-nav .request-count');
+  });
+
   assert.strictEqual(errors.length, 0, errors.join('\n'));
   await browser.close();
   console.log('NAV LIVE UI OK');
