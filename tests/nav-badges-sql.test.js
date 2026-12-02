@@ -7,6 +7,7 @@ const { spawnSync } = require('child_process');
 const root = path.join(__dirname, '..');
 const file = path.join(root, 'supabase/migrations/20261125040000_nav_badges.sql');
 const hubFile = path.join(root, 'supabase/migrations/20261130220000_hub_nav_request_badge.sql');
+const liveFile = path.join(root, 'supabase/migrations/20261202190000_nav_live_badges.sql');
 const sqlText = fs.readFileSync(file, 'utf8');
 const hubSql = fs.readFileSync(hubFile, 'utf8');
 [sqlText, hubSql].forEach(function (text) {
@@ -63,6 +64,7 @@ psql('postgres', 'drop database if exists wb_nav_badges_test;\ncreate database w
 psql('wb_nav_badges_test', `
 do $$ begin create role authenticated nologin; exception when duplicate_object then null; end $$;
 do $$ begin create role anon nologin; exception when duplicate_object then null; end $$;
+do $$ begin create role service_role nologin; exception when duplicate_object then null; end $$;
 create schema if not exists auth;
 create table auth.users (id uuid primary key, email text);
 create or replace function auth.uid() returns uuid language sql stable as $$
@@ -76,6 +78,7 @@ migrations.forEach(function (name) {
   psql('wb_nav_badges_test', null, path.join(root, 'supabase/migrations', name));
 });
 psql('wb_nav_badges_test', null, hubFile);
+psql('wb_nav_badges_test', null, liveFile);
 
 psql('wb_nav_badges_test', `
 do $$
@@ -109,7 +112,7 @@ select set_config('request.jwt.claim.sub', '${C}', false);
 do $$
 declare n int; unread int;
 begin
-  if public.nav_badges() <> '{"messages":0,"hub":0,"tracking":0}'::jsonb then
+  if public.nav_badges() <> '{"messages":0,"hub":0,"tracking":0,"workouts":0}'::jsonb then
     raise exception 'empty badges %', public.nav_badges();
   end if;
 
@@ -271,7 +274,7 @@ begin
   if n <> 0 then raise exception 'opening hub left the request dot %', n; end if;
   red := public.trainer_request_count();
   if red <> 1 then raise exception 'opening hub changed the red count %', red; end if;
-  if public.nav_badges() - 'messages' - 'hub' - 'tracking' <> '{}'::jsonb then
+  if public.nav_badges() - 'messages' - 'hub' - 'tracking' - 'workouts' <> '{}'::jsonb then
     raise exception 'extra badge fields %', public.nav_badges();
   end if;
 end $$;

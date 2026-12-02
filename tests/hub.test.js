@@ -46,6 +46,19 @@ assert.ok(list.indexOf('&lt;script&gt;alert(1)&lt;/script&gt;') !== -1);
 assert.ok(list.indexOf('Client') !== -1);
 assert.ok(list.indexOf('Free Client') !== -1);
 assert.ok(list.indexOf('1 reply') !== -1);
+assert.ok(list.indexOf('hub-reply-meta') !== -1);
+assert.strictEqual(list.indexOf('request-count'), -1);
+
+const unreadCard = H.listHtml([Object.assign({}, nasty, { replyCount: 5, unreadReplies: 2 })]);
+assert.ok(unreadCard.indexOf('5 replies') !== -1);
+assert.ok(unreadCard.indexOf('class="hub-reply-meta"') !== -1);
+assert.ok(unreadCard.indexOf('class="request-count"') !== -1);
+assert.ok(unreadCard.indexOf('aria-label="2 unread replies"') !== -1);
+assert.ok(unreadCard.indexOf('>2</span>') !== -1);
+assert.ok(unreadCard.indexOf('5 replies') < unreadCard.indexOf('aria-label="2 unread replies"'));
+const oneUnread = H.listHtml([Object.assign({}, nasty, { unreadReplies: 1 })]);
+assert.ok(oneUnread.indexOf('aria-label="1 unread reply"') !== -1);
+assert.ok(oneUnread.indexOf('>1</span>') !== -1);
 
 const thread = H.postHtml(Object.assign({ mine: false, reported: false, createdAt: nasty.activityAt }, nasty), [
   {

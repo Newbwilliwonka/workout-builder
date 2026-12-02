@@ -1173,12 +1173,13 @@
         return {
           messages: Math.max(0, Number(data.messages) || 0),
           hub: Math.max(0, Number(data.hub) || 0),
-          tracking: Math.max(0, Number(data.tracking) || 0)
+          tracking: Math.max(0, Number(data.tracking) || 0),
+          workouts: Math.max(0, Number(data.workouts) || 0)
         };
       }, function () { return null; });
     },
     navMarkSeen: function (section) {
-      if (section !== 'messages' && section !== 'hub' && section !== 'tracking') return Promise.resolve(null);
+      if (section !== 'messages' && section !== 'hub' && section !== 'tracking' && section !== 'workouts') return Promise.resolve(null);
       return db().then(function (c) { return c.rpc('nav_mark_seen', { p_section: section }); }).then(function (res) {
         if (!res || res.error) return null;
         return res.data || null;
@@ -1301,9 +1302,28 @@
         return function () { try { c.removeChannel(channel); } catch (e2) {} };
       });
     },
-    // New Hub replies and incoming requests. The row is not used. The caller
-    // re-reads nav_badges() for the signed-in person. No session means no
-    // subscription, so a signed-out page does not listen.
+    hubUnreadReplies: function () {
+      return db().then(function (c) { return c.rpc('hub_unread_replies'); }).then(function (res) {
+        if (!res || res.error || !Array.isArray(res.data)) return [];
+        return res.data.map(function (row) {
+          return {
+            postId: row && (row.post_id || row.postId),
+            unread: Math.max(0, Number(row && row.unread) || 0)
+          };
+        }).filter(function (row) { return row.postId && row.unread; });
+      }, function () { return []; });
+    },
+    hubMarkPostSeen: function (postId) {
+      if (!isUuid(postId)) return Promise.resolve(null);
+      return db().then(function (c) { return c.rpc('hub_mark_post_seen', { p_post: postId }); }).then(function (res) {
+        if (!res || res.error) return null;
+        return res.data || null;
+      }, function () { return null; });
+    },
+    // New Hub replies, requests, messages, shared dashboards, and workout
+    // copies. The row is not used. The caller re-reads nav_badges() for the
+    // signed-in person. No session means no subscription, so a signed-out
+    // page does not listen.
     watchHub: function (handler) {
       return db().then(function (c) {
         if (!c.auth || !c.auth.getSession) return function () {};
@@ -1312,11 +1332,14 @@
           var uid = session && session.user && session.user.id;
           if (!uid) return function () {};
           var channel = c.channel('wb-hub-' + Math.random().toString(36).slice(2));
-          function ping() {
-            try { handler(); } catch (e) {}
+          function ping(payload) {
+            try { handler(payload); } catch (e) {}
           }
           channel.on('postgres_changes', { event: '*', schema: 'public', table: 'hub_replies' }, ping);
           channel.on('postgres_changes', { event: '*', schema: 'public', table: 'trainer_requests' }, ping);
+          channel.on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, ping);
+          channel.on('postgres_changes', { event: '*', schema: 'public', table: 'shared_dashboards' }, ping);
+          channel.on('postgres_changes', { event: '*', schema: 'public', table: 'workout_copies' }, ping);
           channel.subscribe();
           return function () { try { c.removeChannel(channel); } catch (e2) {} };
         });

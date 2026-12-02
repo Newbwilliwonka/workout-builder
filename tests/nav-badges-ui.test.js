@@ -45,7 +45,13 @@ function badge(page, id) {
         var session = { user: { id: userId, email: 'ada@example.com' } };
         if (window.__gateDelay) {
           return new Promise(function (resolve) {
-            window.__releaseGate = function () { resolve(session); };
+            window.__gateResolvers = window.__gateResolvers || [];
+            window.__gateResolvers.push(resolve);
+            window.__releaseGate = function () {
+              var pending = window.__gateResolvers || [];
+              window.__gateResolvers = [];
+              pending.forEach(function (fn) { fn(session); });
+            };
           });
         }
         return Promise.resolve(session);
@@ -148,7 +154,7 @@ function badge(page, id) {
       && document.querySelector('#hub-nav .request-count').textContent === '1'
       && document.querySelector('#tracking-open .request-count').textContent === '3';
   });
-  assert.deepStrictEqual(await page.evaluate(function () { return window.__marks.slice(); }), ['messages']);
+  assert.deepStrictEqual(await page.evaluate(function () { return window.__marks.slice(); }), ['workouts', 'messages']);
 
   await page.evaluate(function () { window.__counts.messages = 4; location.hash = '#/account'; });
   await page.waitForFunction(function () {

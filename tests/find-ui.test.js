@@ -493,17 +493,19 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
   await p.waitForSelector('#messages-nav');
 
   await p.evaluate(function () {
-    window.__countGate = null;
+    window.__countCalls = 0;
     window.__origCount = window.WBAuth.trainerRequestCount;
     window.__origSession = window.WBAuth.session;
     window.__origSignOut = window.WBAuth.signOut;
     window.WBAuth.trainerRequestCount = function () {
-      return new Promise(function (resolve) { window.__countGate = resolve; });
+      window.__countCalls += 1;
+      return Promise.resolve(9);
     };
     location.hash = '#/account';
   });
-  await p.waitForFunction(function () { return typeof window.__countGate === 'function'; });
   await p.waitForSelector('#account-me');
+  await new Promise(function (r) { setTimeout(r, 150); });
+  assert.strictEqual(await p.evaluate(function () { return window.__countCalls; }), 0);
   await p.click('#account-me');
   await p.waitForSelector('#menu-signout');
   await p.evaluate(function () {
@@ -529,8 +531,6 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
     location.hash = '#/workouts';
   });
   await p.waitForSelector('#messages-nav');
-  await p.evaluate(function () { if (window.__countGate) window.__countGate(9); });
-  await new Promise(function (r) { setTimeout(r, 80); });
   assert.strictEqual(await p.evaluate(function () {
     var badge = document.querySelector('#messages-nav .request-count');
     return badge ? badge.textContent : '';
