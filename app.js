@@ -213,9 +213,33 @@
     var id = planPick();
     return id && window.WBMembership ? WBMembership.tier(id) : null;
   }
+  var betaPricingOn = true;
   function planPickLine(tier) {
     if (!tier) return '';
-    return tier.name + ' · ' + WBMembership.priceLine(tier);
+    return tier.name + ' · ' + WBMembership.priceLine(tier, betaPricingOn);
+  }
+  function chargedBeta(profile) {
+    if (window.WBMembership && WBMembership.betaLockValid && WBMembership.betaLockValid(profile)) return true;
+    return betaPricingOn === true;
+  }
+  function betaNoteText() {
+    return betaPricingOn
+      ? 'Beta pricing for the first 100 members.'
+      : 'Standard monthly pricing.';
+  }
+  function loadBetaPricing() {
+    var read = window.WBAuth && WBAuth.betaPricing ? WBAuth.betaPricing() : Promise.resolve(null);
+    return Promise.resolve(read).then(function (on) {
+      if (on !== true && on !== false) return false;
+      if (on === betaPricingOn) return false;
+      betaPricingOn = on;
+      return true;
+    }, function () { return false; });
+  }
+  function refreshBetaPricing(redraw) {
+    loadBetaPricing().then(function (changed) {
+      if (changed && typeof redraw === 'function') redraw();
+    });
   }
   function clearHashParam(name) {
     var hash = '';
@@ -3425,19 +3449,15 @@
     var h = '<div class="sales">';
     h += '<svg class="landing-plans-chevron" viewBox="0 0 12 8" width="12" height="8" aria-hidden="true" focusable="false"><path d="M1 1.2 6 6.2 11 1.2" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     h += '<h2>Simple Plans for Every Coach</h2>';
-    h += '<p class="beta-note">Beta pricing for the first 100 members.</p>';
+    h += '<p class="beta-note">' + esc(betaNoteText()) + '</p>';
     h += '<div class="plan-grid">';
     WBMembership.TIERS.forEach(function (t) {
       h += '<article class="card plan' + (t.recommended ? ' recommended' : '') + '">';
       h += '<div class="row"><h3 class="grow">' + esc(t.name) + '</h3>';
       if (t.recommended) h += '<span class="pill solid">Recommended</span>';
-      if (t.beta) h += '<span class="pill amber">Beta</span>';
+      if (t.beta && betaPricingOn) h += '<span class="pill amber">Beta</span>';
       h += '</div>';
-      h += '<div class="price">';
-      if (t.oldPriceLabel) h += '<span class="was">' + esc(t.oldPriceLabel) + '</span>';
-      h += '<span class="now">' + esc(t.priceLabel) + '</span>';
-      if (t.priceCents) h += '<span class="per">/ month</span>';
-      h += '</div>';
+      h += planPriceHtml(t);
       h += '<p class="value">' + esc(t.value) + '</p>';
       if (t.includes) h += '<p class="includes">' + esc(t.includes) + '</p>';
       h += '<ul>';
@@ -3456,12 +3476,34 @@
     h += '</div></div>';
     return h;
   }
+  function planPriceHtml(t) {
+    var label = t.priceLabel;
+    var cents = t.priceCents;
+    var was = '';
+    if (t.paysInApp && !betaPricingOn) {
+      label = t.standardPriceLabel || t.priceLabel;
+      cents = t.standardPriceCents != null ? t.standardPriceCents : t.priceCents;
+    } else if (t.paysInApp && betaPricingOn && (t.standardPriceLabel || t.oldPriceLabel)) {
+      was = t.standardPriceLabel || t.oldPriceLabel;
+    }
+    var h = '<div class="price">';
+    if (was) h += '<span class="was">' + esc(was) + '</span>';
+    h += '<span class="now">' + esc(label) + '</span>';
+    if (cents) h += '<span class="per">/ month</span>';
+    h += '</div>';
+    return h;
+  }
   function fillLandingPlans() {
     if (!landingEl || !window.WBMembership) return;
     var host = landingEl.querySelector('#landing-plans');
-    if (!host || host.childElementCount) return;
-    host.innerHTML = landingPlansHtml();
+    if (!host) return;
+    function paint() { host.innerHTML = landingPlansHtml(); }
+    if (!host.childElementCount) paint();
     bindLandingPlanClicks();
+    refreshBetaPricing(function () {
+      if (!host.isConnected) return;
+      paint();
+    });
   }
   function bindLandingPlanClicks() {
     if (!landingEl || landingEl.getAttribute('data-plan-clicks')) return;
@@ -3589,7 +3631,7 @@
     h += '<p class="lede">Every plan is defined by what you can do, now and as the next features arrive.</p>';
     var pickedTier = !currentId ? planPickTier() : null;
     if (pickedTier) h += '<p class="note" id="plan-pick">' + esc(planPickLine(pickedTier)) + '</p>';
-    h += '<p class="beta-note">Beta pricing for the first 100 members.</p>';
+    h += '<p class="beta-note">' + esc(betaNoteText()) + '</p>';
     if (returned) h += '<div class="card" id="checkout-note">' + esc(returned) + '</div>';
     if (titleEl) titleEl.textContent = 'Change subscription';
     WBMembership.TIERS.forEach(function (t) {
@@ -3599,14 +3641,10 @@
       var pills = '';
       if (t.recommended) pills += '<span class="pill solid">Recommended</span>';
       if (currentId && t.id === currentId) pills += '<span class="pill blue" id="current-plan">Current plan</span>';
-      if (t.beta) pills += '<span class="pill amber">Beta</span>';
+      if (t.beta && betaPricingOn) pills += '<span class="pill amber">Beta</span>';
       if (pills) h += '<span class="plan-pills">' + pills + '</span>';
       h += '</div>';
-      h += '<div class="price">';
-      if (t.oldPriceLabel) h += '<span class="was">' + esc(t.oldPriceLabel) + '</span>';
-      h += '<span class="now">' + esc(t.priceLabel) + '</span>';
-      if (t.priceCents) h += '<span class="per">/ month</span>';
-      h += '</div>';
+      h += planPriceHtml(t);
       h += '<p class="value">' + esc(t.value) + '</p>';
       if (t.includes) h += '<p class="includes">' + esc(t.includes) + '</p>';
       h += '<ul>';
@@ -3625,8 +3663,8 @@
         h += '<button class="pri" data-billing="portal" style="width:100%;margin-top:16px">Manage billing</button>';
       } else if (stripePaid(profile) && currentId && t.paysInApp && t.id !== currentId) {
         var currentTier = WBMembership.tier(currentId);
-        var mine = WBMembership.payable(currentTier, profile.beta_locked === true);
-        var next = WBMembership.payable(t, profile.beta_locked === true);
+        var mine = WBMembership.payable(currentTier, chargedBeta(profile));
+        var next = WBMembership.payable(t, chargedBeta(profile));
         if (mine && next) {
           var higher = next.cents > mine.cents;
           var verb = higher ? 'Upgrade to ' : 'Switch to ';
@@ -3641,6 +3679,10 @@
     if (locked) h += '<button class="linkish" type="button" id="level-signout">Sign out</button>';
     h += '</div>';
     app.innerHTML = h;
+    refreshBetaPricing(function () {
+      if (hashPage() !== 'subscriptions') return;
+      drawSubscriptions(session, profile, message, isError, conn, locked);
+    });
     if (returned) clearHashParam('checkout');
     refreshRequestBadges();
     if (!session) backBtn.hidden = true;
@@ -3694,7 +3736,7 @@
       var target = WBMembership.tier(btn.getAttribute('data-switch'));
       if (!target) return;
       var higher = btn.getAttribute('data-switch-dir') === 'up';
-      var price = WBMembership.payable(target, profile && profile.beta_locked === true);
+      var price = WBMembership.payable(target, chargedBeta(profile));
       var label = price ? price.label : '';
       var title = (higher ? 'Upgrade to ' : 'Switch to ') + target.name + ', ' + label + ' / month';
       var body = higher
@@ -5000,7 +5042,9 @@
       detail = 'Free';
     } else if (tier && tier.paysInApp && (paid || activePaid)) {
       name = tier.name;
-      if (tier.priceLabel) detail = tier.priceLabel + ' / month';
+      var price = window.WBMembership && WBMembership.payable ? WBMembership.payable(tier, chargedBeta(profile)) : null;
+      if (price && price.label) detail = price.label + ' / month';
+      else if (tier.priceLabel) detail = tier.priceLabel + ' / month';
     } else if (tier) {
       name = tier.name;
     }
@@ -5812,6 +5856,7 @@
     var queueRows = Array.isArray(queue) ? queue : [];
     var accountRows = Array.isArray(accounts) ? accounts : [];
     var h = '<div class="admin-page">';
+    h += '<section id="beta-pricing-section"><div class="sec">Beta pricing</div><div id="beta-pricing-body"><p class="mute" id="beta-pricing-loading">Loading…</p></div></section>';
     h += '<section id="access-section">';
     if (accounts && accounts.__err) {
       h += '<div class="errs" id="access-admin-error">' + esc((accounts.__err && accounts.__err.message) || 'Could not load accounts.') + '</div>';
@@ -5836,7 +5881,10 @@
     if (window.WBFeedback) h += WBFeedback.sectionShell();
     h += '</div>';
     app.innerHTML = h;
+    loadBetaCard();
     app.onclick = function (e) {
+      var betaBtn = e.target.closest && e.target.closest('[data-beta]');
+      if (betaBtn && !betaBtn.disabled) return onBetaClick(betaBtn);
       if (window.WBFeedback && WBFeedback.onAdminClick(e)) return;
       var accessBtn = e.target.closest('[data-access]');
       if (accessBtn && !accessBtn.disabled) {
@@ -5876,6 +5924,81 @@
     app.onchange = function (e) {
       if (window.WBFeedback && WBFeedback.onAdminChange(e)) return;
     };
+  }
+  function paintBetaUnavailable() {
+    var body = document.getElementById('beta-pricing-body');
+    if (!body) return;
+    body.innerHTML = '<div class="card" id="beta-pricing-wait"><div class="name">Not available yet</div><p class="mute">Beta pricing is not available yet. Apply the Beta pricing SQL in the Supabase SQL editor.</p></div>';
+  }
+  function paintBetaCard(status) {
+    var body = document.getElementById('beta-pricing-body');
+    if (!body || !status) return;
+    var on = status.beta_enabled !== false;
+    var count = status.locked_count;
+    var limit = status.lock_limit || 100;
+    var h = '<article class="card" id="beta-pricing-card">';
+    h += '<div class="name">Beta pricing <span class="pill' + (on ? ' amber' : '') + '" id="beta-pricing-status">' + (on ? 'On' : 'Off') + '</span></div>';
+    if (count != null) h += '<p class="mute" id="beta-locked-count">Locked Beta ' + esc(String(count)) + ' / ' + esc(String(limit)) + '</p>';
+    h += '<p class="mute">' + (on
+      ? 'New members pay the Beta price. The first 100 keep it for life.'
+      : 'New members pay the standard price. Locked members keep the Beta rate.') + '</p>';
+    h += '<div class="actions admin-halves">';
+    if (on) h += '<button type="button" class="sm" id="beta-pricing-toggle" data-beta="off">Turn off</button>';
+    else h += '<button type="button" class="pri sm" id="beta-pricing-toggle" data-beta="on">Turn on</button>';
+    h += '</div></article>';
+    body.innerHTML = h;
+  }
+  function loadBetaCard() {
+    if (!WBAuth.betaPricingStatus) return paintBetaUnavailable();
+    Promise.resolve().then(function () { return WBAuth.betaPricingStatus(); }).then(function (status) {
+      if (hashPage() !== 'admin') return;
+      paintBetaCard(status || {});
+    }, function (err) {
+      if (hashPage() !== 'admin') return;
+      var missing = err && /not available|schema cache|could not find|PGRST/i.test((err && err.message) || '');
+      if (missing) return paintBetaUnavailable();
+      var body = document.getElementById('beta-pricing-body');
+      if (!body) return;
+      body.innerHTML = '<div class="errs" id="beta-pricing-error">' + esc((err && err.message) || 'Could not load Beta pricing.') + '</div>';
+    });
+  }
+  function closeBetaOff() {
+    var layer = document.getElementById('beta-off-confirm');
+    if (layer) layer.remove();
+  }
+  function openBetaOff() {
+    if (document.getElementById('beta-off-confirm')) return;
+    var h = '<div class="pl-modal" id="beta-off-confirm" role="dialog" aria-modal="true" aria-labelledby="beta-off-title">';
+    h += '<div class="card"><h3 id="beta-off-title">Turn Beta pricing off?</h3>';
+    h += '<p class="mute">Unlocked members on a Beta price move to the standard price at their next renewal. There is no mid-cycle charge. Locked Beta-for-life members keep their rate.</p>';
+    h += '<button type="button" class="pri" id="beta-off-yes" data-beta="confirm-off">Turn Beta off</button>';
+    h += '<button type="button" id="beta-off-no" data-beta="cancel-off">Cancel</button></div></div>';
+    app.insertAdjacentHTML('beforeend', h);
+  }
+  function applyBetaMode(enabled) {
+    var yes = document.getElementById('beta-off-yes');
+    var toggle = document.getElementById('beta-pricing-toggle');
+    if (yes) yes.disabled = true;
+    if (toggle) toggle.disabled = true;
+    var run = WBAuth.setBetaMode ? WBAuth.setBetaMode(enabled) : Promise.reject(new Error('Beta pricing could not be changed.'));
+    Promise.resolve(run).then(function () {
+      renderAdmin();
+    }, function (err) {
+      if (yes) yes.disabled = false;
+      if (toggle) toggle.disabled = false;
+      var host = document.getElementById('beta-pricing-section');
+      if (!host) return;
+      var old = document.getElementById('beta-pricing-error');
+      if (old) old.remove();
+      host.insertAdjacentHTML('beforeend', '<div class="errs" id="beta-pricing-error">' + esc((err && err.message) || 'Beta pricing could not be changed.') + '</div>');
+    });
+  }
+  function onBetaClick(button) {
+    var action = button.getAttribute('data-beta');
+    if (action === 'off') return openBetaOff();
+    if (action === 'cancel-off') return closeBetaOff();
+    if (action === 'confirm-off') return applyBetaMode(false);
+    if (action === 'on') return applyBetaMode(true);
   }
   function paintHubCount(n) {
     var badge = document.getElementById('hub-report-count');

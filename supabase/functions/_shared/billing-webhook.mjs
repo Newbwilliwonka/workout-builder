@@ -46,6 +46,24 @@ function metaUser(meta) {
   return id && UUID.test(String(id)) ? String(id) : null
 }
 
+function flagOn(value) {
+  return value === true || value === 'true'
+}
+
+// Checkout writes lock_eligible on the subscription. A Beta price without
+// that flag is floating Beta and does not become a for-life lock.
+function lockEligibleOf(invoice, subscription) {
+  const parent = invoice && invoice.parent && invoice.parent.subscription_details
+  const sources = [
+    parent && parent.metadata,
+    subscription && typeof subscription === 'object' ? subscription.metadata : null
+  ]
+  for (let i = 0; i < sources.length; i++) {
+    if (sources[i] && flagOn(sources[i].lock_eligible)) return true
+  }
+  return false
+}
+
 function subscriptionPrice(subscription) {
   const items = subscription && subscription.items && subscription.items.data
   const item = items && items[0]
@@ -493,7 +511,7 @@ async function dispatch(stripe, db, event, log) {
       p_customer_id: customerId,
       p_subscription_id: paidSubId,
       p_period_end: period,
-      p_beta: parsed.tier === 'beta'
+      p_beta: parsed.tier === 'beta' && lockEligibleOf(object, periodSource)
     })
     const payer = row.stripe_customer_id || customerId
     let keptId = paidSubId

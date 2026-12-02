@@ -998,6 +998,41 @@
         return res.data;
       }, function (err) { throw verificationError(err); });
     },
+    betaPricing: function () {
+      return db().then(function (c) {
+        if (!c || !c.rpc) return null;
+        return c.rpc('beta_mode_enabled');
+      }).then(function (res) {
+        if (!res || res.error) return null;
+        if (res.data === true || res.data === false) return res.data;
+        return null;
+      }, function () { return null; });
+    },
+    betaPricingStatus: function () {
+      return db().then(function (c) {
+        if (!c || !c.rpc) throw new Error('Beta pricing is not available yet.');
+        return c.rpc('beta_pricing_status');
+      }).then(function (res) {
+        if (!res || res.error) {
+          var err = new Error((res && res.error && res.error.message) || 'Beta pricing is not available yet.');
+          throw err;
+        }
+        return res.data || {};
+      });
+    },
+    setBetaMode: function (enabled) {
+      var fallback = 'Beta pricing could not be changed.';
+      return db().then(function (c) {
+        if (!c.functions || !c.functions.invoke) throw new Error(fallback);
+        return c.functions.invoke('set-beta-mode', { body: { enabled: enabled === true } });
+      }).then(function (res) {
+        if (res && !res.error && res.data && res.data.beta_enabled === enabled) return res.data;
+        var message = (res && res.data && res.data.error) || (res && res.error && res.error.message) || fallback;
+        throw new Error(message);
+      }, function () {
+        throw new Error(fallback);
+      });
+    },
     startCheckout: function (planId) {
       return callBilling('create-checkout-session', { plan: planId }, 'Checkout could not be started.');
     },

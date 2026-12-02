@@ -96,7 +96,9 @@ assert.ok(plans.indexOf('<h2>' + PLANS_HEADING + '</h2>') !== -1);
 assert.ok(plans.indexOf('landing-plans-chevron') < plans.indexOf('<h2>' + PLANS_HEADING + '</h2>'));
 assert.strictEqual(plans.indexOf('Choose how you want to train'), -1);
 assert.strictEqual(plans.indexOf('Every plan is defined'), -1);
-assert.ok(plans.indexOf('Beta pricing for the first 100 members.') !== -1);
+assert.ok(plans.indexOf('betaNoteText()') !== -1);
+assert.ok(appSrc.indexOf('Beta pricing for the first 100 members.') !== -1);
+assert.ok(appSrc.indexOf('Standard monthly pricing.') !== -1);
 assert.ok(appSrc.indexOf('<h2>Choose how you want to train</h2>') !== -1);
 assert.ok(appSrc.indexOf('Every plan is defined by what you can do, now and as the next features arrive.') !== -1);
 Mem.TIERS.forEach(function (tier) {

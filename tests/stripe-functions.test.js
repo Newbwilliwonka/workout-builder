@@ -111,6 +111,7 @@ function dbMock(setup) {
       calls.push([name, args]);
       if (setup.failRpc === name) throw new Error(setup.failMessage || 'failed');
       if (name === 'beta_paid_count') return setup.betaCount == null ? 0 : setup.betaCount;
+      if (name === 'beta_mode_enabled') return setup.betaEnabled !== false;
       if (name === 'checkout_claim') return setup.claim || { granted: true };
       if (name === 'billing_write') {
         if (typeof setup.billingWrite === 'function') return setup.billingWrite(args);
@@ -218,6 +219,8 @@ async function main() {
   assert.strictEqual(params.metadata.user_id, USER);
   assert.strictEqual(params.metadata.plan, 'enthusiast');
   assert.strictEqual(params.metadata.tier, 'beta');
+  assert.strictEqual(params.metadata.lock_eligible, 'true');
+  assert.strictEqual(params.subscription_data.metadata.lock_eligible, 'true');
   assert.strictEqual(params.subscription_data.metadata.supabase_user_id, USER);
   assert.strictEqual(params.subscription_data.metadata.plan, 'enthusiast');
   assert.strictEqual(params.subscription_data.metadata.tier, 'beta');
@@ -243,9 +246,10 @@ async function main() {
     testMode: 'true',
     now: function () { return Date.parse('2026-11-25T18:00:00Z'); }
   });
-  assert.ok(names(locked.calls).indexOf('beta_paid_count') === -1);
+  assert.ok(names(locked.calls).indexOf('beta_paid_count') !== -1);
   assert.ok(names(locked.calls).indexOf('beta_reservation_hold') === -1);
   const lockedSession = lockedStripe.calls.filter(function (row) { return row[0] === 'sessions.create'; })[0][1];
+  assert.strictEqual(lockedSession.metadata.lock_eligible, 'true');
   assert.strictEqual(lockedSession.line_items[0].price, 'price_from_trainer_beta_monthly');
   assert.ok(names(locked.calls).indexOf('apply_stripe_membership') !== -1);
   assert.strictEqual(lockedStripe.calls.filter(function (row) { return row[0] === 'customers.create'; })[0][1].metadata.user_id, USER);
@@ -265,8 +269,77 @@ async function main() {
     now: function () { return Date.parse('2026-11-25T18:00:00Z'); }
   });
   const standardSession = standardStripe.calls.filter(function (row) { return row[0] === 'sessions.create'; })[0][1];
-  assert.strictEqual(standardSession.line_items[0].price, 'price_from_master_trainer_standard_monthly');
-  assert.strictEqual(standardSession.metadata.tier, 'standard');
+  assert.strictEqual(standardSession.line_items[0].price, 'price_from_master_trainer_beta_monthly');
+  assert.strictEqual(standardSession.metadata.tier, 'beta');
+  assert.strictEqual(standardSession.metadata.lock_eligible, 'false');
+
+  const betaOff = dbMock({
+    profile: { access_approved: true, beta_locked: false, stripe_customer_id: 'cus_Existing1' },
+    betaCount: 4,
+    betaEnabled: false
+  });
+  const betaOffStripe = stripeMock();
+  await checkout.createCheckoutSession({
+    stripe: betaOffStripe,
+    db: betaOff,
+    userId: USER,
+    plan: 'master_trainer',
+    secretKey: TEST_KEY,
+    testMode: 'true',
+    now: function () { return Date.parse('2026-11-25T18:00:00Z'); }
+  });
+  const betaOffSession = betaOffStripe.calls.filter(function (row) { return row[0] === 'sessions.create'; })[0][1];
+  assert.strictEqual(betaOffSession.line_items[0].price, 'price_from_master_trainer_standard_monthly');
+  assert.strictEqual(betaOffSession.metadata.tier, 'standard');
+  assert.strictEqual(betaOffSession.metadata.lock_eligible, 'true');
+
+  const graceNow = Date.parse('2026-11-25T18:00:00Z');
+  const expiredLock = dbMock({
+    profile: {
+      access_approved: true,
+      beta_locked: true,
+      plan_ended_at: '2026-11-10T18:00:00Z',
+      stripe_customer_id: 'cus_Existing1'
+    },
+    betaEnabled: false,
+    betaCount: 3
+  });
+  const expiredStripe = stripeMock();
+  await checkout.createCheckoutSession({
+    stripe: expiredStripe,
+    db: expiredLock,
+    userId: USER,
+    plan: 'trainer',
+    secretKey: TEST_KEY,
+    testMode: 'true',
+    now: function () { return graceNow; }
+  });
+  const expiredSession = expiredStripe.calls.filter(function (row) { return row[0] === 'sessions.create'; })[0][1];
+  assert.strictEqual(expiredSession.metadata.tier, 'standard');
+
+  const stillLocked = dbMock({
+    profile: {
+      access_approved: true,
+      beta_locked: true,
+      plan_ended_at: '2026-11-11T18:00:00Z',
+      stripe_customer_id: 'cus_Existing1'
+    },
+    betaEnabled: false,
+    betaCount: 100
+  });
+  const stillStripe = stripeMock();
+  await checkout.createCheckoutSession({
+    stripe: stillStripe,
+    db: stillLocked,
+    userId: USER,
+    plan: 'trainer',
+    secretKey: TEST_KEY,
+    testMode: 'true',
+    now: function () { return graceNow; }
+  });
+  const stillSession = stillStripe.calls.filter(function (row) { return row[0] === 'sessions.create'; })[0][1];
+  assert.strictEqual(stillSession.line_items[0].price, 'price_from_trainer_beta_monthly');
+  assert.strictEqual(stillSession.metadata.lock_eligible, 'false');
   assert.ok(names(standard.calls).indexOf('beta_reservation_attach') === -1);
 
   const failing = dbMock({
@@ -308,7 +381,7 @@ async function main() {
           id: 'in_001',
           customer: 'cus_Existing1',
           period_end: Date.parse('2026-12-25T00:00:00Z') / 1000,
-          parent: { subscription_details: { subscription: 'sub_payer001', metadata: { supabase_user_id: USER } } },
+          parent: { subscription_details: { subscription: 'sub_payer001', metadata: { supabase_user_id: USER, lock_eligible: 'true' } } },
           lines: { data: [{ type: 'subscription', amount: 999, proration: false, period: { end: Date.parse('2026-12-25T00:00:00Z') / 1000 }, pricing: { price_details: { price: { id: 'price_1', lookup_key: 'enthusiast_beta_monthly' } } } }] }
         }
       }
@@ -862,9 +935,9 @@ async function main() {
                   id: 'sub_payer001',
                   current_period_end: Date.parse('2027-01-15T00:00:00Z') / 1000,
                   items: { data: [{ price: { id: 'price_new', lookup_key: 'trainer_beta_monthly' }, current_period_end: lineEnd }] },
-                  metadata: { supabase_user_id: USER }
+                  metadata: { supabase_user_id: USER, lock_eligible: 'true' }
                 },
-                metadata: { supabase_user_id: USER }
+                metadata: { supabase_user_id: USER, lock_eligible: 'true' }
               }
             },
             lines: {
@@ -1984,7 +2057,8 @@ async function main() {
   assert.deepStrictEqual(update[2].items, [{ id: 'si_current', price: 'price_from_master_trainer_beta_monthly', quantity: 1 }]);
   assert.strictEqual(update[3].idempotencyKey, 'change-' + USER + '-' + TOKEN);
   assert.ok(names(betaSwitch.calls).indexOf('refunds.create') === -1);
-  assert.ok(names(betaDb.calls).indexOf('beta_paid_count') === -1);
+  assert.ok(names(betaDb.calls).indexOf('beta_paid_count') !== -1);
+  assert.strictEqual(update[2].metadata.lock_eligible, 'true');
   assert.ok(names(betaDb.calls).indexOf('checkout_claim_release') !== -1);
   const clearedBySwitch = betaDb.calls.filter(function (row) { return row[0] === 'set_subscription_cancel'; })[0][1];
   assert.strictEqual(clearedBySwitch.p_subscription_id, 'sub_payer001');
@@ -2093,7 +2167,7 @@ async function main() {
   const standardSwitch = changeStripe([subOn('trainer', 'standard')]);
   await change.changeSubscription({
     stripe: standardSwitch,
-    db: changeDb(Object.assign({}, payer, { beta_locked: false })),
+    db: changeDb(Object.assign({}, payer, { beta_locked: false }), { betaEnabled: false }),
     userId: USER,
     plan: 'enthusiast',
     secretKey: TEST_KEY,
@@ -2667,7 +2741,7 @@ async function main() {
         data: {
           object: {
             customer: 'cus_Existing1',
-            parent: { subscription_details: { subscription: 'sub_payer001', metadata: { user_id: USER } } },
+            parent: { subscription_details: { subscription: 'sub_payer001', metadata: { user_id: USER, lock_eligible: 'true' } } },
             lines: {
               data: [{
                 amount: 1999,
@@ -2829,6 +2903,194 @@ async function main() {
   assert.ok(names(staleUpdated.calls).indexOf('apply_stripe_membership') === -1);
   assert.ok(names(staleUpdated.calls).indexOf('billing_write') === -1);
   assert.ok(staleUpdatedStripe.calls.filter(function (row) { return row[0] === 'subscriptions.cancel'; }).length === 0);
+
+  const floating = changeStripe([subOn('trainer', 'standard')]);
+  await change.changeSubscription({
+    stripe: floating,
+    db: changeDb(Object.assign({}, payer, { beta_locked: false }), { betaCount: 140, betaEnabled: true }),
+    userId: USER,
+    plan: 'enthusiast',
+    secretKey: TEST_KEY,
+    testMode: 'true'
+  });
+  assert.deepStrictEqual(floating.calls[1][1].lookup_keys, ['enthusiast_beta_monthly']);
+  const floatingUpdate = floating.calls.filter(function (row) { return row[0] === 'subscriptions.update'; })[0];
+  assert.strictEqual(floatingUpdate[2].metadata.lock_eligible, 'false');
+
+  const expiredChange = changeStripe([subOn('trainer', 'beta')]);
+  await change.changeSubscription({
+    stripe: expiredChange,
+    db: changeDb(Object.assign({}, payer, {
+      beta_locked: true,
+      plan_ended_at: '2026-11-01T18:00:00Z'
+    }), { betaEnabled: false, betaCount: 2 }),
+    userId: USER,
+    plan: 'enthusiast',
+    secretKey: TEST_KEY,
+    testMode: 'true',
+    now: function () { return Date.parse('2026-11-25T18:00:00Z'); }
+  });
+  assert.deepStrictEqual(expiredChange.calls[1][1].lookup_keys, ['enthusiast_standard_monthly']);
+
+  const floatingPaid = eventDb();
+  await webhook.handleWebhook({
+    stripe: stripeMock(),
+    secretKey: TEST_KEY,
+    testMode: 'true',
+    webhookSecret: 'whsec_' + 'example',
+    rawBody: '{}',
+    signature: 'good',
+    constructEvent: function () {
+      return {
+        id: 'evt_float_beta',
+        type: 'invoice.paid',
+        data: {
+          object: {
+            customer: 'cus_Existing1',
+            parent: { subscription_details: { subscription: 'sub_payer001', metadata: { supabase_user_id: USER, lock_eligible: 'false' } } },
+            lines: { data: [{ type: 'subscription', amount: 999, proration: false, pricing: { price_details: { price: { id: 'price_beta', lookup_key: 'enthusiast_beta_monthly' } } } }] }
+          }
+        }
+      };
+    },
+    db: floatingPaid
+  });
+  assert.strictEqual(floatingPaid.calls.filter(function (row) { return row[0] === 'billing_write'; })[0][1].p_beta, false);
+
+  const betaMode = await import(path.join(shared, 'billing-beta-mode.mjs'));
+  await assert.rejects(function () {
+    return betaMode.setBetaMode({
+      stripe: stripeMock(),
+      secretKey: TEST_KEY,
+      testMode: 'true',
+      enabled: 'yes',
+      db: { applyMode: async function () { throw new Error('should not write'); } }
+    });
+  }, /Choose Beta on or off/);
+
+  const betaDenied = [];
+  await assert.rejects(function () {
+    return betaMode.setBetaMode({
+      stripe: stripeMock(),
+      secretKey: TEST_KEY,
+      testMode: 'true',
+      enabled: false,
+      db: {
+        applyMode: async function () {
+          betaDenied.push('apply');
+          throw new guard.BillingError('Only the admin can change Beta pricing.', 403);
+        }
+      }
+    });
+  }, function (err) {
+    assert.strictEqual(err.status, 403);
+    return true;
+  });
+  assert.deepStrictEqual(betaDenied, ['apply']);
+
+  function betaSub(id, plan, status, locked) {
+    return {
+      id: id,
+      status: status,
+      metadata: { supabase_user_id: USER },
+      items: { data: [{ id: 'si_' + id, quantity: 1, price: { id: 'price_beta_' + plan } }] }
+    };
+  }
+  const seenProfiles = {
+    sub_locked: { id: 'p1', beta_locked: true },
+    sub_open: { id: 'p2', beta_locked: false },
+    sub_trial: { id: 'p3', beta_locked: false }
+  };
+  const listed = { calls: [] };
+  const pages = {
+    'price_beta_enthusiast:active': [
+      { data: [betaSub('sub_locked', 'enthusiast', 'active', true), betaSub('sub_page', 'enthusiast', 'active', false)], has_more: true },
+      { data: [betaSub('sub_open', 'enthusiast', 'active', false)], has_more: false }
+    ]
+  };
+  seenProfiles.sub_page = { id: 'p4', beta_locked: false };
+  const betaStripe = {
+    calls: [],
+    moved: {},
+    prices: {
+      list: async function (params) {
+        const key = params.lookup_keys[0];
+        const tier = key.indexOf('_beta_') !== -1 ? 'beta' : 'standard';
+        const plan = key.split('_')[0] === 'master' ? 'master_trainer' : key.split('_')[0];
+        const id = 'price_' + tier + '_' + plan;
+        return { data: [{ id: id, lookup_key: key }] };
+      }
+    },
+    subscriptions: {
+      list: async function (params) {
+        listed.calls.push(params);
+        const key = params.price + ':' + params.status;
+        const bucket = pages[key] || [];
+        const page = !params.starting_after ? (bucket[0] || { data: [], has_more: false }) : (bucket[1] || { data: [], has_more: false });
+        return {
+          has_more: page.has_more,
+          data: (page.data || []).filter(function (row) { return !betaStripe.moved[row.id]; })
+        };
+      },
+      update: async function (id, params, opts) {
+        betaStripe.calls.push(['subscriptions.update', id, params, opts]);
+        betaStripe.moved[id] = true;
+        return { id: id, status: 'active' };
+      }
+    }
+  };
+  const modeDb = {
+    writes: [],
+    applyMode: async function (enabled) { modeDb.writes.push(enabled); },
+    profileForSubscription: async function (sub) { return seenProfiles[sub.id] || null; }
+  };
+  const turnedOff = await betaMode.setBetaMode({
+    stripe: betaStripe,
+    secretKey: TEST_KEY,
+    testMode: 'true',
+    enabled: false,
+    db: modeDb
+  });
+  assert.deepStrictEqual(modeDb.writes, [false]);
+  assert.strictEqual(turnedOff.body.beta_enabled, false);
+  assert.strictEqual(turnedOff.body.moved, 2);
+  const movedIds = betaStripe.calls.map(function (row) { return row[1]; });
+  assert.deepStrictEqual(movedIds.sort(), ['sub_open', 'sub_page']);
+  betaStripe.calls.forEach(function (row) {
+    assert.strictEqual(row[2].proration_behavior, 'none');
+    assert.ok(!Object.prototype.hasOwnProperty.call(row[2], 'payment_method_types'));
+    assert.ok(row[3].idempotencyKey.indexOf('beta-off-') === 0);
+  });
+  assert.ok(listed.calls.some(function (params) { return params.starting_after === 'sub_page'; }));
+  const turnedOn = await betaMode.setBetaMode({
+    stripe: betaStripe,
+    secretKey: TEST_KEY,
+    testMode: 'true',
+    enabled: true,
+    db: modeDb
+  });
+  assert.deepStrictEqual(turnedOn.body, { beta_enabled: true, moved: 0 });
+  const betaAgain = await betaMode.setBetaMode({
+    stripe: betaStripe,
+    secretKey: TEST_KEY,
+    testMode: 'true',
+    enabled: false,
+    db: modeDb
+  });
+  assert.strictEqual(betaAgain.body.moved, 0);
+
+  const modeSrc = fs.readFileSync(path.join(__dirname, '..', 'supabase/functions/set-beta-mode/index.ts'), 'utf8');
+  assert.ok(modeSrc.indexOf('set_beta_enabled') !== -1);
+  assert.ok(modeSrc.indexOf('private.is_admin') !== -1);
+  assert.ok(modeSrc.indexOf("proration_behavior: 'none'") === -1);
+  assert.ok(fs.readFileSync(path.join(shared, 'billing-beta-mode.mjs'), 'utf8').indexOf("proration_behavior: 'none'") !== -1);
+  assert.ok(checkoutSrc.indexOf('plan_ended_at') !== -1);
+  assert.ok(changeSrc.indexOf('plan_ended_at') !== -1);
+  assert.ok(checkoutSrc.indexOf('profile.access_approved !== true') === -1);
+  assert.ok(fs.readFileSync(path.join(shared, 'billing-checkout.mjs'), 'utf8').indexOf('profile.access_approved !== true') !== -1);
+  assert.ok(fs.readFileSync(path.join(shared, 'billing-change.mjs'), 'utf8').indexOf('profile.access_approved !== true') !== -1);
+  assert.ok(fs.readFileSync(path.join(shared, 'billing-portal.mjs'), 'utf8').indexOf('profile.access_approved !== true') !== -1);
+  assert.ok(/\[functions\.set-beta-mode\][\s\S]*verify_jwt = true/.test(config));
 
   const webhookBody = fs.readFileSync(path.join(shared, 'billing-webhook.mjs'), 'utf8');
   assert.ok(webhookBody.indexOf('TODO(email): Send the end-of-plan email once an email service is chosen.') !== -1);

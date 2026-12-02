@@ -1,14 +1,15 @@
 import { BillingError, assertStripeKeyAllowed } from './billing-guard.mjs'
 import {
+  BETA_LOCK_LIMIT,
   CANCEL_URL,
   INTEGRATION_ID,
   SUCCESS_URL,
+  betaLockValid,
   isPlan,
   lookupKey
 } from './billing-plans.mjs'
 
 const OPEN_SUBSCRIPTION = { active: true, trialing: true }
-const BETA_LIMIT = 100
 const RECENT_SECONDS = 30 * 60
 const ALREADY = 'You already have a subscription. Use Manage billing to change it.'
 const STARTING = 'Checkout is starting, try again in a moment.'
@@ -89,11 +90,13 @@ async function listOpen(stripe, customerId) {
   return rows
 }
 
-function sameOffer(session, plan, tier) {
+function sameOffer(session, plan, tier, lockEligible) {
   const meta = (session && session.metadata) || {}
   if (!meta.plan) return true
   if (meta.plan !== plan) return false
   if (meta.tier && meta.tier !== tier) return false
+  const flag = lockEligible ? 'true' : 'false'
+  if (meta.lock_eligible && meta.lock_eligible !== flag) return false
   return true
 }
 
@@ -172,12 +175,12 @@ function sleep(ms) {
   return new Promise(function (resolve) { setTimeout(resolve, ms) })
 }
 
-async function waitForOffer(stripe, customerId, plan, tier, step, limit) {
+async function waitForOffer(stripe, customerId, plan, tier, lockEligible, step, limit) {
   const started = Date.now()
   do {
     const open = byCreated(await listOpen(stripe, customerId))
     for (let i = 0; i < open.length; i++) {
-      if (sameOffer(open[i], plan, tier) && open[i].url) return open[i].url
+      if (sameOffer(open[i], plan, tier, lockEligible) && open[i].url) return open[i].url
     }
     if (Date.now() - started >= limit) return null
     await sleep(step)
@@ -214,6 +217,23 @@ export function planFromBody(body) {
   return typeof plan === 'string' ? plan : ''
 }
 
+// Locked members keep the Beta price until the 14-day grace expires.
+// Everyone else pays Beta only while Beta pricing is on.
+export async function priceOffer(db, profile, nowMs) {
+  let tier = 'standard'
+  if (betaLockValid(profile, nowMs)) {
+    tier = 'beta'
+  } else {
+    const enabled = await db.rpc('beta_mode_enabled')
+    if (enabled === true) tier = 'beta'
+  }
+  const paid = countOf(await db.rpc('beta_paid_count'))
+  return {
+    tier: tier,
+    lockEligible: paid < BETA_LOCK_LIMIT
+  }
+}
+
 export async function createCheckoutSession(input) {
   const stripe = input.stripe
   const db = input.db
@@ -236,13 +256,9 @@ export async function createCheckoutSession(input) {
   }
 
   const now = typeof input.now === 'function' ? input.now() : Date.now()
-  let tier = 'standard'
-  if (profile.beta_locked === true) {
-    tier = 'beta'
-  } else {
-    const paid = countOf(await db.rpc('beta_paid_count'))
-    tier = paid < BETA_LIMIT ? 'beta' : 'standard'
-  }
+  const offer = await priceOffer(db, profile, now)
+  const tier = offer.tier
+  const lockEligible = offer.lockEligible
 
   const timing = waitTiming(input)
   let ownClaim = false
@@ -263,7 +279,7 @@ export async function createCheckoutSession(input) {
         ownClaim = true
         claimToken = claim.token || null
       } else {
-        const waiting = await waitForOffer(stripe, customer, plan, tier, timing.step, timing.limit)
+        const waiting = await waitForOffer(stripe, customer, plan, tier, lockEligible, timing.step, timing.limit)
         if (waiting) return { status: 200, body: { url: waiting } }
         throw new BillingError(STARTING, 409)
       }
@@ -276,7 +292,7 @@ export async function createCheckoutSession(input) {
     const same = []
     const other = []
     for (let i = 0; i < open.length; i++) {
-      if (sameOffer(open[i], plan, tier)) same.push(open[i])
+      if (sameOffer(open[i], plan, tier, lockEligible)) same.push(open[i])
       else other.push(open[i])
     }
     if (same.length) {
@@ -290,7 +306,8 @@ export async function createCheckoutSession(input) {
     const metadata = {
       user_id: userId,
       plan: plan,
-      tier: tier
+      tier: tier,
+      lock_eligible: lockEligible ? 'true' : 'false'
     }
     const session = await stripe.checkout.sessions.create({
       mode: 'subscription',
@@ -309,7 +326,8 @@ export async function createCheckoutSession(input) {
           user_id: userId,
           supabase_user_id: userId,
           plan: plan,
-          tier: tier
+          tier: tier,
+          lock_eligible: lockEligible ? 'true' : 'false'
         }
       }
     })

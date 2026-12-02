@@ -1,5 +1,6 @@
 import { BillingError, assertStripeKeyAllowed } from './billing-guard.mjs'
 import { isPlan, lookupKey } from './billing-plans.mjs'
+import { priceOffer } from './billing-checkout.mjs'
 import { resolvePricePlan } from './billing-price.mjs'
 import { syncAppliedSubscription } from './billing-webhook.mjs'
 
@@ -168,7 +169,10 @@ export async function changeSubscription(input) {
   const customerId = profile.stripe_customer_id
   if (!customerId) throw new BillingError(NO_SUB, 409)
 
-  const tier = profile.beta_locked === true ? 'beta' : 'standard'
+  const now = typeof input.now === 'function' ? input.now() : Date.now()
+  const offer = await priceOffer(input.db, profile, now)
+  const tier = offer.tier
+  const lockEligible = offer.lockEligible
   let ownClaim = false
   let claimToken = null
   try {
@@ -212,7 +216,12 @@ export async function changeSubscription(input) {
         items: [{ id: item.id, price: priceId, quantity: quantity }],
         proration_behavior: 'always_invoice',
         payment_behavior: 'pending_if_incomplete',
-        expand: INVOICE_EXPAND
+        expand: INVOICE_EXPAND,
+        metadata: {
+          plan: plan,
+          tier: tier,
+          lock_eligible: lockEligible ? 'true' : 'false'
+        }
       }, {
         idempotencyKey: 'change-' + userId + '-' + (claimToken || priceId)
       })

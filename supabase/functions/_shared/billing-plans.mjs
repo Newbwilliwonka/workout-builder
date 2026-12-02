@@ -1,6 +1,22 @@
 // Plan allowlist and the test/live lookup keys. Price ids stay in Stripe.
-// Beta and standard amounts are both $9.99 / $19.99 / $29.99 for now.
-// The keys stay separate so a later standard raise does not move the first 100.
+// Beta amounts are $9.99 / $19.99 / $29.99.
+// Standard amounts are $19.99 / $39.99 / $59.99.
+// The keys stay separate so a standard price does not move a locked Beta member.
+
+export const BETA_LOCK_LIMIT = 100
+export const BETA_LOCK_CAP = 120
+export const BETA_LOCK_GRACE_MS = 14 * 24 * 60 * 60 * 1000
+
+// A lock older than 14 days is expired even if the daily purge has not run.
+export function betaLockValid(profile, nowMs) {
+  if (!profile || profile.beta_locked !== true) return false
+  if (!profile.plan_ended_at) return true
+  const ended = Date.parse(profile.plan_ended_at)
+  if (!isFinite(ended)) return true
+  const now = Number(nowMs)
+  const at = isFinite(now) ? now : Date.now()
+  return ended >= at - BETA_LOCK_GRACE_MS
+}
 
 export const PLANS = ['enthusiast', 'trainer', 'master_trainer']
 

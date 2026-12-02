@@ -34,10 +34,10 @@
       name: 'Enthusiast',
       priceCents: 999,
       priceLabel: '$9.99',
-      // What Stripe charges after the first 100. Same as Beta until a later raise.
-      // oldPrice* is the crossed-out launch price on the card, not this charge.
-      standardPriceCents: 999,
-      standardPriceLabel: '$9.99',
+      // standardPrice* is charged when Beta pricing is off.
+      // oldPrice* is the crossed-out standard price while Beta is on.
+      standardPriceCents: 1999,
+      standardPriceLabel: '$19.99',
       oldPriceCents: 1999,
       oldPriceLabel: '$19.99',
       beta: true,
@@ -67,8 +67,8 @@
       name: 'Trainer',
       priceCents: 1999,
       priceLabel: '$19.99',
-      standardPriceCents: 1999,
-      standardPriceLabel: '$19.99',
+      standardPriceCents: 3999,
+      standardPriceLabel: '$39.99',
       oldPriceCents: 3999,
       oldPriceLabel: '$39.99',
       beta: true,
@@ -104,8 +104,8 @@
       name: 'Master Trainer',
       priceCents: 2999,
       priceLabel: '$29.99',
-      standardPriceCents: 2999,
-      standardPriceLabel: '$29.99',
+      standardPriceCents: 5999,
+      standardPriceLabel: '$59.99',
       oldPriceCents: 5999,
       oldPriceLabel: '$59.99',
       beta: true,
@@ -159,7 +159,22 @@
     if (tier(profile.membership)) return true;
     return canSelectIntended(profile.intended_plan);
   }
-  function priceLine(t) { return t && t.priceCents ? t.priceLabel + ' / month' : (t ? t.priceLabel : ''); }
+  function priceLine(t, betaOn) {
+    if (!t) return '';
+    if (!t.priceCents) return t.priceLabel || '';
+    var on = betaOn !== false;
+    var label = on ? t.priceLabel : (t.standardPriceLabel || t.priceLabel);
+    return label + ' / month';
+  }
+  // A lock past the 14-day data hold is expired, even if the daily purge has not run.
+  function betaLockValid(profile, now) {
+    if (!profile || profile.beta_locked !== true) return false;
+    if (!profile.plan_ended_at) return true;
+    var ended = Date.parse(profile.plan_ended_at);
+    if (!isFinite(ended)) return true;
+    var at = now == null ? Date.now() : now;
+    return ended >= at - HOLD_MS;
+  }
   // The price this person would be charged. Beta-locked members stay on the
   // Beta amount. Everyone else pays the standard amount.
   function payable(tier, betaLocked) {
@@ -213,6 +228,7 @@
     isActive: isActive,
     hasDesignated: hasDesignated,
     priceLine: priceLine,
+    betaLockValid: betaLockValid,
     payable: payable,
     activePaidPlan: activePaidPlan,
     dataHoldLine: dataHoldLine,

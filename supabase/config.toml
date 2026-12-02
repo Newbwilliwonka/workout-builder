@@ -22,6 +22,12 @@ verify_jwt = true
 [functions.change-subscription]
 verify_jwt = true
 
+# Admin Beta on/off. The signed-in JWT is required, and the function
+# calls private.is_admin() before it writes. Do not deploy until the owner says so.
+
+[functions.set-beta-mode]
+verify_jwt = true
+
 # Signed-in account deletion. The caller's JWT is required.
 # Do not deploy until the owner says so.
 
