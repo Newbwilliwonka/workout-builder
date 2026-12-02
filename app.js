@@ -314,21 +314,28 @@
   // A control drawn inside the title (rename a workout or circuit) keeps its action.
   titleEl.addEventListener('click', function (e) {
     if (backBtn.hidden) return;
-    // Enter and Space already run Back from keydown. Ignore the extra click a
-    // button role would fire for those keys.
+    // Enter (keydown) and Space (keyup) already run Back. Ignore the extra click
+    // a button role would also fire for those keys.
     if (e && e.detail === 0) return;
     var t = e.target;
     if (t && t.closest && t.closest('button, a, input, textarea, select, label')) return;
     backBtn.click();
   });
   var TITLE_CONTROLS = 'button, a, input, textarea, select, label';
+  var titleSpaceHeld = false;
+  function releaseTitleSpace() { titleSpaceHeld = false; }
   function titleHasControl() {
     return !!(titleEl && titleEl.querySelector(TITLE_CONTROLS));
   }
+  function titleActsAsBack() {
+    return !!(titleEl && backBtn && !backBtn.hidden && titleEl.getAttribute('role') === 'button');
+  }
+  function isSpaceKey(e) { return !!(e && (e.key === ' ' || e.key === 'Spacebar')); }
   // Android Touch to Search ignores user-select on a plain heading and grabs the
   // next text node. A real button role stops that while Back is showing.
   function syncTitleButton() {
     if (!titleEl || !backBtn) return;
+    if (backBtn.hidden) releaseTitleSpace();
     var on = !backBtn.hidden && !titleHasControl();
     if (on) {
       if (titleEl.getAttribute('role') !== 'button') titleEl.setAttribute('role', 'button');
@@ -338,12 +345,30 @@
     if (titleEl.getAttribute('role') === 'button') titleEl.removeAttribute('role');
     if (titleEl.getAttribute('tabindex') === '0') titleEl.removeAttribute('tabindex');
   }
+  // Match a native button: Enter activates on keydown, Space on keyup, and a
+  // held key does not repeat. Space is released before any confirm can open.
   titleEl.addEventListener('keydown', function (e) {
-    if (!e || titleEl.getAttribute('role') !== 'button') return;
-    if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
+    if (!e || !titleActsAsBack()) return;
+    var space = isSpaceKey(e);
+    if (e.key !== 'Enter' && !space) return;
+    if (e.repeat) {
+      if (space) e.preventDefault();
+      return;
+    }
+    e.preventDefault();
+    if (space) titleSpaceHeld = true;
+    else backBtn.click();
+  });
+  titleEl.addEventListener('keyup', function (e) {
+    if (!isSpaceKey(e)) return;
+    var held = titleSpaceHeld;
+    titleSpaceHeld = false;
+    if (!held || !titleActsAsBack()) return;
     e.preventDefault();
     backBtn.click();
   });
+  titleEl.addEventListener('blur', releaseTitleSpace);
+  titleEl.addEventListener('focusout', releaseTitleSpace);
   if (window.MutationObserver && backBtn && titleEl) {
     var titleButtonObs = new MutationObserver(function () { syncTitleButton(); });
     titleButtonObs.observe(backBtn, { attributes: true, attributeFilter: ['hidden'] });

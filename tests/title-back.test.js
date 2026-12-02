@@ -277,6 +277,54 @@ function titleState() {
   await page.waitForSelector('.pl-screen');
   await armBack();
   await page.focus('#title');
+  async function backHits() {
+    return page.evaluate(function () { return window.__backHits || 0; });
+  }
+  async function keyOnTitle(type, key, repeat) {
+    return page.evaluate(function (type, key, repeat) {
+      var title = document.getElementById('title');
+      var ev = new KeyboardEvent(type, { key: key, bubbles: true, cancelable: true, repeat: !!repeat });
+      title.dispatchEvent(ev);
+      return { prevented: ev.defaultPrevented, hits: window.__backHits || 0 };
+    }, type, key, !!repeat);
+  }
+  const beforeKeys = await backHits();
+  let repeated = await keyOnTitle('keydown', 'Enter', true);
+  assert.strictEqual(repeated.hits, beforeKeys);
+  assert.strictEqual(repeated.prevented, false);
+  repeated = await keyOnTitle('keydown', ' ', true);
+  assert.strictEqual(repeated.hits, beforeKeys);
+  assert.strictEqual(repeated.prevented, true);
+  repeated = await keyOnTitle('keydown', 'Spacebar', true);
+  assert.strictEqual(repeated.hits, beforeKeys);
+  let armed = await keyOnTitle('keydown', ' ', false);
+  assert.strictEqual(armed.hits, beforeKeys);
+  assert.strictEqual(armed.prevented, true);
+  armed = await keyOnTitle('keydown', ' ', true);
+  assert.strictEqual(armed.hits, beforeKeys, 'held Space does not repeat Back');
+  const spaceUp = answerNext('dismiss');
+  let released = await keyOnTitle('keyup', ' ', false);
+  assert.strictEqual(await spaceUp, 'End workout? Logged sets will be saved.');
+  assert.strictEqual(released.hits, beforeKeys + 1);
+  assert.strictEqual(released.prevented, true);
+
+  await page.focus('#title');
+  const beforeBlur = await backHits();
+  await keyOnTitle('keydown', ' ', false);
+  await page.evaluate(function () { document.getElementById('title').blur(); });
+  released = await keyOnTitle('keyup', ' ', false);
+  assert.strictEqual(released.hits, beforeBlur, 'blur drops the pending Space');
+  await page.focus('#title');
+  await keyOnTitle('keydown', 'Spacebar', false);
+  await page.evaluate(function () { document.getElementById('back').hidden = true; });
+  await page.waitForFunction(function () { return document.getElementById('title').getAttribute('role') !== 'button'; });
+  released = await keyOnTitle('keyup', 'Spacebar', false);
+  assert.strictEqual(released.hits, beforeBlur, 'hiding Back drops the pending Space');
+  assert.strictEqual(released.prevented, false);
+  await page.evaluate(function () { document.getElementById('back').hidden = false; });
+  await page.waitForFunction(function () { return document.getElementById('title').getAttribute('role') === 'button'; });
+
+  await page.focus('#title');
   const enterPrompt = answerNext('dismiss');
   await page.keyboard.press('Enter');
   assert.strictEqual(await enterPrompt, 'End workout? Logged sets will be saved.');
