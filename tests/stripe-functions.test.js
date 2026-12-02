@@ -3041,7 +3041,11 @@ async function main() {
   };
   const modeDb = {
     writes: [],
-    applyMode: async function (enabled) { modeDb.writes.push(enabled); },
+    movedBeforeWrite: -1,
+    applyMode: async function (enabled) {
+      modeDb.movedBeforeWrite = betaStripe.calls.length;
+      modeDb.writes.push(enabled);
+    },
     profileForSubscription: async function (sub) { return seenProfiles[sub.id] || null; }
   };
   const turnedOff = await betaMode.setBetaMode({
@@ -3052,6 +3056,7 @@ async function main() {
     db: modeDb
   });
   assert.deepStrictEqual(modeDb.writes, [false]);
+  assert.strictEqual(modeDb.movedBeforeWrite, 2);
   assert.strictEqual(turnedOff.body.beta_enabled, false);
   assert.strictEqual(turnedOff.body.moved, 2);
   const movedIds = betaStripe.calls.map(function (row) { return row[1]; });
@@ -3078,6 +3083,70 @@ async function main() {
     db: modeDb
   });
   assert.strictEqual(betaAgain.body.moved, 0);
+
+  const betaRetryCalls = [];
+  let failLeft = true;
+  const betaRetryStripe = {
+    moved: {},
+    prices: {
+      list: async function (params) {
+        const key = params.lookup_keys[0];
+        const tier = key.indexOf('_beta_') !== -1 ? 'beta' : 'standard';
+        const plan = key.split('_')[0] === 'master' ? 'master_trainer' : key.split('_')[0];
+        return { data: [{ id: 'price_' + tier + '_' + plan, lookup_key: key }] };
+      }
+    },
+    subscriptions: {
+      list: async function (params) {
+        if (params.price !== 'price_beta_enthusiast' || params.status !== 'active') {
+          return { data: [], has_more: false };
+        }
+        const rows = [
+          { id: 'sub_done', status: 'active', metadata: { supabase_user_id: USER }, items: { data: [{ id: 'si_done', quantity: 1, price: { id: 'price_beta_enthusiast' } }] } },
+          { id: 'sub_left', status: 'active', metadata: { supabase_user_id: USER }, items: { data: [{ id: 'si_left', quantity: 1, price: { id: 'price_beta_enthusiast' } }] } }
+        ].filter(function (row) { return !betaRetryStripe.moved[row.id]; });
+        return { data: rows, has_more: false };
+      },
+      update: async function (id, params) {
+        if (failLeft && id === 'sub_left') {
+          failLeft = false;
+          const err = new Error('stripe unavailable');
+          throw err;
+        }
+        betaRetryCalls.push(id);
+        betaRetryStripe.moved[id] = true;
+        assert.strictEqual(params.proration_behavior, 'none');
+        return { id: id, status: 'active' };
+      }
+    }
+  };
+  const retryDb = {
+    writes: [],
+    applyMode: async function (enabled) { retryDb.writes.push(enabled); },
+    profileForSubscription: async function () { return { id: 'p-open', beta_locked: false }; }
+  };
+  await assert.rejects(function () {
+    return betaMode.setBetaMode({
+      stripe: betaRetryStripe,
+      secretKey: TEST_KEY,
+      testMode: 'true',
+      enabled: false,
+      db: retryDb
+    });
+  }, /stripe unavailable/);
+  assert.deepStrictEqual(retryDb.writes, []);
+  assert.deepStrictEqual(betaRetryCalls, ['sub_done']);
+  const betaResumed = await betaMode.setBetaMode({
+    stripe: betaRetryStripe,
+    secretKey: TEST_KEY,
+    testMode: 'true',
+    enabled: false,
+    db: retryDb
+  });
+  assert.deepStrictEqual(retryDb.writes, [false]);
+  assert.deepStrictEqual(betaRetryCalls, ['sub_done', 'sub_left']);
+  assert.strictEqual(betaResumed.body.beta_enabled, false);
+  assert.strictEqual(betaResumed.body.moved, 1);
 
   const modeSrc = fs.readFileSync(path.join(__dirname, '..', 'supabase/functions/set-beta-mode/index.ts'), 'utf8');
   assert.ok(modeSrc.indexOf('set_beta_enabled') !== -1);

@@ -107,8 +107,9 @@ export function enabledFromBody(body) {
 }
 
 // db.applyMode persists the switch after private.is_admin() accepts the caller.
-// Turning Beta off then moves unlocked Beta-priced subscriptions to the
-// matching standard price at the next renewal, with no mid-cycle charge.
+// Turning Beta off moves unlocked Beta-priced subscriptions first. The flag
+// is written only after that finishes, so a Stripe failure leaves Beta on
+// and Turn off can be retried. Each retry skips prices that already moved.
 export async function setBetaMode(input) {
   assertStripeKeyAllowed(input.secretKey, input.testMode)
   const enabled = input.enabled
@@ -118,9 +119,12 @@ export async function setBetaMode(input) {
   if (!input.db || typeof input.db.applyMode !== 'function') {
     throw new BillingError('Beta pricing could not be changed.', 500)
   }
-  await input.db.applyMode(enabled)
-  if (enabled === true) return { status: 200, body: { beta_enabled: true, moved: 0 } }
+  if (enabled === true) {
+    await input.db.applyMode(true)
+    return { status: 200, body: { beta_enabled: true, moved: 0 } }
+  }
   const moved = await moveUnlockedOffBeta(input.stripe, input.db)
+  await input.db.applyMode(false)
   return { status: 200, body: { beta_enabled: false, moved: moved } }
 }
 

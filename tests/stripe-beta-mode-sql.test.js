@@ -16,6 +16,7 @@ const cronSql = fs.readFileSync(path.join(root, 'supabase/migrations/20261202151
   'pg_advisory_xact_lock',
   '>= 120',
   'beta_locked = false',
+  'v_lock_expired',
   "interval '14 days'",
   'grant select on table public.app_settings to anon, authenticated',
   'grant execute on function public.set_beta_enabled(boolean) to authenticated'
@@ -42,6 +43,9 @@ const SEAT = 'dddddddd-dddd-4ddd-8ddd-dddddddddd01';
 const FULL = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeee01';
 const RECENT = 'ffffffff-ffff-4fff-8fff-ffffffffff01';
 const FREE = '11111111-1111-4111-8111-111111111101';
+const GRACE = '12121212-1212-4121-8121-121212121212';
+const LATE = '13131313-1313-4131-8131-131313131313';
+const PAST = '14141414-1414-4141-8141-141414141414';
 const DB = 'wb_beta_mode_test';
 
 function psql(db, sql, filePath) {
@@ -90,7 +94,10 @@ insert into auth.users (id, email) values
   ('${SEAT}', 'seat@example.com'),
   ('${FULL}', 'full@example.com'),
   ('${RECENT}', 'recent@example.com'),
-  ('${FREE}', 'free@example.com');
+  ('${FREE}', 'free@example.com'),
+  ('${GRACE}', 'grace@example.com'),
+  ('${LATE}', 'late-lock@example.com'),
+  ('${PAST}', 'past-lock@example.com');
 `);
 
 psql(DB, `
@@ -214,6 +221,82 @@ begin
   select beta_locked into flag from public.profiles where id = '${FULL}';
   if flag then raise exception 'invoice.paid locked past 120'; end if;
 
+  -- Still inside the 14-day grace: resubscribe keeps the for-life lock.
+  update public.profiles
+    set membership = 'none',
+        billing_status = 'canceled',
+        plan_ended_at = now() - interval '10 days',
+        beta_locked = true,
+        stripe_customer_id = null,
+        stripe_subscription_id = null
+  where id = '${GRACE}';
+  perform public.billing_write(
+    '${GRACE}'::uuid, 'grant', 'trainer', null,
+    'cus_gracebeta1', 'sub_gracebeta1',
+    timestamptz '2026-12-25 00:00:00+00', false
+  );
+  select beta_locked into flag from public.profiles where id = '${GRACE}';
+  if flag is not true then raise exception 'a rejoin inside 14 days lost the lock'; end if;
+  if (select plan_ended_at from public.profiles where id = '${GRACE}') is not null then
+    raise exception 'a rejoin inside 14 days kept plan_ended_at';
+  end if;
+  perform public.billing_write(
+    '${GRACE}'::uuid, 'sync', 'trainer', 'active',
+    'cus_gracebeta1', 'sub_gracebeta1',
+    timestamptz '2026-12-25 00:00:00+00', false
+  );
+  select beta_locked into flag from public.profiles where id = '${GRACE}';
+  if flag is not true then raise exception 'a later sync dropped a live lock'; end if;
+
+  -- Before the daily purge: an expired lock is cleared and does not come back.
+  update public.profiles
+    set membership = 'none',
+        billing_status = 'canceled',
+        plan_ended_at = now() - interval '15 days',
+        beta_locked = true,
+        stripe_customer_id = null,
+        stripe_subscription_id = null
+  where id = '${LATE}';
+  perform public.billing_write(
+    '${LATE}'::uuid, 'grant', 'enthusiast', null,
+    'cus_latebeta01', 'sub_latebeta01',
+    timestamptz '2026-12-25 00:00:00+00', false
+  );
+  select beta_locked into flag from public.profiles where id = '${LATE}';
+  if flag then raise exception 'resubscribe after 14 days kept the expired lock'; end if;
+  if (select plan_ended_at from public.profiles where id = '${LATE}') is not null then
+    raise exception 'resubscribe after 14 days kept plan_ended_at';
+  end if;
+  perform public.billing_write(
+    '${LATE}'::uuid, 'sync', 'enthusiast', 'active',
+    'cus_latebeta01', 'sub_latebeta01',
+    timestamptz '2026-12-25 00:00:00+00', false
+  );
+  perform public.billing_write(
+    '${LATE}'::uuid, 'grant', 'trainer', null,
+    'cus_latebeta01', 'sub_latebeta01',
+    timestamptz '2026-12-25 00:00:00+00', false
+  );
+  select beta_locked into flag from public.profiles where id = '${LATE}';
+  if flag then raise exception 'a later billing write resurrected the expired lock'; end if;
+
+  -- The cap is full, so an eligible payment still cannot revive an expired lock.
+  update public.profiles
+    set membership = 'none',
+        billing_status = 'canceled',
+        plan_ended_at = now() - interval '15 days',
+        beta_locked = true,
+        stripe_customer_id = null,
+        stripe_subscription_id = null
+  where id = '${PAST}';
+  perform public.billing_write(
+    '${PAST}'::uuid, 'grant', 'trainer', null,
+    'cus_pastbeta01', 'sub_pastbeta01',
+    timestamptz '2026-12-25 00:00:00+00', true
+  );
+  select beta_locked into flag from public.profiles where id = '${PAST}';
+  if flag then raise exception 'an expired lock was revived while the cap was full'; end if;
+
   update public.profiles
     set membership = 'none',
         billing_status = 'canceled',
@@ -226,6 +309,20 @@ begin
   if (select plan_ended_at from public.profiles where id = '${SEAT}') is not null then
     raise exception '14-day purge kept plan_ended_at';
   end if;
+  perform public.billing_write(
+    '${SEAT}'::uuid, 'grant', 'enthusiast', null,
+    'cus_seatbeta01', 'sub_seatbeta01',
+    timestamptz '2026-12-25 00:00:00+00', false
+  );
+  select beta_locked into flag from public.profiles where id = '${SEAT}';
+  if flag then raise exception 'resubscribe after the purge restored the lock'; end if;
+  perform public.billing_write(
+    '${SEAT}'::uuid, 'sync', 'enthusiast', 'active',
+    'cus_seatbeta01', 'sub_seatbeta01',
+    timestamptz '2026-12-25 00:00:00+00', false
+  );
+  select beta_locked into flag from public.profiles where id = '${SEAT}';
+  if flag then raise exception 'a sync after the purge restored the lock'; end if;
 
   update public.profiles
     set membership = 'none',

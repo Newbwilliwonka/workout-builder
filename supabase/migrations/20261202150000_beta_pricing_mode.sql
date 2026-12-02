@@ -199,6 +199,7 @@ declare
   v_subscription text := nullif(btrim(coalesce(p_subscription_id, '')), '');
   v_row public.profiles;
   v_result jsonb;
+  v_lock_expired boolean := false;
 begin
   perform private.billing_service_only();
   perform set_config('request.jwt.claim.sub', '', true);
@@ -214,6 +215,12 @@ begin
   if not found then
     raise exception 'That account was not found.';
   end if;
+
+  -- Captured before apply_stripe_membership clears plan_ended_at. A grant
+  -- or sync that wipes the timestamp must not turn an expired lock back on.
+  v_lock_expired := coalesce(v_row.beta_locked, false)
+    and v_row.plan_ended_at is not null
+    and v_row.plan_ended_at < now() - interval '14 days';
 
   if v_action in ('grant', 'attach', 'sync')
      and v_subscription is not null
@@ -238,7 +245,15 @@ begin
     p_period_end,
     null
   );
+  if v_lock_expired then
+    update public.profiles
+      set beta_locked = false
+    where id = p_profile
+      and beta_locked is distinct from false;
+  end if;
   -- p_beta is the Checkout lock_eligible flag, not "this invoice used a Beta price".
+  -- An expired lock is already false, so this can set it only when the new
+  -- payment is eligible and the locked count is still under 120.
   if v_action = 'grant' and p_beta is true then
     perform public.lock_beta_if_room(p_profile);
   end if;
