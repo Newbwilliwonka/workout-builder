@@ -536,6 +536,138 @@ function exercise() {
     assert.ok((await leftover(enable)).indexOf('Alpha workout') === -1);
   }
 
+  // Trainer copies already on this device must not be uploaded just because
+  // sign-out runs before the background pull fills copyStamp. A real edit still is.
+  const COPY_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
+  async function installCopy(extra, mode) {
+    await extra.evaluateOnNewDocument(function (userId, storageKey, workout, mode) {
+      if (!sessionStorage.getItem('wb.caseSeeded')) {
+        sessionStorage.setItem('wb.caseSeeded', '1');
+        localStorage.setItem('wb.libraryOwner.v1', userId);
+        localStorage.setItem(storageKey, JSON.stringify({ version: 4, workouts: [workout], sessions: [], programs: [] }));
+      }
+      var current;
+      function patch(api) {
+        if (!api || api.__copyStub) return api;
+        api.__copyStub = true;
+        api.TURNSTILE_SITE_KEY = '';
+        api.session = function () {
+          try { if (sessionStorage.getItem('wb.testSignedOut') === '1') return Promise.resolve(null); } catch (e) {}
+          return Promise.resolve({ user: { id: userId, email: 'a@example.com' } });
+        };
+        api.freshSession = function () { return api.session(); };
+        api.profile = function () {
+          var free = mode === 'free';
+          return Promise.resolve({
+            id: userId,
+            email: 'a@example.com',
+            membership: free ? 'free_client' : 'enthusiast',
+            intended_plan: free ? null : 'enthusiast',
+            access_approved: true,
+            display_name: 'Ada'
+          });
+        };
+        api.signOut = function () {
+          window.__signedOut = (window.__signedOut || 0) + 1;
+          try { sessionStorage.setItem('wb.testSignedOut', '1'); } catch (e) {}
+          return Promise.resolve();
+        };
+        api.navBadges = function () { return Promise.resolve({ messages: 0, hub: 0, tracking: 0 }); };
+        api.workoutCopies = function () { return new Promise(function () {}); };
+        api.roster = function () { return Promise.resolve({ role: null, clients: [] }); };
+        api.myConnection = function () { return Promise.resolve(null); };
+        api.shareSetting = function () { return Promise.resolve({ on: false, enthusiast: mode !== 'free' }); };
+        api.programEntries = function () { return Promise.resolve([]); };
+        api.programEntriesFor = function () { return Promise.resolve([]); };
+        api.calendarSessions = function () { return Promise.resolve([]); };
+        api.circuits = function () { return Promise.resolve([]); };
+        api.accountPull = function () { return Promise.resolve([]); };
+        api.accountImport = function (change) {
+          return Promise.resolve({ localId: change && change.localId, revisedAt: 3, deleted: false });
+        };
+        api.accountPush = function (change) {
+          return Promise.resolve({
+            localId: change && change.localId, revisedAt: 4, deleted: false,
+            name: change && change.name, items: change && change.items
+          });
+        };
+        api.saveProgramEntry = function () { return Promise.resolve(true); };
+        api.deleteProgramEntry = function () { return Promise.resolve(true); };
+        api.pushOwn = function () { return Promise.resolve(true); };
+        api.saveWorkoutCopy = function (id, name, items) {
+          var row = { id: String(id || ''), name: String(name || ''), count: (items || []).length };
+          var saved = [];
+          try { saved = JSON.parse(sessionStorage.getItem('wb.copySaves') || '[]'); } catch (e) {}
+          saved.push(row);
+          try { sessionStorage.setItem('wb.copySaves', JSON.stringify(saved)); } catch (e2) {}
+          return Promise.resolve({ id: id, name: name, updatedAt: Date.now() });
+        };
+        return api;
+      }
+      Object.defineProperty(window, 'WBAuth', {
+        configurable: true, enumerable: true,
+        get: function () { return current; },
+        set: function (v) { current = patch(v); }
+      });
+    }, A, M.STORAGE_KEY, {
+      id: COPY_ID,
+      name: 'From coach',
+      items: [exercise()],
+      sourceTrainerId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      createdAt: 1000,
+      updatedAt: 1000
+    }, mode);
+  }
+  async function copySaves(extra) {
+    return extra.evaluate(function () {
+      try { return JSON.parse(sessionStorage.getItem('wb.copySaves') || '[]'); } catch (e) { return []; }
+    });
+  }
+  async function signOutFromAccount(extra) {
+    await extra.waitForSelector('#account-card');
+    await extra.click('#account-me');
+    await extra.waitForSelector('#menu-signout');
+    await extra.click('#menu-signout');
+    await extra.waitForFunction(function () { return location.hash === '#/signin'; });
+    assert.strictEqual(await extra.$('#signout-save-err'), null);
+  }
+
+  var copyFree = await openCase('copy-free');
+  await installCopy(copyFree, 'free');
+  await copyFree.goto(URL + '?case=copy-free#/account');
+  await signOutFromAccount(copyFree);
+  assert.deepStrictEqual(await copySaves(copyFree), []);
+  assert.ok((await leftover(copyFree)).indexOf('From coach') === -1, 'free client signs out without keeping the trainer copy on the device');
+
+  var copyClean = await openCase('copy-clean');
+  await installCopy(copyClean, 'clean');
+  await copyClean.goto(URL + '?case=copy-clean#/account');
+  await signOutFromAccount(copyClean);
+  assert.deepStrictEqual(await copySaves(copyClean), [], 'an unedited trainer copy is not uploaded');
+  assert.ok((await leftover(copyClean)).indexOf('From coach') === -1);
+
+  var copyEdit = await openCase('copy-edit');
+  await installCopy(copyEdit, 'edited');
+  await copyEdit.goto(URL + '?case=copy-edit#/w/' + COPY_ID);
+  await copyEdit.waitForSelector('#wo-name');
+  await copyEdit.click('#wo-name');
+  await copyEdit.waitForSelector('#wo-name-input');
+  await copyEdit.evaluate(function () {
+    var input = document.getElementById('wo-name-input');
+    input.value = 'Coach edited';
+    input.blur();
+  });
+  await copyEdit.waitForFunction(function () { return document.body.innerText.indexOf('Coach edited') !== -1; });
+  await copyEdit.evaluate(function () { location.hash = '#/account'; });
+  await signOutFromAccount(copyEdit);
+  var editedSaves = await copySaves(copyEdit);
+  assert.ok(editedSaves.length >= 1, JSON.stringify(editedSaves));
+  assert.ok(editedSaves.every(function (row) {
+    return row.id === COPY_ID && row.name === 'Coach edited';
+  }), JSON.stringify(editedSaves));
+  assert.ok((await leftover(copyEdit)).indexOf('From coach') === -1);
+  assert.ok((await leftover(copyEdit)).indexOf('Coach edited') === -1);
+
   assert.deepStrictEqual(errors, []);
   console.log('SIGN OUT PRIVACY OK');
   await browser.close();
