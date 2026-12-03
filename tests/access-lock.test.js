@@ -1,4 +1,4 @@
-// Builder and player stay closed unless the signed-in email is allowlisted.
+// Workouts and the player stay closed until the signed-in account has a designated plan, an invite, or approval.
 // node tests/access-lock.test.js [url]
 const assert = require('assert'); const M = require('../model.js'); const pp = require('puppeteer-core');
 const stubAuth = require('./allow.js').stubAuth;
@@ -185,7 +185,7 @@ const chosen = { membership: 'none', intended_plan: 'enthusiast' };
   assert.ok(await allowed.$('#circuits-open'));
   assert.ok(await allowed.$('#send-nav'));
   assert.ok(await allowed.$('#account-me'));
-  await allowed.screenshot({ path: '/tmp/allowlisted-workouts-412.png' });
+  await allowed.screenshot({ path: '/tmp/designated-plan-workouts-412.png' });
   await allowed.click('[data-a=run]');
   await allowed.waitForSelector('.pl-screen');
   assert.strictEqual(await allowed.$eval('.pl-info .pl-name', e => e.textContent), 'Curl');

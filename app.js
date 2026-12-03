@@ -1,4 +1,4 @@
-/* Workout Builder UI (Stage 2). Hash routes: #/ (signed-in default is Account)  |  #/workouts  |  #/w/<id>  |  #/w/<id>/ex/<exId or new>  |  #/view/<id>  |  #/tracking  |  #/tracking/client/<id>  |  #/tracking/dashboard  |  #/tracking/dashboard/client/<id>  |  #/history  |  #/history/<key>  |  #/history/session/<id>  |  #/history/client/<id>/<key>  |  #/history/client/<id>/session/<id>  |  #/hub  |  #/hub/new  |  #/hub/<id>  |  #/circuits  |  #/circuits/new  |  #/circuits/<id>  |  #/circuits/<id>/run  |  #/account  |  #/account/settings  |  #/account/client/<id>
+/* Coach Trainer App. Hash routes: #/ (signed-out landing; signed-in default is Account)  |  #/signin  |  #/join  |  #/forgot  |  #/reset  |  #/subscriptions  |  #/workouts  |  #/w/<id>  |  #/w/<id>/ex/<exId or new>  |  #/play/<id>  |  #/view/<id>  |  #/programs  |  #/tracking  |  #/tracking/client/<id>  |  #/tracking/dashboard  |  #/tracking/dashboard/client/<id>  |  #/tracking/dashboard/share/<id>  |  #/history  |  #/history/<key>  |  #/history/session/<id>  |  #/history/client/<id>/<key>  |  #/history/client/<id>/session/<id>  |  #/messages  |  #/messages/<id>  |  #/hub  |  #/hub/new  |  #/hub/<id>  |  #/hub/find  |  #/hub/requests  |  #/circuits  |  #/circuits/new  |  #/circuits/<id>  |  #/circuits/<id>/run  |  #/send  |  #/received  |  #/account  |  #/account/settings  |  #/account/client/<id>  |  #/admin
    A signed-out visit with no hash shows the public landing page. A signed-in visit with no hash, #, or #/ opens Account. */
 (function () {
   'use strict';
@@ -7235,8 +7235,7 @@
   }
   function onDashboardClick(e) {
     if (e.target.closest('#dashboard-find')) {
-      var note = document.getElementById('dashboard-hub');
-      if (note) note.hidden = false;
+      go('#/hub/find');
       return true;
     }
     var message = e.target.closest('#dashboard-message');
@@ -7283,8 +7282,7 @@
     var h = '<div class="card" id="dashboard-soon"><div class="name">Your trainer can share a dashboard with you.</div><div class="actions">';
     if (linked) h += '<button type="button" class="pri" id="dashboard-message" data-trainer="' + esc(trainerId) + '">Message your trainer</button>';
     else h += '<button type="button" id="dashboard-find">Find a trainer</button>';
-    h += '<button type="button" class="pri" id="dashboard-upgrade">Upgrade to Enthusiast</button></div>';
-    h += '<p class="db-note" id="dashboard-hub" hidden>The Trainer Hub is coming soon.</p></div>';
+    h += '<button type="button" class="pri" id="dashboard-upgrade">Upgrade to Enthusiast</button></div></div>';
     return h;
   }
   function shareListHtml(rows) {

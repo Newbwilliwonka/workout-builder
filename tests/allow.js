@@ -1,4 +1,5 @@
-// Existing builder tests sign in as an allowlisted email before the page loads.
+// UI tests install a signed-in stub session before the page loads.
+// The default stub is a trainer profile. Pass session or profile to override it.
 async function stubAuth(page, opts) {
   var hasSession = opts && Object.prototype.hasOwnProperty.call(opts, 'session');
   var session = hasSession ? opts.session : { user: { id: 'allow-test', email: 'kinisiathletics@gmail.com' } };
