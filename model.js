@@ -1,4 +1,5 @@
-/* Workout Builder data model (pure logic, no DOM). Works in browser (window.WB) and Node (require). */
+/* Coach Trainer App data model (pure logic, no DOM). Works in browser (window.WB) and Node (require).
+   Workouts, finished sessions, and programs cache in localStorage under wb.data.v1. */
 (function (root) {
   'use strict';
   var SCHEMA_VERSION = 4;

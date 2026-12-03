@@ -417,23 +417,32 @@ async function openPage(browser, cfg) {
   await alone.goto(URL + '#/tracking/dashboard', { waitUntil: 'domcontentloaded' });
   await alone.waitForSelector('#dashboard-find');
   await shot(alone, 'client-empty-no-trainer.png');
+  await alone.evaluate(function () {
+    window.WBAuth.trainerSearch = function () {
+      return Promise.resolve({ mode: 'online', trainers: [] });
+    };
+  });
   await alone.click('#dashboard-find');
-  await alone.waitForSelector('#dashboard-hub');
+  await alone.waitForFunction(function () {
+    return location.hash === '#/hub/find' && !!document.getElementById('find-modes');
+  });
   const hub = await alone.evaluate(function () {
     return {
-      text: document.getElementById('dashboard-hub').textContent,
-      hidden: document.getElementById('dashboard-hub').hidden,
+      title: document.getElementById('title').textContent,
       hash: location.hash,
-      upgrade: document.getElementById('dashboard-upgrade').textContent
+      empty: document.getElementById('find-empty') ? document.getElementById('find-empty').textContent : '',
+      soon: document.body.innerText.indexOf('The Trainer Hub is coming soon.') !== -1,
+      note: !!document.getElementById('dashboard-hub')
     };
   });
   assert.deepStrictEqual(hub, {
-    text: 'The Trainer Hub is coming soon.',
-    hidden: false,
-    hash: '#/tracking/dashboard',
-    upgrade: 'Upgrade to Enthusiast'
+    title: 'Find a trainer',
+    hash: '#/hub/find',
+    empty: 'No trainers are available online right now.',
+    soon: false,
+    note: false
   });
-  await shot(alone, 'client-empty-no-trainer.png');
+  await shot(alone, 'client-find-a-trainer.png');
 
   const cards = frozenCards();
   const inbox = await openPage(browser, {

@@ -1,34 +1,45 @@
-# Workout Builder (Stage 1 data model + Stage 2 builder UI)
+# Coach Trainer App
 
-Plain HTML/CSS/JS, no build step. Data lives in `localStorage` key `wb.data.v1`.
+[coachtrainerapp.com](https://coachtrainerapp.com) is a multi-tier fitness coaching web app. Trainers build workouts, schedule programs, run group circuits, and track clients. Clients and enthusiasts run sessions, message their trainer, and use the Trainer Hub.
 
-- `model.js` – pure data model/logic (works in browser as `window.WB` and in Node via `require`).
-- `app.js` – mobile-first builder UI (hash routes `#/`, `#/w/<id>`, `#/w/<id>/ex/<id|new>`).
-- Serve: `python3 -m http.server 8787` in this folder.
-- Tests: `node tests/test.js [url]` (model tests; UI part needs `puppeteer-core` + Chrome).
+Plain HTML, CSS, and JavaScript. No build step. Accounts, workouts, messages, and billing live in Supabase (Postgres, Auth, and Edge Functions). Paid plans use Stripe. Exercise animations are served from Bunny (`https://kinisiexercises.b-cdn.net`). Program calendars can sync to Google Calendar.
 
-## Data shape
+## Memberships
+
+- **Free Client** — invite only. Run sessions from a trainer’s program, message that trainer, view history and shared dashboards, and find a trainer in the Trainer Hub.
+- **Enthusiast** — build a limited set of personal workouts, plan them on a calendar, and keep a live tracking dashboard.
+- **Trainer** — send workouts and programs, invite clients, share tracking dashboards, and get listed in Trainer Hub search.
+- **Master Trainer** — a larger roster, a verified certification, and Group Circuit Training.
+
+A signed-out visit to `#/` shows the public landing page. A signed-in visit opens Account.
+
+## What the app includes
+
+- Workout builder: sets and reps, intervals, timers, stopwatch with laps, cardio, and supersets.
+- Workout player, history, and tracking dashboards a trainer can freeze and share with a client.
+- Program calendar, with a private calendar feed and Google Calendar sync.
+- Exercise library animations, plus photos a person adds for their own exercises (stored in this browser, IndexedDB `wb.exercise-images`).
+- Messages, invites, and the Trainer Hub forum. Free Clients and Enthusiasts can search for a trainer online or near them.
+- Group Circuit Training for Master Trainers.
+- Account, profile, data download, and account deletion.
+
+This browser keeps a local cache in `localStorage` key `wb.data.v1` (workouts, finished sessions, and programs). That cache is not the account of record. Signed-in data syncs with Supabase.
+
+## Run it locally
+
 ```
-{ version: 2, workouts: [Workout], sessions: [] }          // sessions reserved for the player (history, laps)
-Workout  { id, name, items: [Exercise], createdAt, updatedAt }
-Exercise { id, name, sets, weight: { unit: 'lb'|'kg'|'bodyweight', value: number|null },
-           mode: 'reps'|'intervals'|'timer'|'stopwatch', modeConfig, notes,
-           groupId: string|null,   // superset: 2+ contiguous exercises sharing a groupId
-           media: null | { kind: 'library', libraryId, view: '180'|'360' } | { kind: 'custom', imageKey } }
-modeConfig:
-  reps      { repsType: 'number', count } | { repsType: 'range', min, max } | { repsType: 'static' }   // all reps types also have restSec (0 = none)
-  intervals { workSec, repetitions }        // no rest by design
-  timer     { workSec, restSec }
-  stopwatch { lapsEnabled: true, lapCount }  // lapCount only when laps on; WB.formatStopwatch(ms) -> 'MM:SS.hh'
+python3 -m http.server 8787
 ```
-Library demos use `EXERCISE_GIF_BASE` in `auth.js` (`{base}/180/{id}.gif` and `{base}/360/{id}.gif`). The host is `https://kinisiexercises.b-cdn.net`. Custom images stay in IndexedDB (`wb.exercise-images`) on that device.
-Migrations: `WB.migrate` upgrades v1 data on load (reps restSec=0, stopwatch lapCount=1).
-Planned session record for the player: `{ id, workoutId, startedAt, endedAt, results: [{ exerciseId, set, laps: [ms...], totalMs }] }`.
-`WB.buildPlayQueue(workout)` already returns the ordered steps, rotating supersets one set at a time (A1 B1 C1 … A2 B2 C2 …).
 
-## Player (Stage 3)
-`player.js` (`window.WBPlayer`), route `#/play/<workoutId>`. Steps come from `WB.buildPlayQueue`.
-Phases per step: ready → work → rest (countdown) / complete (stopwatch). Timing = `acc + (performance.now() - t0)`, drawn with requestAnimationFrame.
-Tracking bar edits `results[step]` (prefilled from targets). On finish, logged results are saved to `data.sessions`:
-`{ id, workoutId, workoutName, startedAt, endedAt, results: [{ step, exerciseId, name, set, of, mode, unit, weight, reps?, holdSec?, rounds?, workSec?, durationMs?, laps?: [{ lapMs, totalMs }], logged, at }] }`.
-Test: `node tests/player.test.js [url] [screenshot.png]` (uses `window.__wbClockOffset` to fast-forward time).
+Open `http://127.0.0.1:8787/`.
+
+## Tests
+
+Each file under `tests/` is its own Node script. There is no package manifest and no single runner.
+
+```
+node tests/test.js http://127.0.0.1:8787/
+node tests/shares-ui.test.js http://127.0.0.1:8787/
+```
+
+UI tests need `puppeteer-core` and Chrome. They stub Supabase and do not call the live project. Pass the site URL as the first argument when a file accepts one. The default in those files is `http://127.0.0.1:8787/`.

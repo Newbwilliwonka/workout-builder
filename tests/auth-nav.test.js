@@ -139,7 +139,7 @@ const URL = process.argv[2] || 'http://127.0.0.1:8787/';
   await p.evaluate(() => { location.hash = '#/workouts'; });
   await p.waitForFunction(() => location.hash === '#/subscriptions' && !document.querySelector('[data-a=new]'));
 
-  // The two allowed emails land on workouts after sign-in, even if a plan was already chosen.
+  // An account that already chose a plan opens Account after sign-in, then can build and run a workout.
   p.on('dialog', d => d.accept('Lane'));
   await p.evaluate(() => {
     window.WBAuth.signIn = function () { return Promise.resolve({}); };
@@ -153,7 +153,7 @@ const URL = process.argv[2] || 'http://127.0.0.1:8787/';
   await p.click('[data-auth=in]');
   await p.waitForSelector('#account-card');
   assert.strictEqual(await p.evaluate(() => location.hash), '#/account');
-  await p.screenshot({ path: '/tmp/allowlisted-after-signin-412.png' });
+  await p.screenshot({ path: '/tmp/chosen-plan-after-signin-412.png' });
   await p.evaluate(() => { location.hash = '#/workouts'; });
   await p.waitForSelector('[data-a=new]');
   await p.click('[data-a=new]');

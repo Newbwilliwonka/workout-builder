@@ -1,4 +1,4 @@
-/* Workout player (Stage 3). Exposes window.WBPlayer { mount, unmount, requestEnd }.
+/* Coach Trainer App workout player. Exposes window.WBPlayer { mount, unmount, requestEnd }.
    Timing: elapsed = acc + (now - t0) from performance.now(), rendered with requestAnimationFrame (no drift). */
 (function () {
   'use strict';
