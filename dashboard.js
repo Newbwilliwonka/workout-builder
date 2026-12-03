@@ -402,9 +402,16 @@
     var min = readNum(set, 'plannedRepsMin', 'planned_reps_min');
     return min > 0 ? min : null;
   }
-  // The card's window is the calendar month it already titles as "this month".
+  // Strength and Capacity uses a rolling 90-day window ending today.
+  // Today and the previous 89 calendar days count. It does not reset on the 1st.
   function inStrengthWindow(set, now) {
-    return String(set && set.localDate || '').slice(0, 7) === monthKey(now);
+    var day = dayText(set && set.localDate);
+    if (!day || !now || !isFinite(now.getTime())) return false;
+    var parsed = parseDay(day);
+    if (!parsed || iso(parsed) !== day) return false;
+    var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    var start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 89);
+    return day >= iso(start) && day <= iso(today);
   }
   function laterSet(a, b) {
     if ((a.localDate || '') !== (b.localDate || '')) return (a.localDate || '') > (b.localDate || '');
@@ -982,7 +989,7 @@
   }
   function gainRows(rows, section) {
     if (!rows || !rows.length) {
-      return '<p class="db-note" id="dashboard-' + section + '-empty">No gains yet this month</p>';
+      return '<p class="db-note" id="dashboard-' + section + '-empty">No recent gains</p>';
     }
     var h = '<ul class="db-gains" id="dashboard-' + section + '-list">';
     rows.forEach(function (row) {

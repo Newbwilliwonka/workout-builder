@@ -52,7 +52,7 @@
       available: [
         'Build workouts with sets and reps, intervals, timers, stopwatch, cardio, and supersets',
         'Create your own exercises, rename them, and add a photo',
-        'Search 1,300+ exercises',
+        'Access animations in the exercise library',
         'Save up to 6 of your own workouts',
         'Plan your training on a program calendar',
         'See your progress on a live tracking dashboard',
@@ -82,7 +82,7 @@
       available: [
         'Build workouts with sets and reps, intervals, timers, stopwatch, cardio, and supersets',
         'Create your own exercises, rename them, and add a photo',
-        'Search 1,300+ exercises',
+        'Access animations in the exercise library',
         'Send workouts and programs to clients and enthusiasts',
         'Plan solo sessions and sessions you attend on a shared calendar',
         'Review the sessions an enthusiast shares with you',
