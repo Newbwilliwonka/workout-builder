@@ -48,7 +48,7 @@ assert.strictEqual(byId.enthusiast.available.indexOf(byId.enthusiast.includes), 
 assert.deepStrictEqual(byId.enthusiast.available, [
   'Build workouts with sets and reps, intervals, timers, stopwatch, cardio, and supersets',
   'Create your own exercises, rename them, and add a photo',
-  'Search 1,300+ exercises',
+  'Access animations in the exercise library',
   'Save up to 6 of your own workouts',
   'Plan your training on a program calendar',
   'See your progress on a live tracking dashboard',
@@ -74,7 +74,7 @@ assert.strictEqual(byId.trainer.cta, 'Choose Trainer');
 assert.deepStrictEqual(byId.trainer.available, [
   'Build workouts with sets and reps, intervals, timers, stopwatch, cardio, and supersets',
   'Create your own exercises, rename them, and add a photo',
-  'Search 1,300+ exercises',
+  'Access animations in the exercise library',
   'Send workouts and programs to clients and enthusiasts',
   'Plan solo sessions and sessions you attend on a shared calendar',
   'Review the sessions an enthusiast shares with you',
@@ -133,6 +133,11 @@ assert.strictEqual(Mem.canSelectIntended('master_trainer'), true);
   }
 });
 assert.ok(byId.master_trainer.available.indexOf('Invite up to 15 clients and enthusiasts') === -1);
+assert.strictEqual(byId.free_client.available.indexOf('Access animations in the exercise library'), -1);
+assert.strictEqual(byId.master_trainer.available.indexOf('Access animations in the exercise library'), -1);
+assert.ok(byId.enthusiast.available.indexOf('Access animations in the exercise library') >= 0);
+assert.ok(byId.trainer.available.indexOf('Access animations in the exercise library') >= 0);
+assert.ok(fs.readFileSync(path.join(__dirname, '../membership.js'), 'utf8').indexOf('Search 1,300+ exercises') < 0);
 assert.strictEqual(byId.free_client.beta, undefined);
 assert.strictEqual(byId.free_client.oldPriceLabel, undefined);
 assert.strictEqual(byId.free_client.includes, undefined);

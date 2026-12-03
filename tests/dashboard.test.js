@@ -393,7 +393,7 @@ const movers = model([
   beat({ sessionId: 'miss-light', libraryExerciseId: 'miss', exerciseName: 'Miss', setNumber: 1, plannedWeightKg: 40, actualWeightKg: 80 }),
   beat({ sessionId: 'miss-heavy', libraryExerciseId: 'miss', exerciseName: 'Miss', setNumber: 2, plannedWeightKg: 100, actualWeightKg: 100 }),
   beat({ sessionId: 'tm', libraryExerciseId: 'tm', exerciseName: 'Timer press', mode: 'timer', actualWeightKg: 120 }),
-  beat({ sessionId: 'old', localDate: '2026-10-02', libraryExerciseId: 'old', exerciseName: 'October lift', actualWeightKg: 180 }),
+  beat({ sessionId: 'old', localDate: '2026-08-17', libraryExerciseId: 'old', exerciseName: 'October lift', actualWeightKg: 180 }),
   beat({
     sessionId: 'pu', libraryExerciseId: 'pu', exerciseName: 'Push-up', displayUnit: 'bodyweight',
     plannedBodyweight: true, actualBodyweight: true, plannedWeightKg: null, actualWeightKg: null, actualReps: 12
@@ -401,7 +401,7 @@ const movers = model([
 ], [
   session('sq', '2026-11-02'), session('fs', '2026-11-03'), session('curl', '2026-11-04'),
   session('flat', '2026-11-05'), session('dl', '2026-11-05'), session('row', '2026-11-06'),
-  session('bp-heavy', '2026-11-07'), session('tm', '2026-11-08'), session('old', '2026-10-02'),
+  session('bp-heavy', '2026-11-07'), session('tm', '2026-11-08'), session('old', '2026-08-17'),
   session('pu', '2026-11-09')
 ]);
 assert.deepStrictEqual(movers.strength.weight.map(function (row) { return [row.name, row.detail, row.pct, row.rating.label]; }), [
@@ -413,7 +413,7 @@ assert.deepStrictEqual(movers.strength.weight.map(function (row) { return [row.n
 ]);
 assert.ok(!movers.strength.weight.some(function (row) {
   return row.name === 'Curl' || row.name === 'Flat bench' || row.name === 'Deadlift' || row.name === 'Miss' || row.name === 'October lift' || row.name === 'Push-up';
-}), 'equal, below, outside the month, and a lighter set do not add a strength line');
+}), 'equal, below, outside the 90-day window, and a lighter set do not add a strength line');
 assert.deepStrictEqual(movers.strength.reps.map(function (row) { return [row.name, row.detail, row.pct, row.rating.label]; }), [
   ['Curl', '+2 reps', 20, 'Alien'],
   ['Push-up', '+2 reps', 20, 'Alien'],
@@ -429,7 +429,7 @@ assert.ok(moveHtml.indexOf('>10% · Elite<') >= 0);
 assert.ok(moveHtml.indexOf('>20% · Alien<') >= 0);
 assert.ok(moveHtml.indexOf('+20 lb') >= 0);
 assert.ok(moveHtml.indexOf('+2 reps') >= 0);
-assert.ok(moveHtml.indexOf('No gains yet this month') < 0);
+assert.ok(moveHtml.indexOf('No recent gains') < 0);
 const weightList = moveHtml.slice(moveHtml.indexOf('id="dashboard-strength-weight-list"'), moveHtml.indexOf('id="dashboard-strength-reps-title"'));
 const repsList = moveHtml.slice(moveHtml.indexOf('id="dashboard-strength-reps-list"'));
 assert.ok(weightList.indexOf('Back squat') >= 0 && weightList.indexOf('Front squat') >= 0);
@@ -442,7 +442,73 @@ const quietGains = model([
 const quietHtml = D.html(quietGains);
 assert.ok(quietHtml.indexOf('id="dashboard-strength-weight-empty"') >= 0);
 assert.ok(quietHtml.indexOf('id="dashboard-strength-reps-empty"') >= 0);
-assert.strictEqual((quietHtml.match(/No gains yet this month/g) || []).length, 2);
+assert.strictEqual((quietHtml.match(/No recent gains/g) || []).length, 2);
+assert.ok(quietHtml.indexOf('No gains yet this month') < 0);
+assert.ok(dashSrc.indexOf('No gains yet this month') < 0);
+assert.ok(dashSrc.indexOf('titles as "this month"') < 0);
+assert.ok(quietHtml.indexOf('id="dashboard-strength-title">Strength and Capacity</h2><h3 class="db-sub" id="dashboard-strength-weight-title">Strength</h3>') >= 0);
+function dayShift(base, delta) {
+  var d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + delta);
+  var month = d.getMonth() + 1;
+  var day = d.getDate();
+  return d.getFullYear() + '-' + (month < 10 ? '0' : '') + month + '-' + (day < 10 ? '0' : '') + day;
+}
+function windowGain(id, name, deltaDays, actualKg) {
+  return beat({
+    sessionId: id,
+    localDate: dayShift(NOW, deltaDays),
+    libraryExerciseId: id,
+    exerciseName: name,
+    actualWeightKg: actualKg
+  });
+}
+const rolling = model([
+  windowGain('m20', 'Last month press', -20, 110),
+  windowGain('m89', 'Edge press', -89, 112),
+  windowGain('today', 'Today press', 0, 111),
+  windowGain('m90', 'Ninety press', -90, 180),
+  windowGain('m91', 'Ninety-one press', -91, 190),
+  windowGain('future', 'Future press', 1, 200),
+  beat({ sessionId: 'bad', localDate: '2026-02-31', libraryExerciseId: 'bad', exerciseName: 'Bad date', actualWeightKg: 200 }),
+  beat({ sessionId: 'blank', localDate: '', libraryExerciseId: 'blank', exerciseName: 'Blank date', actualWeightKg: 200 }),
+  beat({ sessionId: 'none', localDate: null, libraryExerciseId: 'none', exerciseName: 'Missing date', actualWeightKg: 200 }),
+  beat({
+    sessionId: 'cap40', localDate: dayShift(NOW, -40), libraryExerciseId: 'cap40',
+    exerciseName: 'Last month curl', actualReps: 12
+  }),
+  beat({
+    sessionId: 'cap91', localDate: dayShift(NOW, -91), libraryExerciseId: 'cap91',
+    exerciseName: 'Old curl', actualReps: 16
+  })
+], [
+  session('m20', dayShift(NOW, -20)),
+  session('m89', dayShift(NOW, -89)),
+  session('today', dayShift(NOW, 0)),
+  session('cap40', dayShift(NOW, -40))
+]);
+assert.deepStrictEqual(rolling.strength.weight.map(function (row) { return [row.name, row.detail]; }), [
+  ['Edge press', '+12 kg'],
+  ['Today press', '+11 kg'],
+  ['Last month press', '+10 kg']
+]);
+assert.deepStrictEqual(rolling.strength.reps.map(function (row) { return [row.name, row.detail]; }), [
+  ['Last month curl', '+2 reps']
+]);
+['Ninety press', 'Ninety-one press', 'Future press', 'Bad date', 'Blank date', 'Missing date', 'Old curl'].forEach(function (name) {
+  assert.ok(!rolling.strength.weight.some(function (row) { return row.name === name; }), name + ' stays out of Strength');
+  assert.ok(!rolling.strength.reps.some(function (row) { return row.name === name; }), name + ' stays out of Capacity');
+});
+const staleOnly = model([
+  windowGain('stale', 'Stale press', -91, 180),
+  windowGain('future-only', 'Future only', 1, 200)
+], [session('stale', dayShift(NOW, -91))]);
+const staleHtml = D.html(staleOnly);
+assert.deepStrictEqual(staleOnly.strength, { weight: [], reps: [] });
+assert.strictEqual((staleHtml.match(/No recent gains/g) || []).length, 2);
+assert.ok(staleHtml.indexOf('id="dashboard-strength-weight-empty">No recent gains</p>') >= 0);
+assert.ok(staleHtml.indexOf('id="dashboard-strength-reps-empty">No recent gains</p>') >= 0);
+assert.ok(staleHtml.indexOf('No gains yet this month') < 0);
+assert.ok(staleHtml.indexOf('id="dashboard-strength-title">Strength and Capacity</h2><h3 class="db-sub" id="dashboard-strength-weight-title">Strength</h3>') >= 0);
 const ranged = model([
   reps({
     sessionId: 'over', libraryExerciseId: 'rg', exerciseName: 'Range curl',
