@@ -730,9 +730,9 @@ const paying = {
   await standard.click('#switch-master_trainer');
   await standard.waitForFunction(function () {
     var title = document.getElementById('plan-switch-title');
-    var label = window.WBMembership.payable(window.WBMembership.tier('master_trainer'), false).label;
+    var label = window.WBMembership.tier('master_trainer').priceLabel;
     return title && title.textContent === 'Upgrade to Master Trainer, ' + label + ' / month'
-      && label !== window.WBMembership.tier('master_trainer').oldPriceLabel;
+      && label !== window.WBMembership.tier('master_trainer').standardPriceLabel;
   });
 
   const compSwitch = await open(Object.assign({}, paying, { complimentary: true, stripe_customer_id: 'cus_comp' }));

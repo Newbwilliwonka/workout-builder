@@ -46,6 +46,9 @@ const PUBLIC_MESSAGE = [
   'You are already on that plan.',
   'That plan change is already in progress.',
   'That plan could not be changed.',
+  'Only the admin can change Beta pricing.',
+  'Choose Beta on or off.',
+  'Beta pricing could not be changed.',
   'Invalid signature.',
   'Webhook is not configured.',
   'Method not allowed.'
