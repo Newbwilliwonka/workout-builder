@@ -646,7 +646,8 @@
   var routeToken = 0;
   var drillRows = null;
   var drillCacheToken = 0;
-  var drillLoadToken = 0;
+  var drillLoadFlight = 0;
+  var drillUnlockGen = 0;
   var drillLoadGen = 0;
   var drillListGen = 0;
   var drillUnlockOnLoad = false;
@@ -934,7 +935,8 @@
     clientScreen = null;
     drillRows = null;
     drillCacheToken = 0;
-    drillLoadToken = 0;
+    drillLoadFlight = 0;
+    drillUnlockGen = 0;
     drillLoadGen++;
     drillLoadError = '';
     drillOrderBusy = false;
@@ -7893,7 +7895,8 @@
     if (!drillsOnNow()) {
       drillRows = null;
       drillCacheToken = 0;
-      drillLoadToken = 0;
+      drillLoadFlight = 0;
+      drillUnlockGen = 0;
       drillLoadError = '';
       drillPaintOnly = false;
       return;
@@ -7903,7 +7906,7 @@
       drillPaintOnly = false;
       return;
     }
-    if (drillCacheToken === routeToken || drillLoadToken === routeToken) return;
+    if (drillCacheToken === routeToken || drillLoadFlight) return;
     if (!window.WBAuth || !WBAuth.drills) {
       drillRows = [];
       drillLoadError = '';
@@ -7916,18 +7919,33 @@
       return;
     }
     var token = routeToken;
-    drillLoadToken = token;
     var gen = ++drillLoadGen;
+    drillLoadFlight = gen;
     var listGen = drillListGen;
     var unlock = drillUnlockOnLoad;
     drillUnlockOnLoad = false;
+    if (unlock) drillUnlockGen = gen;
+    function handOffUnlock() {
+      if (drillLoadFlight === gen) drillLoadFlight = 0;
+      if (drillUnlockGen !== gen && !unlock) return;
+      drillUnlockGen = 0;
+      if (listGen !== drillListGen) return;
+      if (drillLoadFlight) drillUnlockGen = drillLoadFlight;
+      else drillUnlockOnLoad = true;
+    }
+    function clearLock() {
+      if (!unlock && drillUnlockGen !== gen) return;
+      drillOrderBusy = false;
+      drillBusyLabel = '';
+      drillUnlockGen = 0;
+      if (drillLoadFlight === gen) drillLoadFlight = 0;
+    }
     var pending;
     try { pending = WBAuth.drills(); }
     catch (e) { pending = Promise.reject(e); }
     Promise.resolve(pending).then(function (rows) {
       if (token !== routeToken || gen !== drillLoadGen || listGen !== drillListGen) {
-        if (drillLoadToken === token) drillLoadToken = 0;
-        if (unlock && listGen === drillListGen) drillUnlockOnLoad = true;
+        handOffUnlock();
         return;
       }
       var raw = (Array.isArray(rows) ? rows : []).filter(Boolean);
@@ -7945,28 +7963,21 @@
         return String(a.created_at || '').localeCompare(String(b.created_at || ''));
       });
       drillLoadError = '';
-      drillLoadToken = 0;
+      if (drillLoadFlight === gen) drillLoadFlight = 0;
       drillCacheToken = token;
-      if (unlock) {
-        drillOrderBusy = false;
-        drillBusyLabel = '';
-      }
+      clearLock();
       if (onWorkoutList()) renderList();
     }, function () {
       if (token !== routeToken || gen !== drillLoadGen || listGen !== drillListGen) {
-        if (drillLoadToken === token) drillLoadToken = 0;
-        if (unlock && listGen === drillListGen) drillUnlockOnLoad = true;
+        handOffUnlock();
         return;
       }
       drillRows = null;
       drillLoadError = 'Could not load drills.';
       drillCacheToken = 0;
-      drillLoadToken = 0;
+      if (drillLoadFlight === gen) drillLoadFlight = 0;
       drillPaintOnly = true;
-      if (unlock) {
-        drillOrderBusy = false;
-        drillBusyLabel = '';
-      }
+      clearLock();
       if (onWorkoutList()) renderList();
     });
   }
@@ -8058,7 +8069,7 @@
       drillUnlockOnLoad = true;
       drillLoadGen++;
       drillCacheToken = 0;
-      drillLoadToken = 0;
+      drillLoadFlight = 0;
       drillRows = null;
       drillLoadError = '';
       if (onWorkoutList()) renderList();
@@ -8088,7 +8099,7 @@
       drillUnlockOnLoad = true;
       drillLoadGen++;
       drillCacheToken = 0;
-      drillLoadToken = 0;
+      drillLoadFlight = 0;
       if (onWorkoutList()) renderList();
       else {
         drillOrderBusy = false;

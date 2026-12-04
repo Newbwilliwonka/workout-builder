@@ -80,6 +80,11 @@ async function openTier(browser, membership, rows, extra) {
             window.__drillLoads = loads;
             if (failOnce && loads === 1) return Promise.reject(new Error('offline'));
             var copy = JSON.parse(JSON.stringify(source));
+            if (window.__holdAllDrillLoads) {
+              return new Promise(function (resolve) {
+                (window.__heldDrillLoads = window.__heldDrillLoads || []).push(function () { resolve(copy); });
+              });
+            }
             if (window.__holdNextDrillLoad) {
               window.__holdNextDrillLoad = false;
               return new Promise(function (resolve) {
@@ -364,24 +369,30 @@ function cardInfo(page) {
   assert.strictEqual(await deleting.evaluate(function () { return (window.__drillOrders || []).length; }), 0);
   await deleting.evaluate(function () { location.hash = '#/account'; });
   await deleting.waitForFunction(function () { return location.hash.indexOf('#/account') === 0; });
-  await deleting.evaluate(function () { location.hash = '#/workouts'; });
-  await deleting.waitForFunction(function () {
-    return location.hash === '#/workouts' && document.body.innerText.indexOf('Pro agility') !== -1 && document.body.innerText.indexOf('Flying 10') === -1;
-  });
   await deleting.evaluate(function () {
-    window.__loadsBeforeDelete = window.__drillLoads || 0;
-    window.__holdNextDrillLoad = true;
-    window.__releaseDrillDelete[0](false);
+    window.__holdAllDrillLoads = true;
+    window.__heldDrillLoads = [];
+    location.hash = '#/workouts';
   });
   await deleting.waitForFunction(function () {
-    return (window.__drillLoads || 0) > window.__loadsBeforeDelete && !!document.getElementById('drill-order-wait');
+    return location.hash === '#/workouts' && (window.__heldDrillLoads || []).length >= 1;
   });
-  await deleting.evaluate(function () {
-    var down = document.querySelector('#saved-drills [data-a="drill-down"]');
-    if (down) down.click();
+  await deleting.evaluate(function () { window.__releaseDrillDelete[0](false); });
+  await deleting.waitForFunction(function () { return (window.__heldDrillLoads || []).length >= 2; });
+  await deleting.evaluate(function () { window.__heldDrillLoads.shift()(); });
+  await new Promise(function (r) { setTimeout(r, 200); });
+  const midDelete = await deleting.evaluate(function () {
+    var edit = document.querySelector('#saved-drills button[data-a="drill-open"]');
+    return {
+      spin: !!document.getElementById('drill-order-wait'),
+      orders: (window.__drillOrders || []).length,
+      blocked: !!(edit && edit.disabled)
+    };
   });
-  assert.strictEqual(await deleting.evaluate(function () { return (window.__drillOrders || []).length; }), 0);
-  await deleting.evaluate(function () { window.__releaseDrillLoad(); });
+  assert.strictEqual(midDelete.spin, true);
+  assert.strictEqual(midDelete.orders, 0);
+  assert.strictEqual(midDelete.blocked, true);
+  await deleting.evaluate(function () { window.__heldDrillLoads.shift()(); });
   await deleting.waitForFunction(function () {
     return !document.getElementById('drill-order-wait') && document.body.innerText.indexOf('Flying 10') === -1;
   });
