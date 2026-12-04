@@ -9353,7 +9353,10 @@
     }
     if (d.mode !== 'cardio' && d.unit !== 'bodyweight') {
       var wv = String(d.wval == null ? '' : d.wval).trim();
-      if (wv && wv.charAt(0) !== '-' && !/^\d{1,3}(\.\d)?$/.test(wv)) errs.push('Weight must be a whole number or one decimal from 0 to 999.9.');
+      var dot = wv.indexOf('.');
+      var weightDigits = dot < 0 ? 0 : wv.length - dot - 1;
+      var weightNum = wv === '' || wv === '.' ? NaN : Number(wv);
+      if (wv && wv.charAt(0) !== '-' && (wv === '.' || !/^\d*\.?\d*$/.test(wv) || weightDigits > 1 || !isFinite(weightNum) || weightNum > 999.9 || Math.abs(weightNum * 10 - Math.round(weightNum * 10)) > 1e-6)) errs.push('Weight must be a whole number or one decimal from 0 to 999.9.');
     }
     if (raw.some(function (v) { var n = M.num(v); return n !== null && n < 0; })) errs.push('Numbers cannot be negative.');
     if (d.mode === 'cardio') {

@@ -41,6 +41,7 @@ assert.deepStrictEqual(q, ['Squat1', 'Burpee1', 'Squat2', 'Burpee2', 'Squat3', '
 assert.ok(M.validateExercise(mk({ name: 'x', mode: 'reps', modeConfig: { repsType: 'range', min: 12, max: 8 } })).some(m => /less than/.test(m)));
 assert.ok(M.validateExercise(mk({ name: 'x', sets: -1 })).length);
 assert.ok(M.validateExercise(mk({ name: 'x', weight: { unit: 'kg', value: -5 } })).length);
+assert.deepStrictEqual(M.validateExercise(mk({ name: 'x', weight: { unit: 'lb', value: 0.5 } })), []);
 assert.deepStrictEqual(M.validateExercise(mk({ name: 'x', weight: { unit: 'lb', value: 125.5 } })), []);
 assert.deepStrictEqual(M.validateExercise(mk({ name: 'x', weight: { unit: 'lb', value: 125 } })), []);
 assert.deepStrictEqual(M.validateExercise(mk({ name: 'x', weight: { unit: 'lb', value: 999.9 } })), []);
@@ -160,12 +161,16 @@ console.log('MODEL OK');
       var res = WB_buildFromDraft(d);
       return { errors: res.errors, value: res.ex.weight.value };
     }
-    return { ok: run('125.5'), whole: run('125'), big: run('1000'), fine: run('12.55') };
+    return { ok: run('125.5'), whole: run('125'), lead: run('.5'), trail: run('135.'), big: run('1000'), fine: run('12.55') };
   });
   assert.deepStrictEqual(weightDraft.ok.errors, []);
   assert.strictEqual(weightDraft.ok.value, 125.5);
   assert.deepStrictEqual(weightDraft.whole.errors, []);
   assert.strictEqual(weightDraft.whole.value, 125);
+  assert.deepStrictEqual(weightDraft.lead.errors, []);
+  assert.strictEqual(weightDraft.lead.value, 0.5);
+  assert.deepStrictEqual(weightDraft.trail.errors, []);
+  assert.strictEqual(weightDraft.trail.value, 135);
   assert.ok(weightDraft.big.errors.some(function (m) { return /999\.9/.test(m); }), weightDraft.big.errors.join(' | '));
   assert.ok(weightDraft.fine.errors.some(function (m) { return /one decimal/.test(m); }), weightDraft.fine.errors.join(' | '));
   await click('[data-a=new]');
