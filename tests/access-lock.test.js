@@ -180,7 +180,7 @@ const chosen = { membership: 'none', intended_plan: 'enthusiast' };
     return { text: label ? label.textContent : '', ids: ids };
   }), {
     text: 'Calendar',
-    ids: ['circuits-open', 'calendar-open', 'send-nav']
+    ids: ['circuits-open', 'speed-skills-open', 'calendar-open']
   });
   assert.ok(await allowed.$('#circuits-open'));
   assert.ok(await allowed.$('#send-nav'));

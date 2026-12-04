@@ -215,8 +215,8 @@ async function shot(page, name) {
   const home = await page.$eval('#circuits-open', function (el) {
     return { text: el.textContent, action: el.getAttribute('data-a'), type: el.type };
   });
-  assert.deepStrictEqual(home, { text: 'Group Circuits', action: 'circuits', type: 'button' });
-  assert.deepStrictEqual(await page.$$eval('#home-tiles button', function (nodes) { return nodes.map(function (el) { return el.id; }); }), ['circuits-open', 'calendar-open', 'send-nav']);
+  assert.deepStrictEqual(home, { text: 'Circuits', action: 'circuits', type: 'button' });
+  assert.deepStrictEqual(await page.$$eval('#home-tiles button', function (nodes) { return nodes.map(function (el) { return el.id; }); }), ['circuits-open', 'speed-skills-open', 'calendar-open']);
   const tileTouch = await page.evaluate(function () { return getComputedStyle(document.body).touchAction; });
   assert.notStrictEqual(tileTouch, 'none');
   await shot(page, 'home-after.png');

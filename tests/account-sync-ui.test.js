@@ -134,7 +134,7 @@ function wo(id, name) {
   await p.waitForFunction(function () { return document.body.innerText.indexOf('Chest - press') !== -1; });
   assert.strictEqual(await status(), 'Your plan includes up to 6 workouts. See plans');
   assert.ok(await p.$('#library-status a[href="#/subscriptions"]'));
-  assert.ok((await p.$eval('[data-a=new]', function (el) { return el.nextElementSibling && el.nextElementSibling.id; })) === 'library-status');
+  assert.ok((await p.$eval('#home-actions', function (el) { return el.nextElementSibling && el.nextElementSibling.id; })) === 'library-status');
   await p.screenshot({ path: path.join(ARTIFACTS, 'sync-status-plan-limit.png') });
   const pushed = await p.evaluate(function () { return window.__pushes || []; });
   assert.ok(pushed.indexOf('wo_phone') !== -1, 'the phone workout was still offered');

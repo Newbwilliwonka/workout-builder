@@ -1,0 +1,235 @@
+// Workouts page: Speed Skills link, Send workout beside New workout, saved headings.
+// Four tiers. No network and no live database.
+// node tests/speed-skills-ui.test.js [url]
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const M = require('../model.js');
+const pp = require('puppeteer-core');
+
+const URL = process.argv[2] || 'http://127.0.0.1:8787/';
+const OUT = process.env.SPEED_SHOTS || '/opt/cursor/artifacts';
+
+function profile(membership) {
+  return {
+    id: 'allow-test',
+    email: 'coach@example.com',
+    membership: membership,
+    intended_plan: membership,
+    display_name: 'Coach Lee',
+    access_approved: true
+  };
+}
+
+async function openTier(browser, membership) {
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', function (err) { errors.push(String(err)); });
+  page.on('dialog', function (dialog) { dialog.dismiss(); });
+  await page.setViewport({ width: 412, height: 915, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+  await require('./allow.js').stubAuth(page, {
+    profile: profile(membership),
+    session: { user: { id: 'allow-test', email: 'coach@example.com' } }
+  });
+  const seeded = M.emptyData();
+  const lift = M.newWorkout('Morning lift');
+  lift.items = [M.normalizeExercise(M.newExercise({
+    name: 'Press', sets: 1, weight: { unit: 'lb', value: 20 },
+    mode: 'reps', modeConfig: { repsType: 'number', count: 8, restSec: 0 }
+  }))];
+  seeded.workouts.push(lift);
+  await page.evaluateOnNewDocument(function (key, raw) {
+    localStorage.setItem(key, raw);
+  }, M.STORAGE_KEY, JSON.stringify(seeded));
+  await page.goto(URL + '#/workouts');
+  await page.waitForSelector('#saved-workouts-label');
+  page.__errors = errors;
+  return page;
+}
+
+async function layout(page) {
+  return page.evaluate(function () {
+    function box(id) {
+      var el = document.getElementById(id);
+      if (!el) return null;
+      var r = el.getBoundingClientRect();
+      var cs = getComputedStyle(el);
+      return {
+        text: (el.innerText || '').replace(/\s+/g, ' ').trim(),
+        top: r.top, left: r.left, right: r.right, width: r.width, height: r.height,
+        color: cs.color, background: cs.backgroundColor, weight: cs.fontWeight
+      };
+    }
+    var tiles = document.getElementById('home-tiles');
+    var actions = document.getElementById('home-actions');
+    var cone = document.querySelector('#speed-skills-open .speed-cone path');
+    var title = getComputedStyle(document.getElementById('title'));
+    var nav = document.querySelector('.nav-links a');
+    var navCs = nav ? getComputedStyle(nav) : null;
+    var card = document.querySelector('#app .card');
+    var workouts = document.getElementById('saved-workouts-label');
+    var drills = document.getElementById('saved-drills-label');
+    return {
+      ids: Array.prototype.map.call(tiles.querySelectorAll('button'), function (el) { return el.id; }),
+      tileScroll: tiles.scrollWidth - tiles.clientWidth,
+      actionScroll: actions.scrollWidth - actions.clientWidth,
+      tiles: box('home-tiles'),
+      circuits: box('circuits-open'),
+      speed: box('speed-skills-open'),
+      calendar: box('calendar-open'),
+      actions: box('home-actions'),
+      neu: box('home-actions') && (function () {
+        var el = document.querySelector('#home-actions [data-a=new]');
+        var r = el.getBoundingClientRect();
+        var cs = getComputedStyle(el);
+        return { text: el.textContent, top: r.top, left: r.left, right: r.right, width: r.width, height: r.height, color: cs.color, background: cs.backgroundColor };
+      })(),
+      send: box('send-nav'),
+      cone: cone ? cone.getAttribute('fill') : '',
+      clock: Array.prototype.map.call(document.querySelectorAll('#circuits-open svg path, #circuits-open svg circle'), function (el) { return el.getAttribute('d') || el.getAttribute('r'); }).join('|'),
+      calendarMark: Array.prototype.map.call(document.querySelectorAll('#calendar-open svg path, #calendar-open svg rect'), function (el) { return el.getAttribute('d') || el.getAttribute('width'); }).join('|'),
+      sendMark: (document.querySelector('#send-nav svg path') || {}).getAttribute ? document.querySelector('#send-nav svg path').getAttribute('d') : '',
+      workouts: workouts ? workouts.textContent : '',
+      workoutsTop: workouts ? workouts.getBoundingClientRect().top : 0,
+      cardTop: card ? card.getBoundingClientRect().top : 0,
+      drills: drills ? drills.textContent : '',
+      drillsTop: drills ? drills.getBoundingClientRect().top : 0,
+      emptyDrills: (document.getElementById('saved-drills-empty') || {}).textContent || '',
+      cardBottom: card ? card.getBoundingClientRect().bottom : 0,
+      titleSelect: title.webkitUserSelect || title.userSelect,
+      navSelect: navCs ? (navCs.webkitUserSelect || navCs.userSelect) : '',
+      hash: location.hash
+    };
+  });
+}
+
+(async () => {
+  fs.mkdirSync(OUT, { recursive: true });
+  const chrome = process.env.CHROME || (fs.existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : '/usr/local/bin/google-chrome');
+  const browser = await pp.launch({ executablePath: chrome, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+  const clock = '8|M12 8v5l3 2';
+  const calendar = '16|M8 3.5v4M16 3.5v4M4 10h16';
+  const plane = 'M3 11.5 21 3l-7.2 18-2.3-7.2z';
+
+  const free = await openTier(browser, 'free_client');
+  const freeBox = await layout(free);
+  assert.deepStrictEqual(freeBox.ids, ['calendar-open']);
+  assert.strictEqual(freeBox.speed, null);
+  assert.strictEqual(freeBox.send, null);
+  assert.strictEqual(freeBox.circuits, null);
+  assert.strictEqual(freeBox.workouts, 'Saved workouts');
+  assert.strictEqual(freeBox.drills, '');
+  assert.ok(freeBox.neu.width > freeBox.actions.width - 4, 'New workout stays full width without Send');
+  assert.ok(freeBox.workoutsTop < freeBox.cardTop);
+  assert.strictEqual(freeBox.titleSelect, 'none');
+  assert.strictEqual(freeBox.navSelect, 'none');
+  await free.screenshot({ path: path.join(OUT, 'workouts-free-client-412.png') });
+  await free.click('[data-a=new]');
+  await free.waitForSelector('#level-note');
+  assert.ok((await free.$eval('#level-note', function (el) { return el.textContent; })).indexOf('Your plan can:') !== -1);
+  await free.close();
+
+  const enthusiast = await openTier(browser, 'enthusiast');
+  const fan = await layout(enthusiast);
+  assert.deepStrictEqual(fan.ids, ['calendar-open']);
+  assert.strictEqual(fan.speed, null);
+  assert.strictEqual(fan.send, null);
+  assert.strictEqual(fan.drills, '');
+  assert.strictEqual(fan.workouts, 'Saved workouts');
+  assert.ok(fan.neu.width > fan.actions.width - 4);
+  await enthusiast.screenshot({ path: path.join(OUT, 'workouts-enthusiast-412.png') });
+  await enthusiast.close();
+
+  const trainer = await openTier(browser, 'trainer');
+  const coach = await layout(trainer);
+  assert.deepStrictEqual(coach.ids, ['circuits-open', 'speed-skills-open', 'calendar-open']);
+  assert.strictEqual(coach.circuits.text, 'Circuits');
+  assert.strictEqual(coach.speed.text, 'Speed Skills');
+  assert.strictEqual(coach.calendar.text, 'Calendar');
+  assert.strictEqual(coach.cone, '#f97316');
+  assert.strictEqual(coach.clock, clock);
+  assert.strictEqual(coach.calendarMark, calendar);
+  assert.strictEqual(coach.sendMark, plane);
+  assert.ok(coach.send.left >= coach.neu.right - 1, 'Send workout sits to the right of New workout');
+  assert.ok(Math.abs(coach.send.top - coach.neu.top) < 2);
+  assert.strictEqual(coach.neu.background, 'rgb(37, 99, 235)');
+  assert.strictEqual(coach.neu.color, 'rgb(255, 255, 255)');
+  assert.strictEqual(coach.send.background, 'rgb(255, 255, 255)');
+  assert.strictEqual(coach.speed.color, 'rgb(37, 99, 235)');
+  assert.ok(Number(coach.speed.weight) >= 700);
+  assert.strictEqual(coach.drills, '');
+  assert.strictEqual(coach.workouts, 'Saved workouts');
+  assert.ok(coach.tileScroll <= 1, 'nav row overflows');
+  assert.ok(coach.actionScroll <= 1, 'action row overflows');
+  assert.strictEqual(coach.titleSelect, 'none');
+  assert.strictEqual(coach.navSelect, 'none');
+  await trainer.setViewport({ width: 360, height: 800, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+  const narrow = await layout(trainer);
+  assert.ok(narrow.tileScroll <= 1, 'nav row overflows at 360');
+  assert.ok(narrow.actionScroll <= 1, 'action row overflows at 360');
+  await trainer.setViewport({ width: 412, height: 1180, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+  await trainer.click('#speed-skills-open');
+  await trainer.waitForSelector('#level-note');
+  const note = await trainer.$eval('#level-note', function (el) { return el.innerText; });
+  assert.ok(note.indexOf('Trainer') !== -1, note);
+  assert.ok(note.indexOf('Your plan can:') !== -1, note);
+  assert.ok(await trainer.$('#level-upgrade'));
+  assert.ok(await trainer.$('#level-dismiss'));
+  assert.strictEqual(await trainer.evaluate(function () { return location.hash; }), '#/workouts');
+  await trainer.screenshot({ path: path.join(OUT, 'workouts-trainer-upgrade-412.png') });
+  await trainer.click('#level-dismiss');
+  await trainer.waitForFunction(function () { return !document.getElementById('level-note'); });
+  await trainer.click('#circuits-open');
+  await trainer.waitForSelector('#level-note');
+  assert.strictEqual(await trainer.$('#circuit-new'), null);
+  await trainer.close();
+
+  const master = await openTier(browser, 'master_trainer');
+  const lead = await layout(master);
+  assert.deepStrictEqual(lead.ids, ['circuits-open', 'speed-skills-open', 'calendar-open']);
+  assert.strictEqual(lead.speed.text, 'Speed Skills');
+  assert.strictEqual(lead.cone, '#f97316');
+  assert.strictEqual(lead.clock, clock);
+  assert.strictEqual(lead.calendarMark, calendar);
+  assert.strictEqual(lead.sendMark, plane);
+  assert.ok(lead.send.left >= lead.neu.right - 1);
+  assert.ok(Math.abs(lead.send.top - lead.neu.top) < 2);
+  assert.strictEqual(lead.workouts, 'Saved workouts');
+  assert.strictEqual(lead.drills, 'Saved drills');
+  assert.strictEqual(lead.emptyDrills, 'No drills yet.');
+  assert.ok(lead.workoutsTop < lead.cardTop);
+  assert.ok(lead.drillsTop > lead.cardBottom);
+  assert.ok(lead.tileScroll <= 1);
+  assert.ok(lead.actionScroll <= 1);
+  assert.strictEqual(lead.titleSelect, 'none');
+  assert.strictEqual(lead.navSelect, 'none');
+  await master.screenshot({ path: path.join(OUT, 'workouts-master-412.png') });
+  await master.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'dark' }]);
+  const dark = await layout(master);
+  assert.strictEqual(dark.speed.color, 'rgb(37, 99, 235)');
+  assert.strictEqual(dark.send.background, 'rgb(255, 255, 255)');
+  assert.strictEqual(dark.neu.background, 'rgb(37, 99, 235)');
+  assert.strictEqual(dark.titleSelect, 'none');
+  await master.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }]);
+  await master.click('#speed-skills-open');
+  await master.waitForSelector('#toast.show');
+  const toast = await master.$eval('#toast', function (el) {
+    var r = el.getBoundingClientRect();
+    return { text: el.textContent, height: r.height };
+  });
+  assert.strictEqual(toast.text, 'Speed Skills — Coming soon');
+  assert.ok(toast.height < 48, 'coming soon note wraps');
+  assert.strictEqual(await master.evaluate(function () { return location.hash; }), '#/workouts');
+  assert.strictEqual(await master.$('#level-note'), null);
+  await new Promise(function (r) { setTimeout(r, 250); });
+  await master.screenshot({ path: path.join(OUT, 'workouts-master-coming-soon-412.png') });
+  await master.click('#circuits-open');
+  await master.waitForFunction(function () { return location.hash.indexOf('#/circuits') === 0; });
+  assert.strictEqual(master.__errors.length, 0, master.__errors.join('\n'));
+  await master.close();
+
+  await browser.close();
+})().catch(function (err) {
+  console.error(err);
+  process.exit(1);
+});
