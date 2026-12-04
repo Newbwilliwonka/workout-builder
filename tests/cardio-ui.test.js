@@ -60,6 +60,7 @@ function fits(box) {
   await page.goto(URL + '#/w/' + workout.id + '/ex/new');
   await page.reload();
   await page.waitForSelector('[data-seg="mode"][data-v="cardio"]');
+  await page.click('[data-seg="source"][data-v="custom"]');
   await page.click('[data-seg="mode"][data-v="cardio"]');
   await page.waitForSelector('[aria-label="Pace"]');
   await page.click('[data-b="name"]');
