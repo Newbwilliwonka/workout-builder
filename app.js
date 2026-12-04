@@ -650,6 +650,8 @@
   var drillLoadGen = 0;
   var drillLoadError = '';
   var drillOrderBusy = false;
+  var drillBusyLabel = '';
+  var drillGone = {};
   var drillPaintOnly = false;
   var cachedProfile = null, applyingCopies = false, copyStamp = {}, copySaveGen = {}, copyFlight = {}, copyPending = {}, removedCopies = [], pullToken = 0, profileLookup = 0;
   var copyBaselineReady = false;
@@ -934,6 +936,8 @@
     drillLoadGen++;
     drillLoadError = '';
     drillOrderBusy = false;
+    drillBusyLabel = '';
+    drillGone = {};
     drillPaintOnly = false;
   }
   function libraryMissing(err) {
@@ -7911,7 +7915,9 @@
     catch (e) { pending = Promise.reject(e); }
     Promise.resolve(pending).then(function (rows) {
       if (token !== routeToken || gen !== drillLoadGen) return;
-      drillRows = Array.isArray(rows) ? rows.filter(Boolean) : [];
+      drillRows = (Array.isArray(rows) ? rows : []).filter(function (row) {
+        return row && !drillGone[String(row.id)];
+      });
       drillRows.sort(function (a, b) {
         var d = (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0);
         if (d) return d;
@@ -7959,7 +7965,7 @@
     h += drillCardsHtml();
     if (drillOrderBusy) {
       h += '<div id="drill-order-wait" class="drill-order-wait">' +
-        (window.WBSpinner ? WBSpinner.html({ label: 'Saving order' }) : '') + '</div>';
+        (window.WBSpinner ? WBSpinner.html({ label: drillBusyLabel || 'Saving' }) : '') + '</div>';
     }
     return h + '</div>';
   }
@@ -8005,6 +8011,7 @@
       ids.push(row.id);
     });
     drillOrderBusy = true;
+    drillBusyLabel = 'Saving order';
     renderList();
     var pending = window.WBAuth && WBAuth.reorderDrills
       ? WBAuth.reorderDrills(ids)
@@ -8023,18 +8030,26 @@
     });
   }
   function deleteDrill(id) {
+    if (drillOrderBusy) return;
     if (!circuitsAllowed(cachedProfile)) { levelNoteOn = true; return renderList(); }
     var row = drillById(id);
     if (!row) return;
     if (!confirm('Delete “' + row.name + '”? This cannot be undone.')) return;
     var kept = drillRows.slice();
+    drillGone[String(row.id)] = true;
     drillRows = drillRows.filter(function (item) { return item !== row; });
+    drillOrderBusy = true;
+    drillBusyLabel = 'Deleting';
     renderList();
     var pending = window.WBAuth && WBAuth.deleteDrill ? WBAuth.deleteDrill(row.id) : Promise.reject(new Error('Saved drills are not available yet.'));
     Promise.resolve(pending).then(function () {
+      drillOrderBusy = false;
       toast('Deleted');
+      if (onWorkoutList()) renderList();
     }, function (err) {
-      drillRows = kept;
+      delete drillGone[String(row.id)];
+      drillOrderBusy = false;
+      if (!drillById(row.id)) drillRows = kept;
       if (onWorkoutList()) renderList();
       toast((err && err.message) || 'Could not delete that drill.');
     });

@@ -102,6 +102,18 @@ async function openTier(browser, membership, rows, extra) {
           };
           value.deleteDrill = function (id) {
             window.__drillDeleted = id;
+            function apply() {
+              source = source.filter(function (row) { return row.id !== id; });
+            }
+            if (window.__holdDrillDelete) {
+              return new Promise(function (resolve, reject) {
+                (window.__releaseDrillDelete = window.__releaseDrillDelete || []).push(function (fail) {
+                  if (fail) reject(new Error('Could not delete that drill.'));
+                  else { apply(); resolve(true); }
+                });
+              });
+            }
+            apply();
             return Promise.resolve(true);
           };
         }
@@ -328,6 +340,32 @@ function cardInfo(page) {
     return document.body.innerText.indexOf('Pro agility') !== -1 && !document.getElementById('saved-drills-error');
   });
   await loading.close();
+
+  const deleting = await openTier(browser, 'master_trainer', drills());
+  await deleting.waitForFunction(function () { return document.body.innerText.indexOf('Flying 10') !== -1; });
+  await deleting.evaluate(function () { window.__holdDrillDelete = true; });
+  deleting.__acceptDelete = true;
+  const deleteButtons = await deleting.$$('#saved-drills [data-a="drill-del"]');
+  await deleteButtons[1].click();
+  await deleting.waitForSelector('#drill-order-wait img[src="img/spinner-face.png"]');
+  assert.strictEqual(await deleting.$eval('#drill-order-wait', function (el) { return el.getAttribute('aria-label') || el.querySelector('[aria-label]').getAttribute('aria-label'); }), 'Deleting');
+  assert.ok((await deleting.evaluate(function () { return document.body.innerText; })).indexOf('Flying 10') === -1);
+  await deleting.evaluate(function () {
+    var down = document.querySelector('#saved-drills [data-a="drill-down"]');
+    if (down) down.click();
+  });
+  assert.strictEqual(await deleting.evaluate(function () { return (window.__drillOrders || []).length; }), 0);
+  await deleting.evaluate(function () { location.hash = '#/account'; });
+  await deleting.waitForFunction(function () { return location.hash.indexOf('#/account') === 0; });
+  await deleting.evaluate(function () { location.hash = '#/workouts'; });
+  await deleting.waitForFunction(function () {
+    return location.hash === '#/workouts' && document.body.innerText.indexOf('Pro agility') !== -1 && document.body.innerText.indexOf('Flying 10') === -1;
+  });
+  await deleting.evaluate(function () { window.__releaseDrillDelete[0](false); });
+  await deleting.waitForFunction(function () {
+    return !document.getElementById('drill-order-wait') && document.body.innerText.indexOf('Flying 10') === -1;
+  });
+  await deleting.close();
 
   await browser.close();
   console.log('drills ui ok');
