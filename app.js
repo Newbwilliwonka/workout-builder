@@ -7915,8 +7915,14 @@
     catch (e) { pending = Promise.reject(e); }
     Promise.resolve(pending).then(function (rows) {
       if (token !== routeToken || gen !== drillLoadGen) return;
-      drillRows = (Array.isArray(rows) ? rows : []).filter(function (row) {
-        return row && !drillGone[String(row.id)];
+      var raw = (Array.isArray(rows) ? rows : []).filter(Boolean);
+      var seen = {};
+      drillRows = raw.filter(function (row) {
+        if (row.id) seen[String(row.id)] = 1;
+        return !drillGone[String(row.id)];
+      });
+      Object.keys(drillGone).forEach(function (id) {
+        if (!seen[id]) delete drillGone[id];
       });
       drillRows.sort(function (a, b) {
         var d = (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0);
@@ -8045,6 +8051,11 @@
     Promise.resolve(pending).then(function () {
       drillOrderBusy = false;
       toast('Deleted');
+      // Drop any list load already in flight, then read the server again.
+      // The deleted id stays marked until a load comes back without it.
+      drillLoadGen++;
+      drillCacheToken = 0;
+      drillLoadToken = 0;
       if (onWorkoutList()) renderList();
     }, function (err) {
       delete drillGone[String(row.id)];

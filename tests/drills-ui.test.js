@@ -361,9 +361,14 @@ function cardInfo(page) {
   await deleting.waitForFunction(function () {
     return location.hash === '#/workouts' && document.body.innerText.indexOf('Pro agility') !== -1 && document.body.innerText.indexOf('Flying 10') === -1;
   });
-  await deleting.evaluate(function () { window.__releaseDrillDelete[0](false); });
+  await deleting.evaluate(function () {
+    window.__loadsBeforeDelete = window.__drillLoads || 0;
+    window.__releaseDrillDelete[0](false);
+  });
   await deleting.waitForFunction(function () {
-    return !document.getElementById('drill-order-wait') && document.body.innerText.indexOf('Flying 10') === -1;
+    return !document.getElementById('drill-order-wait')
+      && document.body.innerText.indexOf('Flying 10') === -1
+      && (window.__drillLoads || 0) > window.__loadsBeforeDelete;
   });
   await deleting.close();
 
