@@ -648,6 +648,8 @@
   var drillCacheToken = 0;
   var drillLoadToken = 0;
   var drillLoadGen = 0;
+  var drillListGen = 0;
+  var drillUnlockOnLoad = false;
   var drillLoadError = '';
   var drillOrderBusy = false;
   var drillBusyLabel = '';
@@ -937,6 +939,7 @@
     drillLoadError = '';
     drillOrderBusy = false;
     drillBusyLabel = '';
+    drillUnlockOnLoad = false;
     drillGone = {};
     drillPaintOnly = false;
   }
@@ -7905,16 +7908,28 @@
       drillRows = [];
       drillLoadError = '';
       drillCacheToken = routeToken;
+      if (drillUnlockOnLoad) {
+        drillUnlockOnLoad = false;
+        drillOrderBusy = false;
+        drillBusyLabel = '';
+      }
       return;
     }
     var token = routeToken;
     drillLoadToken = token;
     var gen = ++drillLoadGen;
+    var listGen = drillListGen;
+    var unlock = drillUnlockOnLoad;
+    drillUnlockOnLoad = false;
     var pending;
     try { pending = WBAuth.drills(); }
     catch (e) { pending = Promise.reject(e); }
     Promise.resolve(pending).then(function (rows) {
-      if (token !== routeToken || gen !== drillLoadGen) return;
+      if (token !== routeToken || gen !== drillLoadGen || listGen !== drillListGen) {
+        if (drillLoadToken === token) drillLoadToken = 0;
+        if (unlock && listGen === drillListGen) drillUnlockOnLoad = true;
+        return;
+      }
       var raw = (Array.isArray(rows) ? rows : []).filter(Boolean);
       var seen = {};
       drillRows = raw.filter(function (row) {
@@ -7932,14 +7947,26 @@
       drillLoadError = '';
       drillLoadToken = 0;
       drillCacheToken = token;
+      if (unlock) {
+        drillOrderBusy = false;
+        drillBusyLabel = '';
+      }
       if (onWorkoutList()) renderList();
     }, function () {
-      if (token !== routeToken || gen !== drillLoadGen) return;
+      if (token !== routeToken || gen !== drillLoadGen || listGen !== drillListGen) {
+        if (drillLoadToken === token) drillLoadToken = 0;
+        if (unlock && listGen === drillListGen) drillUnlockOnLoad = true;
+        return;
+      }
       drillRows = null;
       drillLoadError = 'Could not load drills.';
       drillCacheToken = 0;
       drillLoadToken = 0;
       drillPaintOnly = true;
+      if (unlock) {
+        drillOrderBusy = false;
+        drillBusyLabel = '';
+      }
       if (onWorkoutList()) renderList();
     });
   }
@@ -8016,6 +8043,7 @@
       row.sort_order = idx;
       ids.push(row.id);
     });
+    drillListGen++;
     drillOrderBusy = true;
     drillBusyLabel = 'Saving order';
     renderList();
@@ -8026,13 +8054,19 @@
       drillOrderBusy = false;
       if (onWorkoutList()) renderList();
     }, function (err) {
-      drillOrderBusy = false;
       toast((err && err.message) || 'Could not save that order.');
+      drillUnlockOnLoad = true;
+      drillLoadGen++;
       drillCacheToken = 0;
       drillLoadToken = 0;
       drillRows = null;
       drillLoadError = '';
       if (onWorkoutList()) renderList();
+      else {
+        drillOrderBusy = false;
+        drillBusyLabel = '';
+        drillUnlockOnLoad = false;
+      }
     });
   }
   function deleteDrill(id) {
@@ -8049,14 +8083,18 @@
     renderList();
     var pending = window.WBAuth && WBAuth.deleteDrill ? WBAuth.deleteDrill(row.id) : Promise.reject(new Error('Saved drills are not available yet.'));
     Promise.resolve(pending).then(function () {
-      drillOrderBusy = false;
       toast('Deleted');
-      // Drop any list load already in flight, then read the server again.
-      // The deleted id stays marked until a load comes back without it.
+      // Stay locked until this reload lands, so a move cannot start on the old list.
+      drillUnlockOnLoad = true;
       drillLoadGen++;
       drillCacheToken = 0;
       drillLoadToken = 0;
       if (onWorkoutList()) renderList();
+      else {
+        drillOrderBusy = false;
+        drillBusyLabel = '';
+        drillUnlockOnLoad = false;
+      }
     }, function (err) {
       delete drillGone[String(row.id)];
       drillOrderBusy = false;

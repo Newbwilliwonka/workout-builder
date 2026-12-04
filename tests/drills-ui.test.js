@@ -79,7 +79,14 @@ async function openTier(browser, membership, rows, extra) {
             loads += 1;
             window.__drillLoads = loads;
             if (failOnce && loads === 1) return Promise.reject(new Error('offline'));
-            return Promise.resolve(JSON.parse(JSON.stringify(source)));
+            var copy = JSON.parse(JSON.stringify(source));
+            if (window.__holdNextDrillLoad) {
+              window.__holdNextDrillLoad = false;
+              return new Promise(function (resolve) {
+                window.__releaseDrillLoad = function () { resolve(copy); };
+              });
+            }
+            return Promise.resolve(copy);
           };
           value.reorderDrills = function (ids) {
             window.__drillOrders = window.__drillOrders || [];
@@ -363,12 +370,20 @@ function cardInfo(page) {
   });
   await deleting.evaluate(function () {
     window.__loadsBeforeDelete = window.__drillLoads || 0;
+    window.__holdNextDrillLoad = true;
     window.__releaseDrillDelete[0](false);
   });
   await deleting.waitForFunction(function () {
-    return !document.getElementById('drill-order-wait')
-      && document.body.innerText.indexOf('Flying 10') === -1
-      && (window.__drillLoads || 0) > window.__loadsBeforeDelete;
+    return (window.__drillLoads || 0) > window.__loadsBeforeDelete && !!document.getElementById('drill-order-wait');
+  });
+  await deleting.evaluate(function () {
+    var down = document.querySelector('#saved-drills [data-a="drill-down"]');
+    if (down) down.click();
+  });
+  assert.strictEqual(await deleting.evaluate(function () { return (window.__drillOrders || []).length; }), 0);
+  await deleting.evaluate(function () { window.__releaseDrillLoad(); });
+  await deleting.waitForFunction(function () {
+    return !document.getElementById('drill-order-wait') && document.body.innerText.indexOf('Flying 10') === -1;
   });
   await deleting.close();
 
