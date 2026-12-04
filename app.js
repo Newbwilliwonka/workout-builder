@@ -649,8 +649,12 @@
   var drillLoadedFor = 0;
   var drillLoadFailedFor = 0;
   var drillLock = false;
+  var drillGen = 0;
+  var drillOwner = 0;
   var drillBusyLabel = '';
   var drillLoadError = '';
+  var listInviteNote = null;
+  var listInviteHeld = false;
   var cachedProfile = null, applyingCopies = false, copyStamp = {}, copySaveGen = {}, copyFlight = {}, copyPending = {}, removedCopies = [], pullToken = 0, profileLookup = 0;
   var copyBaselineReady = false;
   var profileGateOn = false, accessWaitOn = false, profileSheetRequired = false, profilePhotoBlob = null, profileObjectUrl = '', profileKeyBound = false;
@@ -932,9 +936,13 @@
     drillReq++;
     drillLoadedFor = 0;
     drillLoadFailedFor = 0;
+    drillGen++;
+    drillOwner = 0;
     drillLock = false;
     drillBusyLabel = '';
     drillLoadError = '';
+    listInviteNote = null;
+    listInviteHeld = false;
   }
   function libraryMissing(err) {
     return !!(err && (err.missing || /account workout SQL|not available yet/i.test(String(err.message || ''))));
@@ -7916,29 +7924,41 @@
       throw err;
     });
   }
-  function releaseDrillLock() {
+  function ownsDrill(owner) {
+    return !!owner && drillOwner === owner;
+  }
+  function takeDrillLock(label) {
+    if (drillLock) return 0;
+    drillLock = true;
+    drillBusyLabel = label;
+    drillOwner = ++drillGen;
+    return drillOwner;
+  }
+  // Only the operation that still owns the lock may clear it. Sign-out drops
+  // ownership first, so a late finally cannot drop a newer spinner.
+  function releaseDrillLock(owner) {
+    if (!ownsDrill(owner)) return;
     drillLock = false;
+    drillOwner = 0;
     drillBusyLabel = '';
     if (onWorkoutList()) renderList();
   }
-  // The operation that takes the lock is the only one that releases it, and it
-  // always does that in finally. A discarded read resolves false and does not
-  // touch the lock, the spinner, or the rows.
-  function runDrillOp(label, work, reloadAfter) {
-    if (drillLock) return;
-    drillLock = true;
-    drillBusyLabel = label;
-    if (onWorkoutList()) renderList();
+  function startDrillOp(owner, label, work, reloadAfter) {
     var reloaded = false;
     function noteLoadFailure() {
+      if (!ownsDrill(owner)) return;
       drillLoadError = 'Could not load drills.';
       drillLoadFailedFor = routeToken;
     }
-    Promise.resolve().then(work).then(function () {
-      if (!reloadAfter) return;
+    Promise.resolve().then(function () {
+      if (!ownsDrill(owner)) return;
+      return work();
+    }).then(function () {
+      if (!ownsDrill(owner) || !reloadAfter) return;
       reloaded = true;
       return readDrills();
     }).catch(function (err) {
+      if (!ownsDrill(owner)) return;
       if (err && err.drillLoad) {
         noteLoadFailure();
         toast('Could not load drills.');
@@ -7951,14 +7971,33 @@
       }
       noteLoadFailure();
     }).finally(function () {
-      releaseDrillLock();
+      releaseDrillLock(owner);
     });
   }
-  function scheduleDrillLoad() {
-    if (drillLock || !drillsOnNow()) return;
-    if (drillLoadFailedFor === routeToken) return;
-    if (drillLoadedFor === routeToken && Array.isArray(drillRows)) return;
-    runDrillOp('Loading', function () { return readDrills(); }, false);
+  function runDrillOp(label, work, reloadAfter) {
+    var owner = takeDrillLock(label);
+    if (!owner) return;
+    if (onWorkoutList()) renderList();
+    startDrillOp(owner, label, work, reloadAfter);
+  }
+  function drillLoadPending() {
+    if (drillLock || !drillsOnNow()) return false;
+    if (drillLoadFailedFor === routeToken) return false;
+    if (drillLoadedFor === routeToken && Array.isArray(drillRows)) return false;
+    return true;
+  }
+  // The note is taken once, then kept through the paint that follows the
+  // drill load, so a second draw in the same frame still shows it.
+  function listInviteNotice() {
+    if (!listInviteHeld) {
+      listInviteNote = takeInviteNotice();
+      listInviteHeld = true;
+      requestAnimationFrame(function () {
+        listInviteHeld = false;
+        listInviteNote = null;
+      });
+    }
+    return listInviteNote;
   }
   function drillCardsHtml() {
     if (drillLoadError) return '<p class="mute" id="saved-drills-error">' + esc(drillLoadError) + '</p>';
@@ -8053,7 +8092,8 @@
   }
   function renderList() {
     titleEl.textContent = 'Workouts'; backBtn.hidden = true;
-    var note = takeInviteNotice();
+    var loadOwner = drillLoadPending() ? takeDrillLock('Loading') : 0;
+    var note = listInviteNotice();
     var trainerHome = !!(window.WBPrograms && WBPrograms.isTrainer(WBPrograms.roleOf(cachedProfile)));
     var drillsOn = drillsOnNow();
     var tileIco = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path fill="currentColor" d="M12 8v5l3 2"/></svg>';
@@ -8114,7 +8154,7 @@
       });
     }
     pullCopies();
-    scheduleDrillLoad();
+    if (loadOwner) startDrillOp(loadOwner, 'Loading', function () { return readDrills(); }, false);
     app.onclick = function (e) {
       if (drillLock && e.target.closest && e.target.closest('#saved-drills')) return;
       if (e.target.closest('#level-upgrade')) { levelNoteOn = false; return go('#/subscriptions'); }

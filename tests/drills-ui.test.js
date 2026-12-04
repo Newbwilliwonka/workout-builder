@@ -63,7 +63,7 @@ async function openTier(browser, membership, rows, extra) {
     session: { user: { id: 'allow-test', email: (extra && extra.email) || 'coach@example.com' } }
   });
   if (rows) {
-    await page.evaluateOnNewDocument(function (list, failOnce) {
+    await page.evaluateOnNewDocument(function (list, failOnce, inviteCode) {
       var desc = Object.getOwnPropertyDescriptor(window, 'WBAuth');
       if (!desc || !desc.set) return;
       var prev = desc.set;
@@ -113,6 +113,11 @@ async function openTier(browser, membership, rows, extra) {
             apply();
             return Promise.resolve(true);
           };
+          if (inviteCode) {
+            value.redeemInvite = function () {
+              return Promise.resolve({ message: 'Invite applied.' });
+            };
+          }
           value.deleteDrill = function (id) {
             window.__drillDeleted = id;
             function apply() {
@@ -131,7 +136,12 @@ async function openTier(browser, membership, rows, extra) {
           };
         }
       });
-    }, rows, !!(extra && extra.failOnce));
+    }, rows, !!(extra && extra.failOnce), (extra && extra.invite) || '');
+  }
+  if (extra && extra.invite) {
+    await page.evaluateOnNewDocument(function (code) {
+      sessionStorage.setItem('wb.invite', code);
+    }, extra.invite);
   }
   const seeded = M.emptyData();
   const lift = M.newWorkout('Morning lift');
@@ -418,6 +428,39 @@ function cardInfo(page) {
     return location.hash === '#/workouts' && !document.getElementById('drill-order-wait') && document.body.innerText.indexOf('Pro agility') !== -1;
   });
   await away.close();
+
+  const invited = await openTier(browser, 'master_trainer', drills(), { invite: 'ABCD2345' });
+  await invited.waitForFunction(function () {
+    return document.body.innerText.indexOf('Invite applied.') !== -1
+      && document.body.innerText.indexOf('Pro agility') !== -1
+      && !document.getElementById('drill-order-wait');
+  });
+  await invited.close();
+
+  const owned = await openTier(browser, 'master_trainer', drills());
+  await owned.waitForFunction(function () { return document.body.innerText.indexOf('Pro agility') !== -1; });
+  await owned.evaluate(function () {
+    window.__holdDrillSave = true;
+    window.__holdAllDrillLoads = true;
+    window.__heldDrillLoads = [];
+  });
+  await owned.click('#saved-drills [data-a="drill-down"]');
+  await owned.waitForSelector('#drill-order-wait');
+  await owned.evaluate(function () { location.hash = '#/account'; });
+  await owned.waitForFunction(function () { return location.hash.indexOf('#/account') === 0; });
+  await owned.evaluate(function () { location.hash = '#/workouts'; });
+  await owned.waitForFunction(function () {
+    return location.hash === '#/workouts' && !!document.getElementById('drill-order-wait') && (window.__heldDrillLoads || []).length === 0;
+  });
+  await owned.evaluate(function () {
+    window.__holdAllDrillLoads = false;
+    window.__releaseDrillSave[0](false);
+  });
+  await owned.waitForFunction(function () {
+    var names = Array.prototype.map.call(document.querySelectorAll('#saved-drills .card .name'), function (el) { return el.textContent; });
+    return !document.getElementById('drill-order-wait') && names[0] === 'Flying 10' && (window.__drillLoads || 0) >= 2;
+  });
+  await owned.close();
 
   await browser.close();
   console.log('drills ui ok');
