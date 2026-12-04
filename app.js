@@ -943,9 +943,9 @@
       return;
     }
     if (!el) {
-      var btn = app.querySelector('[data-a=new]');
-      if (!btn) return;
-      btn.insertAdjacentHTML('afterend', '<p class="mute" id="library-status"></p>');
+      var anchor = document.getElementById('home-actions') || app.querySelector('[data-a=new]');
+      if (!anchor) return;
+      anchor.insertAdjacentHTML('afterend', '<p class="mute" id="library-status"></p>');
       el = document.getElementById('library-status');
     }
     if (el) el.innerHTML = esc(model.text) + (model.plans ? ' <a href="#/subscriptions">See plans</a>' : '');
@@ -7846,20 +7846,26 @@
     titleEl.textContent = 'Workouts'; backBtn.hidden = true;
     var note = takeInviteNotice();
     var trainerHome = !!(window.WBPrograms && WBPrograms.isTrainer(WBPrograms.roleOf(cachedProfile)));
+    var drillsOn = trainerHome && circuitsAllowed(cachedProfile);
     var tileIco = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path fill="currentColor" d="M12 8v5l3 2"/></svg>';
+    var coneIco = '<svg class="speed-cone" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="#f97316" d="M12 3 21 21H3z"/></svg>';
     var sendIco = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M3 11.5 21 3l-7.2 18-2.3-7.2z"/></svg>';
     var calIco = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" d="M8 3.5v4M16 3.5v4M4 10h16"/></svg>';
     var calendarTile = '<button type="button" class="home-tile" id="calendar-open" data-a="programs">' + calIco + '<span class="home-tile-label">Calendar</span></button>';
     var h = (levelNoteOn ? levelNoteHtml(cachedProfile) : '') +
       (note ? '<div class="' + (note.isError ? 'errs' : 'card') + '">' + esc(note.text) + '</div>' : '') +
       '<div class="home-tiles" id="home-tiles">' +
-      (trainerHome ? '<button type="button" class="home-tile" id="circuits-open" data-a="circuits">' + tileIco + '<span class="home-tile-label">Group Circuits</span></button>' : '') +
+      (trainerHome ? '<button type="button" class="home-tile" id="circuits-open" data-a="circuits">' + tileIco + '<span class="home-tile-label">Circuits</span></button>' : '') +
+      (trainerHome ? '<button type="button" class="home-tile" id="speed-skills-open" data-a="speed-skills">' + coneIco + '<span class="home-tile-label">Speed Skills</span></button>' : '') +
       calendarTile +
-      (trainerHome ? '<button type="button" class="home-tile" id="send-nav" data-a="send">' + sendIco + '<span class="home-tile-label">Send workout</span></button>' : '') +
       '</div>' +
-      '<button class="pri" style="width:100%;margin-bottom:12px" data-a="new">+ New workout</button>';
+      '<div class="home-actions" id="home-actions">' +
+      '<button type="button" class="pri" data-a="new">+ New workout</button>' +
+      (trainerHome ? '<button type="button" class="home-send" id="send-nav" data-a="send">' + sendIco + '<span>Send workout</span></button>' : '') +
+      '</div>';
     var statusLine = libraryStatusHtml();
     if (statusLine) h += statusLine;
+    h += '<div class="sec" id="saved-workouts-label">Saved workouts</div>';
     if (!data.workouts.length) h += '<div class="empty">No workouts yet.<br>Tap “New workout” to build one.</div>';
     data.workouts.forEach(function (w, wi) {
       if (!w) return;
@@ -7882,6 +7888,10 @@
       }
       h += '</div></div>';
     });
+    if (drillsOn) {
+      h += '<div class="sec" id="saved-drills-label">Saved drills</div>';
+      h += '<p class="mute" id="saved-drills-empty">No drills yet.</p>';
+    }
     app.innerHTML = h;
     syncChrome();
     if (data.workouts.some(function (w) { return w && w.sourceTrainerId; }) && !cachedProfile) {
@@ -7908,6 +7918,14 @@
           return renderList();
         }
         return go('#/circuits');
+      }
+      if (a === 'speed-skills') {
+        if (!circuitsAllowed(cachedProfile)) {
+          levelNoteOn = true;
+          return renderList();
+        }
+        toast('Speed Skills — Coming soon');
+        return;
       }
       if (a === 'send') {
         if (!levelCan(cachedProfile, 'send')) { levelNoteOn = true; return renderList(); }
