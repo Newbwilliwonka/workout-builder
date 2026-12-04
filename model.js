@@ -326,18 +326,29 @@
   function supersetLinkSize(w, ids) {
     if (!ids || !ids.length) return 0;
     var hit = {}, seen = {};
-    w.items.forEach(function (it) { if (ids.indexOf(it.id) >= 0 && it.groupId) hit[it.groupId] = 1; });
     w.items.forEach(function (it) {
+      if (hiddenStopwatch(it)) return;
+      if (ids.indexOf(it.id) >= 0 && it.groupId) hit[it.groupId] = 1;
+    });
+    w.items.forEach(function (it) {
+      if (hiddenStopwatch(it)) return;
       if (ids.indexOf(it.id) >= 0 || (it.groupId && hit[it.groupId])) seen[it.id] = 1;
     });
     return Object.keys(seen).length;
   }
   // Link 2 or more exercises into one superset. Selected items already in groups are merged.
+  // A hidden stopwatch stays in the workout and is not a superset partner.
   function linkSuperset(w, ids) {
     if (!ids || ids.length < 2) throw new Error('Select at least 2 exercises to make a superset.');
     var gid = uid('grp'), groupsHit = {};
-    w.items.forEach(function (it) { if (ids.indexOf(it.id) >= 0 && it.groupId) groupsHit[it.groupId] = 1; });
-    w.items.forEach(function (it) { if (ids.indexOf(it.id) >= 0 || groupsHit[it.groupId]) it.groupId = gid; });
+    w.items.forEach(function (it) {
+      if (hiddenStopwatch(it)) return;
+      if (ids.indexOf(it.id) >= 0 && it.groupId) groupsHit[it.groupId] = 1;
+    });
+    w.items.forEach(function (it) {
+      if (hiddenStopwatch(it)) return;
+      if (ids.indexOf(it.id) >= 0 || groupsHit[it.groupId]) it.groupId = gid;
+    });
     cleanGroups(w);
     return touch(w);
   }
@@ -349,9 +360,12 @@
   function buildPlayQueue(w) {
     var steps = [];
     blocks(w).forEach(function (b) {
-      var maxSets = Math.max.apply(null, b.items.map(function (x) { return x.sets; }));
-      for (var s = 1; s <= maxSets; s++) b.items.forEach(function (x) {
-        if (s <= x.sets) steps.push({ exerciseId: x.id, set: s, of: x.sets, groupId: b.groupId });
+      var items = b.items.filter(function (x) { return !hiddenStopwatch(x); });
+      if (!items.length) return;
+      var maxSets = Math.max.apply(null, items.map(function (x) { return x.sets; }));
+      var groupId = items.length > 1 ? b.groupId : null;
+      for (var s = 1; s <= maxSets; s++) items.forEach(function (x) {
+        if (s <= x.sets) steps.push({ exerciseId: x.id, set: s, of: x.sets, groupId: groupId });
       });
     });
     return steps;

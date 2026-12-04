@@ -22,7 +22,7 @@ assert.deepStrictEqual(view.items.map(function (it) { return it.name; }), ['Squa
 assert.strictEqual(view.items[0].groupId, null);
 assert.strictEqual(w.items.length, 2);
 assert.strictEqual(w.items[0].mode, 'stopwatch');
-assert.strictEqual(w.items[0].groupId, w.items[1].groupId);
+assert.strictEqual(w.items[1].groupId, null);
 assert.strictEqual(M.buildPlayQueue(view).length, 2);
 
 const ordered = M.newWorkout('Order');
@@ -33,10 +33,43 @@ ordered.items = [first, hidden, second];
 M.moveExercise(ordered, second.id, -1);
 assert.deepStrictEqual(M.withoutStopwatch(ordered).items.map(function (it) { return it.name; }), ['Row', 'Squat']);
 assert.ok(ordered.items.some(function (it) { return it.mode === 'stopwatch' && it.name === 'Shuttle'; }));
-M.linkSuperset(ordered, [first.id, hidden.id]);
+M.linkSuperset(ordered, [first.id, second.id]);
+assert.notStrictEqual(ordered.items.filter(function (it) { return it.name === 'Shuttle'; })[0].groupId, ordered.items.filter(function (it) { return it.name === 'Squat'; })[0].groupId);
 var shown = M.withoutStopwatch(ordered);
-var shownBlock = M.blocks(shown).filter(function (b) { return b.groupId && b.items.some(function (it) { return it.id === first.id; }); })[0];
-assert.strictEqual(shownBlock, undefined);
+var shownBlock = M.blocks(shown).filter(function (b) { return b.groupId; })[0];
+assert.deepStrictEqual(shownBlock.items.map(function (it) { return it.name; }), ['Row', 'Squat']);
+assert.strictEqual(shownBlock.items[shownBlock.items.length - 1].id, first.id);
+assert.strictEqual(M.supersetLinkSize(ordered, [first.id, second.id]), 2);
+assert.ok(!M.buildPlayQueue(ordered).some(function (step) { return step.exerciseId === hidden.id; }));
+
+const grouped = M.newWorkout('Grouped');
+const left = M.normalizeExercise(M.newExercise({ name: 'Curl', sets: 1, weight: { unit: 'lb', value: 20 }, mode: 'reps', modeConfig: { repsType: 'number', count: 8, restSec: 15 } }));
+const right = M.normalizeExercise(M.newExercise({ name: 'Press', sets: 1, weight: { unit: 'lb', value: 30 }, mode: 'reps', modeConfig: { repsType: 'number', count: 6, restSec: 15 } }));
+const gap = M.normalizeExercise(M.newExercise({ name: 'Shuttle', sets: 1, weight: { unit: 'bodyweight', value: null }, mode: 'stopwatch', modeConfig: { lapsEnabled: false } }));
+const tail = M.normalizeExercise(M.newExercise({ name: 'Plank', sets: 1, weight: { unit: 'bodyweight', value: null }, mode: 'timer', modeConfig: { workSec: 20, restSec: 10, repsType: null } }));
+grouped.items = [left, right, gap, tail];
+M.linkSuperset(grouped, [left.id, right.id]);
+M.moveGroup(grouped, left.groupId, 1);
+assert.deepStrictEqual(M.withoutStopwatch(grouped).items.map(function (it) { return it.name; }), ['Plank', 'Curl', 'Press']);
+assert.ok(grouped.items.some(function (it) { return it.id === gap.id && it.mode === 'stopwatch'; }));
+
+const L = require('../library.js');
+const S = require('../sends.js');
+const listed = L.clientToolsHtml({
+  permission: 'view',
+  workouts: [{ localId: 'wo', name: 'Mix', items: [shuttle, squat] }],
+  sent: []
+});
+assert.ok(listed.indexOf('1 exercise') >= 0);
+assert.ok(listed.indexOf('Shuttle') < 0);
+assert.ok(listed.indexOf('data-client-run="wo"') >= 0);
+const onlyHidden = L.viewOnlyHtml({ name: 'Agility', items: [shuttle] });
+assert.ok(onlyHidden.indexOf('Shuttle') < 0);
+assert.ok(onlyHidden.indexOf('id="copy-run"') < 0);
+const locked = S.lockedHtml({ name: 'Mix', items: [shuttle, squat] });
+assert.ok(locked.indexOf('Squat') >= 0);
+assert.ok(locked.indexOf('Shuttle') < 0);
+assert.ok(locked.indexOf('id="copy-run"') >= 0);
 
 const sets = [
   {

@@ -1175,10 +1175,11 @@
     var workout = workoutById(id);
     if (!workout) return null;
     if (workout.items && workout.items.length && window.WB && WB.normalizeExercise) {
+      var source = WB.withoutStopwatch ? WB.withoutStopwatch(workout).items : workout.items;
       workout = {
         id: workout.id,
         name: workout.name,
-        items: workout.items.map(function (item) {
+        items: source.filter(function (item) { return item && item.mode !== 'stopwatch'; }).map(function (item) {
           try { return WB.normalizeExercise(item); } catch (e) { return item; }
         })
       };
@@ -1216,10 +1217,11 @@
   // Same player the calendar opens for View: real player, track off, nothing saved.
   function openView(root, workout, onLeave) {
     if (!root || !workout || !workout.items || !workout.items.length || !window.WBPlayer) return false;
+    var sourceItems = window.WB && WB.withoutStopwatch ? WB.withoutStopwatch(workout).items : workout.items;
     var playableW = {
       id: workout.id,
       name: workout.name,
-      items: workout.items.map(viewItem).filter(Boolean)
+      items: sourceItems.filter(function (item) { return item && item.mode !== 'stopwatch'; }).map(viewItem).filter(Boolean)
     };
     if (!playableW.items.length) return false;
     root.innerHTML = '';

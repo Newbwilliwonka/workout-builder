@@ -210,15 +210,20 @@
     if (parts[0] !== 'received' || !parts[1]) return '';
     try { return decodeURIComponent(parts[1]); } catch (e) { return parts[1]; }
   }
+  function shownItems(w) {
+    if (root.WB && root.WB.withoutStopwatch) return root.WB.withoutStopwatch(w).items;
+    return (w && w.items || []).filter(function (it) { return it && it.mode !== 'stopwatch'; });
+  }
   function lockedHtml(w) {
     var h = '<p class="mute" id="copy-note">You can run this copy. Only an Enthusiast can edit it. Your trainer\'s workout stays as it is.</p>';
-    (w.items || []).forEach(function (it) {
+    var items = shownItems(w);
+    items.forEach(function (it) {
       var line = '';
       try { if (root.WB && root.WB.summarize) line = root.WB.summarize(it); } catch (e) { line = ''; }
       h += '<div class="card"><div class="name">' + esc(it.name || 'Exercise') + '</div>' +
         (line ? '<div class="mute">' + esc(line) + '</div>' : '') + '</div>';
     });
-    if (w.items && w.items.length) h += '<button type="button" class="pri" id="copy-run" style="width:100%">Start</button>';
+    if (items.length) h += '<button type="button" class="pri" id="copy-run" style="width:100%">Start</button>';
     return h;
   }
 
@@ -332,7 +337,7 @@
     if (!workouts.length) h += '<div class="empty">No workouts yet. Build one, then send it.</div>';
     workouts.forEach(function (w) {
       var on = !!pickedWorkouts[String(w.id)];
-      var n = (w.items || []).length;
+      var n = shownItems(w).length;
       h += '<button type="button" class="pick' + (on ? ' on' : '') + '" data-pick-workout="' + esc(w.id) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
         '<span class="grow"><span class="name">' + esc(w.name) + '</span><span class="preview">' + n + ' exercise' + (n === 1 ? '' : 's') + '</span></span>' +
         '<span class="mark" aria-hidden="true">' + (on ? '✓' : '') + '</span></button>';
@@ -546,7 +551,7 @@
     if (!copies.length) h += '<div class="empty" id="received-empty">No workouts from your trainer yet.</div>';
     copies.forEach(function (w) {
       var edit = canEditCopy(profile, w);
-      var n = (w.items || []).length;
+      var n = shownItems(w).length;
       h += '<div class="card" data-copy="' + esc(w.id) + '"><div class="name">' + esc(w.name) + '</div>';
       h += '<div class="mute">' + n + ' exercise' + (n === 1 ? '' : 's') + ' · ' + (edit ? 'You can edit it' : 'You can run it') + '</div>';
       h += '<div class="actions">';

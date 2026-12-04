@@ -6215,7 +6215,7 @@
       });
       return;
     }
-    if (p[0] === 'play' && current && current.items.length) {
+    if (p[0] === 'play' && current && M.withoutStopwatch(current).items.length) {
       if (!workoutRunnable(current)) {
         toast(RUN_NEEDS_NUMBERS);
         return go('#/w/' + current.id);
@@ -7945,12 +7945,12 @@
         setCopyReturn(''); go('#/w/' + w.id);
       }
       else if (a === 'run') {
-        if (!(w && w.items && w.items.length)) return;
+        if (!(w && M.withoutStopwatch(w).items.length)) return;
         if (!workoutRunnable(w)) { toast(RUN_NEEDS_NUMBERS); return; }
         setCopyReturn(''); go('#/play/' + w.id);
       }
       else if (a === 'view') {
-        if (!(w && w.items && w.items.length)) return;
+        if (!(w && M.withoutStopwatch(w).items.length)) return;
         setCopyReturn(''); go('#/view/' + w.id);
       }
       else if (a === 'del') {
