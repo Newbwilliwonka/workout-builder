@@ -210,14 +210,17 @@
     if (!isFinite(started) || !isFinite(ended) || ended < started) return null;
     var sets = [];
     var logged = 0;
+    var considered = 0;
     var i, q, ex, result, completed, row, key, lib, mode;
     for (i = 0; i < queue.length; i++) {
       q = queue[i];
       if (!q) return null;
       ex = exerciseOf(workout, q.exerciseId);
       if (!ex) return null;
+      if (ex.mode === 'stopwatch') continue;
       mode = storedMode(ex);
       if (!mode) return null;
+      considered++;
       result = resultAt(input.results, i);
       completed = !!(result && result.logged);
       if (completed) logged++;
@@ -247,7 +250,7 @@
         endedAt: new Date(ended).toISOString(),
         timeZone: input.timeZone || timeZone(),
         localDate: localDate(ended),
-        status: logged === queue.length ? 'completed' : 'ended_early',
+        status: logged === considered ? 'completed' : 'ended_early',
         programId: /^[A-Za-z0-9_-]{1,80}$/.test(programId) ? programId : null
       },
       sets: sets

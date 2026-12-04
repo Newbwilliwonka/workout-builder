@@ -5,7 +5,7 @@
   var SCHEMA_VERSION = 4;
   var SAVE_SESSIONS = true; // store finished workout sessions in data.sessions
   var STORAGE_KEY = 'wb.data.v1';
-  var MODES = ['reps', 'intervals', 'timer', 'stopwatch', 'cardio'];
+  var MODES = ['reps', 'intervals', 'timer', 'cardio'];
   var REPS_TYPES = ['number', 'range', 'static'];   // timer + intervals
   var REPS_MODE_TYPES = ['number', 'range'];          // reps mode (no static since v3)
   var UNITS = ['lb', 'kg', 'bodyweight'];
@@ -62,7 +62,8 @@
     var e = [];
     if (!ex.name || !String(ex.name).trim()) e.push('Name is required.');
     var c = ex.modeConfig || {};
-    if (MODES.indexOf(ex.mode) < 0) e.push('Invalid mode.');
+    // Stopwatch is no longer offered. Saved exercises keep their mode so nothing is deleted.
+    if (MODES.indexOf(ex.mode) < 0 && ex.mode !== 'stopwatch') e.push('Invalid mode.');
     if (ex.mode === 'cardio') {
       if (!(c.timeSec > 0)) e.push('Time must be more than 0:00.');
       else if (c.timeSec > 99 * 60 + 59) e.push('Time cannot be more than 99:59.');
@@ -226,6 +227,28 @@
   }
 
   // ---- workout operations (mutate workout in place, return it) ----
+  // Display and play copy. The stored workout is not changed and stopwatch rows are not deleted.
+  function withoutStopwatch(w) {
+    if (!w) return w;
+    var items = [];
+    (w.items || []).forEach(function (it) {
+      if (it && it.mode !== 'stopwatch') items.push(it);
+    });
+    var counts = {};
+    items.forEach(function (it) { if (it.groupId) counts[it.groupId] = (counts[it.groupId] || 0) + 1; });
+    items = items.map(function (it) {
+      if (!it.groupId || counts[it.groupId] >= 2) return it;
+      var copy = {};
+      Object.keys(it).forEach(function (k) { copy[k] = it[k]; });
+      copy.groupId = null;
+      return copy;
+    });
+    var out = {};
+    Object.keys(w).forEach(function (k) { out[k] = w[k]; });
+    out.items = items;
+    return out;
+  }
+
   function touch(w) { w.updatedAt = Date.now(); return w; }
   function findIdx(w, id) { for (var i = 0; i < w.items.length; i++) if (w.items[i].id === id) return i; return -1; }
 
@@ -413,7 +436,7 @@
     validateExercise: validateExercise, normalizeExercise: normalizeExercise, cleanMedia: cleanMedia, exerciseGifUrl: exerciseGifUrl, exerciseStillUrl: exerciseStillUrl, summarize: summarize,
     blocks: blocks, cleanGroups: cleanGroups, upsertExercise: upsertExercise, deleteExercise: deleteExercise,
     moveExercise: moveExercise, moveGroup: moveGroup, supersetLinkSize: supersetLinkSize, linkSuperset: linkSuperset, unlinkGroup: unlinkGroup,
-    unlinkExercise: unlinkExercise, buildPlayQueue: buildPlayQueue,
+    unlinkExercise: unlinkExercise, buildPlayQueue: buildPlayQueue, withoutStopwatch: withoutStopwatch,
     load: load, save: save, savedLibraryMatches: savedLibraryMatches, libraryRowMatches: libraryRowMatches
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.WB = api;

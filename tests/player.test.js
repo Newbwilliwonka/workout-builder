@@ -39,7 +39,7 @@ const data = M.emptyData(); data.workouts.push(w);
   assert.strictEqual(await p.$$eval('.pl-list .pl-chain', a => a.length), 0);
   assert.strictEqual(await p.$$eval('.pl-ci', a => a[1].getAttribute('aria-label')), 'Plank'); // A1 -> B1 order, name is the accessible label
   assert.strictEqual(await p.$$eval('.pl-ci b', a => a.length), 0); // tiles no longer show the exercise name
-  assert.strictEqual(await p.$$eval('.pl-ci', a => a.length), 10); assert.strictEqual(await p.$eval('.pl-ci', e => e.classList.contains('cur')), true);
+  assert.strictEqual(await p.$$eval('.pl-ci', a => a.length), 9); assert.strictEqual(await p.$eval('.pl-ci', e => e.classList.contains('cur')), true);
   assert.ok(/Set 1\/2/.test(await p.$eval('.pl-ci', e => e.innerText)));
   const tile0 = await p.$$eval('.pl-ci', a => a.map(e => ({
     label: e.getAttribute('aria-label'),
@@ -48,13 +48,13 @@ const data = M.emptyData(); data.workouts.push(w);
     miss: e.querySelector('.pl-miss') && e.querySelector('.pl-miss').textContent,
     up: !!(e.querySelector('.pl-upnext'))
   })));
-  assert.deepStrictEqual(tile0.map(t => t.label), ['Goblet squat', 'Plank', 'Goblet squat', 'Plank', 'Bike sprints', 'Bike sprints', 'Jump rope', 'Kettlebell swings', 'Cone shuttle', 'Dumbbell row']);
-  assert.deepStrictEqual(tile0.map(t => t.set), ['Set 1/2', 'Set 1/2', 'Set 2/2', 'Set 2/2', 'Interval 1/2', 'Interval 2/2', 'Interval 1/1', 'Set 1/1', 'Attempt 1/1', 'Set 1/1']);
+  assert.deepStrictEqual(tile0.map(t => t.label), ['Goblet squat', 'Plank', 'Goblet squat', 'Plank', 'Bike sprints', 'Bike sprints', 'Jump rope', 'Kettlebell swings', 'Dumbbell row']);
+  assert.deepStrictEqual(tile0.map(t => t.set), ['Set 1/2', 'Set 1/2', 'Set 2/2', 'Set 2/2', 'Interval 1/2', 'Interval 2/2', 'Interval 1/1', 'Set 1/1', 'Set 1/1']);
   assert.ok(tile0.every(t => !t.named && t.miss === 'No media available'));
-  assert.deepStrictEqual(tile0.map(t => t.up), [false, true, false, false, false, false, false, false, false, false]); // superset round: Plank is up next
+  assert.deepStrictEqual(tile0.map(t => t.up), [false, true, false, false, false, false, false, false, false]); // superset round: Plank is up next
   assert.strictEqual(await p.$eval('.pl-upnext', e => e.textContent), 'Up next');
   assert.strictEqual(await p.$$eval('.pl-car .pl-notes-btn', a => a.length), 0);
-  assert.strictEqual(await p.$$eval('.pl-list .pl-notes-btn', a => a.length), 7);
+  assert.strictEqual(await p.$$eval('.pl-list .pl-notes-btn', a => a.length), 6);
   assert.strictEqual(await p.$$eval('.pl-li.cur, .pl-li.fin', a => a.length), 0);
   assert.strictEqual(await p.$eval('.pl-li .pl-notes-btn', e => e.disabled), false);
   assert.strictEqual(await p.$$eval('.pl-li', a => a[1].querySelector('.pl-notes-btn').disabled), true); // Plank has no notes
@@ -104,7 +104,7 @@ const data = M.emptyData(); data.workouts.push(w);
   await adv(5100); assert.strictEqual((await st()).phase, 'work'); await adv(10000); assert.strictEqual((await st()).ro, '0:10');
   await adv(10100); s = await st(); assert.strictEqual(s.phase, 'rest'); assert.ok(s.results[1].logged); assert.ok(s.results[0].logged); assert.strictEqual(s.ro, '0:15');
   assert.strictEqual(await p.$('.pl-up'), null); // next exercise lives in the info frame, not a second overlay
-  assert.deepStrictEqual(await p.$$eval('.pl-ci', a => a.map(e => !!e.querySelector('.pl-upnext'))), [false, false, true, false, false, false, false, false, false, false]); // rest: the next set is up next
+  assert.deepStrictEqual(await p.$$eval('.pl-ci', a => a.map(e => !!e.querySelector('.pl-upnext'))), [false, false, true, false, false, false, false, false, false]); // rest: the next set is up next
   assert.strictEqual(await p.$eval('.pl-info .pl-name', e => e.textContent), 'Goblet squat');
   const restInfo = await p.$eval('.pl-info', e => e.textContent);
   assert.ok(restInfo.includes('135 lb'), restInfo); assert.ok(!/Up next|Set \d+ of/.test(restInfo), restInfo);
@@ -138,7 +138,7 @@ const data = M.emptyData(); data.workouts.push(w);
   await click('[data-p=primary]'); s = await st(); assert.strictEqual(s.idx, 3); assert.ok(s.results[2].logged);
   assert.strictEqual(await p.$$eval('.pl-li.cur, .pl-li.fin', a => a.length), 0); // finished Goblet squat stays a plain name row
   // carousel keeps every set; round-1 + A2 logged
-  assert.strictEqual(await p.$$eval('.pl-ci', a => a.length), 10); assert.strictEqual(await p.$$eval('.pl-ci.done .pl-ck', a => a.length), 3);
+  assert.strictEqual(await p.$$eval('.pl-ci', a => a.length), 9); assert.strictEqual(await p.$$eval('.pl-ci.done .pl-ck', a => a.length), 3);
   await wait(400); await p.screenshot({ path: '/workspace/player-carousel.png' });
   await click('[data-sel="0"]'); s = await st(); assert.strictEqual(s.idx, 0);
   assert.strictEqual(await p.$eval('[data-f=reps]', e => e.value), '12'); assert.strictEqual(await p.$eval('[data-f=weight]', e => e.value), '140');
@@ -159,7 +159,7 @@ const data = M.emptyData(); data.workouts.push(w);
   assert.strictEqual(await p.$eval('.pl-chip', e => e.textContent), 'Interval');
   await p.screenshot({ path: '/workspace/player-v2.png' });
   assert.strictEqual((await st()).ro, '0:20'); assert.strictEqual(await p.$$eval('.pl-ci', a => a[5].querySelector('span').textContent), 'Interval 2/2');
-  assert.deepStrictEqual(await p.$$eval('.pl-ci', a => a.map(e => !!e.querySelector('.pl-upnext'))), [false, false, false, false, false, true, false, false, false, false]); // next interval of this exercise
+  assert.deepStrictEqual(await p.$$eval('.pl-ci', a => a.map(e => !!e.querySelector('.pl-upnext'))), [false, false, false, false, false, true, false, false, false]); // next interval of this exercise
   const sched = await p.evaluate(() => WBPlayer.toneSchedule(20, 2));
   assert.deepStrictEqual(sched.map(x => x.t + x.kind[0]).join(' '), '0t 1t 2t 3t 4t 5g 22t 23t 24t 25g 42t 43t 44t 45d');
   await click('[data-st=reps][data-d="-1"]'); await click('[data-p=primary]'); s = await st();
@@ -185,23 +185,13 @@ const data = M.emptyData(); data.workouts.push(w);
   await click('[data-p=primary]'); assert.strictEqual(await p.evaluate(() => window.__wbPlayer.pending.map(x => x.t + x.kind[0]).join(' ')), '0t 1t 2t 3t 4t 5g 32t 33t 34t 35g 42t 43t 44t 45d');
   await adv(5100); await wait(300); await p.screenshot({ path: '/workspace/player-media-v3.png' }); await adv(30050); s = await st(); assert.strictEqual(s.phase, 'rest'); assert.ok(s.results[7].logged); assert.strictEqual(s.results[7].reps, 11); assert.strictEqual(s.track, 'Kettlebell swings');
   assert.strictEqual(await p.$eval('.pl-ci[data-sel="8"] .pl-upnext', e => e.textContent), 'Up next');
-  await adv(10000); s = await st(); assert.strictEqual(s.name, 'Cone shuttle'); assert.ok(s.results[7].logged);
-  assert.strictEqual(await p.$('.pl-info'), null); // stopwatch has no exercise info frame
-  assert.strictEqual(await p.$('.pl-upnext'), null); // stopwatch, not rest, not a superset round, not intervals
-  assert.strictEqual(await p.$eval('.pl-chip', e => e.textContent), '3 Laps');
-  // stopwatch with laps
-  await click('[data-p=primary]'); await adv(3210); await click('[data-p=primary]'); await adv(2540); await click('[data-p=primary]'); await adv(1234);
+  await adv(10000); s = await st(); assert.strictEqual(s.name, 'Dumbbell row'); assert.ok(s.results[7].logged);
+  assert.ok(await p.$('.pl-info'));
+  assert.strictEqual(await p.$eval('.pl-chip', e => e.textContent), '8-12 Reps');
   await p.screenshot({ path: SHOT });
-  s = await st(); assert.ok(/^00:0[6-8]\.\d\d$/.test(s.ro), s.ro); assert.strictEqual(s.results[8].laps.length, 2);
-  await adv(3000); await click('[data-p=primary]'); s = await st();
-  assert.strictEqual(s.phase, 'complete'); assert.strictEqual(s.results[8].laps.length, 3); assert.ok(s.results[8].logged);
-  assert.strictEqual(await p.$eval('.pl-chip', e => e.textContent), 'Attempt complete');
-  const laps = s.results[8].laps; assert.ok(Math.abs(laps[0].lapMs - 3210) < 800 && Math.abs(laps[1].lapMs - 2540) < 800, JSON.stringify(laps));
-  assert.strictEqual(await p.$$eval('.pl-laps span', a => a.length), 3);
-  await click('[data-p=primary]'); s = await st(); assert.strictEqual(s.name, 'Dumbbell row');
-  await click('[data-p=primary]'); s = await st(); assert.strictEqual(s.phase, 'rest'); assert.ok(s.results[9].logged); // reps set logs when rest starts
+  await click('[data-p=primary]'); s = await st(); assert.strictEqual(s.phase, 'rest'); assert.ok(s.results[8].logged);
   assert.strictEqual(await p.$('.pl-upnext'), null); // last tile has nothing after it
-  await click('[data-st=reps][data-d="1"]'); assert.strictEqual((await st()).results[9].reps, 13); assert.strictEqual((await st()).phase, 'rest');
+  await click('[data-st=reps][data-d="1"]'); assert.strictEqual((await st()).results[8].reps, 13); assert.strictEqual((await st()).phase, 'rest');
   await adv(10000); await click('.pl-endw'); await wait(100); // End during rest keeps the already-logged set
   assert.ok((await p.content()).includes('Workout complete'));
   const saved = await p.evaluate(k => JSON.parse(localStorage.getItem(k)), M.STORAGE_KEY);
@@ -214,7 +204,8 @@ const data = M.emptyData(); data.workouts.push(w);
   });
   assert.ok(!(await p.content()).includes('history is off'));
   const r = await p.evaluate(() => window.__wbPlayer.done.results);
-  assert.strictEqual(r.length, 10); assert.strictEqual(r[0].reps, 11); assert.strictEqual(r[0].weight, 140); assert.strictEqual(r[8].laps.length, 3); assert.strictEqual(r[9].reps, 13);
+  assert.strictEqual(r.length, 9); assert.strictEqual(r[0].reps, 11); assert.strictEqual(r[0].weight, 140); assert.strictEqual(r[8].reps, 13);
+  assert.ok(!r.some(function (row) { return row.mode === 'stopwatch' || row.name === 'Cone shuttle'; }));
   console.log('session results:', r.map(x => x.name + '#' + x.set).join(', '));
   assert.deepStrictEqual(errs, []); console.log('PLAYER OK'); await b.close();
 })().catch(e => { console.error(e); process.exit(1); });

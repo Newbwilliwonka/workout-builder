@@ -50,7 +50,7 @@
       value: 'Build your own training, and still work with a coach if you have one.',
       includes: 'Everything in the Free Client subscription, plus:',
       available: [
-        'Build workouts with sets and reps, intervals, timers, stopwatch, cardio, and supersets',
+        'Build workouts with sets and reps, intervals, timers, cardio, and supersets',
         'Create your own exercises, rename them, and add a photo',
         'Access animations in the exercise library',
         'Save up to 6 of your own workouts',
@@ -80,7 +80,7 @@
       recommended: true,
       value: 'Coach your clients from the workout to the calendar.',
       available: [
-        'Build workouts with sets and reps, intervals, timers, stopwatch, cardio, and supersets',
+        'Build workouts with sets and reps, intervals, timers, cardio, and supersets',
         'Create your own exercises, rename them, and add a photo',
         'Access animations in the exercise library',
         'Send workouts and programs to clients and enthusiasts',

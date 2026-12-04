@@ -62,7 +62,7 @@ async function layout(page) {
     }
     var tiles = document.getElementById('home-tiles');
     var actions = document.getElementById('home-actions');
-    var cone = document.querySelector('#speed-skills-open .speed-cone path');
+    var run = document.querySelector('#speed-skills-open .speed-run');
     var title = getComputedStyle(document.getElementById('title'));
     var nav = document.querySelector('.nav-links a');
     var navCs = nav ? getComputedStyle(nav) : null;
@@ -85,7 +85,7 @@ async function layout(page) {
         return { text: el.textContent, top: r.top, left: r.left, right: r.right, width: r.width, height: r.height, color: cs.color, background: cs.backgroundColor };
       })(),
       send: box('send-nav'),
-      cone: cone ? cone.getAttribute('fill') : '',
+      runFill: run ? Array.prototype.map.call(run.querySelectorAll('[fill]'), function (el) { return el.getAttribute('fill'); }).join(',') : '',
       clock: Array.prototype.map.call(document.querySelectorAll('#circuits-open svg path, #circuits-open svg circle'), function (el) { return el.getAttribute('d') || el.getAttribute('r'); }).join('|'),
       calendarMark: Array.prototype.map.call(document.querySelectorAll('#calendar-open svg path, #calendar-open svg rect'), function (el) { return el.getAttribute('d') || el.getAttribute('width'); }).join('|'),
       sendMark: (document.querySelector('#send-nav svg path') || {}).getAttribute ? document.querySelector('#send-nav svg path').getAttribute('d') : '',
@@ -119,7 +119,10 @@ async function layout(page) {
   assert.strictEqual(freeBox.circuits, null);
   assert.strictEqual(freeBox.workouts, 'Saved workouts');
   assert.strictEqual(freeBox.drills, '');
-  assert.ok(freeBox.neu.width > freeBox.actions.width - 4, 'New workout stays full width without Send');
+  assert.ok(freeBox.neu.width < freeBox.actions.width - 40, 'New workout stays a link, not full width');
+  assert.ok(freeBox.neu.height >= 44);
+  assert.strictEqual(freeBox.neu.color, 'rgb(37, 99, 235)');
+  assert.strictEqual(freeBox.neu.background, 'rgba(0, 0, 0, 0)');
   assert.ok(freeBox.workoutsTop < freeBox.cardTop);
   assert.strictEqual(freeBox.titleSelect, 'none');
   assert.strictEqual(freeBox.navSelect, 'none');
@@ -136,7 +139,9 @@ async function layout(page) {
   assert.strictEqual(fan.send, null);
   assert.strictEqual(fan.drills, '');
   assert.strictEqual(fan.workouts, 'Saved workouts');
-  assert.ok(fan.neu.width > fan.actions.width - 4);
+  assert.ok(fan.neu.width < fan.actions.width - 40);
+  assert.ok(fan.neu.height >= 44);
+  assert.strictEqual(fan.neu.background, 'rgba(0, 0, 0, 0)');
   await enthusiast.screenshot({ path: path.join(OUT, 'workouts-enthusiast-412.png') });
   await enthusiast.close();
 
@@ -146,15 +151,17 @@ async function layout(page) {
   assert.strictEqual(coach.circuits.text, 'Circuits');
   assert.strictEqual(coach.speed.text, 'Speed Skills');
   assert.strictEqual(coach.calendar.text, 'Calendar');
-  assert.strictEqual(coach.cone, '#f97316');
+  assert.strictEqual(coach.runFill, 'currentColor');
   assert.strictEqual(coach.clock, clock);
   assert.strictEqual(coach.calendarMark, calendar);
   assert.strictEqual(coach.sendMark, plane);
   assert.ok(coach.send.left >= coach.neu.right - 1, 'Send workout sits to the right of New workout');
   assert.ok(Math.abs(coach.send.top - coach.neu.top) < 2);
-  assert.strictEqual(coach.neu.background, 'rgb(37, 99, 235)');
-  assert.strictEqual(coach.neu.color, 'rgb(255, 255, 255)');
-  assert.strictEqual(coach.send.background, 'rgb(255, 255, 255)');
+  assert.strictEqual(coach.neu.background, 'rgba(0, 0, 0, 0)');
+  assert.strictEqual(coach.neu.color, 'rgb(37, 99, 235)');
+  assert.strictEqual(coach.send.background, 'rgba(0, 0, 0, 0)');
+  assert.strictEqual(coach.send.color, 'rgb(37, 99, 235)');
+  assert.ok(coach.neu.height >= 44 && coach.send.height >= 44);
   assert.strictEqual(coach.speed.color, 'rgb(37, 99, 235)');
   assert.ok(Number(coach.speed.weight) >= 700);
   assert.strictEqual(coach.drills, '');
@@ -188,7 +195,7 @@ async function layout(page) {
   const lead = await layout(master);
   assert.deepStrictEqual(lead.ids, ['circuits-open', 'speed-skills-open', 'calendar-open']);
   assert.strictEqual(lead.speed.text, 'Speed Skills');
-  assert.strictEqual(lead.cone, '#f97316');
+  assert.strictEqual(lead.runFill, 'currentColor');
   assert.strictEqual(lead.clock, clock);
   assert.strictEqual(lead.calendarMark, calendar);
   assert.strictEqual(lead.sendMark, plane);
@@ -207,8 +214,9 @@ async function layout(page) {
   await master.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'dark' }]);
   const dark = await layout(master);
   assert.strictEqual(dark.speed.color, 'rgb(37, 99, 235)');
-  assert.strictEqual(dark.send.background, 'rgb(255, 255, 255)');
-  assert.strictEqual(dark.neu.background, 'rgb(37, 99, 235)');
+  assert.strictEqual(dark.send.background, 'rgba(0, 0, 0, 0)');
+  assert.strictEqual(dark.neu.background, 'rgba(0, 0, 0, 0)');
+  assert.strictEqual(dark.send.color, 'rgb(37, 99, 235)');
   assert.strictEqual(dark.titleSelect, 'none');
   await master.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }]);
   await master.click('#speed-skills-open');

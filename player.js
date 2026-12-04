@@ -942,7 +942,18 @@
 
   var api = {
     mount: function (root, w, data, persist, onExit, opts) {
-      S = { root: root, w: w, data: data, persist: persist, onExit: onExit, queue: M.buildPlayQueue(w), results: {}, startedAt: Date.now(), acc: 0, running: false, nodes: [], track: !(opts && opts.track === false), programId: opts && opts.programId || null, reschedule: opts && opts.reschedule || null };
+      var play = M.withoutStopwatch ? M.withoutStopwatch(w) : w;
+      if (!play || !play.items || !play.items.length) {
+        S = null;
+        window.__wbPlayer = null;
+        document.body.classList.add('playing');
+        root.innerHTML = '<div class="empty" id="play-empty">Nothing to run in this workout.</div><div class="dock"><div class="inner"><button type="button" class="pri" data-p="exit">Back</button></div></div>';
+        root.onclick = function (e) {
+          if (e.target.closest('[data-p=exit]') && onExit) onExit();
+        };
+        return;
+      }
+      S = { root: root, w: play, data: data, persist: persist, onExit: onExit, queue: M.buildPlayQueue(play), results: {}, startedAt: Date.now(), acc: 0, running: false, nodes: [], track: !(opts && opts.track === false), programId: opts && opts.programId || null, reschedule: opts && opts.reschedule || null };
       document.body.classList.add('playing');
       root.onclick = onClick; root.oninput = onInput; root.onchange = onInput;
       root.onfocusout = function (ev) {

@@ -2,11 +2,9 @@
    Browser: window.WBDashboard. Node: require.
    Numbers come from the signed-in person's saved sessions and sets.
    The standard set, and what Reset restores, is Hit the plan, Workouts
-   and streak, Total volume, Strength and Capacity, Consistency, and
-   Static holds. Recent personal records and Stopwatch stay off that set.
-   Stopwatch pass rate is intentionally not rendered. It stays off this
-   dashboard until a trainer can choose to add it. A saved layout or a
-   frozen share keeps whatever cards it already stored. */
+   and streak, Total volume, Strength and Capacity, Consistency, Static
+   holds, Circuit, and Cardio. Stopwatch and pass-rate cards are not offered.
+   A saved layout or a frozen share that still names them is shown without those cards. */
 (function (root) {
   'use strict';
   var LB_TO_KG = 0.45359237;
@@ -1287,13 +1285,11 @@
     records: 'Recent personal records',
     calendar: 'Consistency',
     holds: 'Static holds',
-    stopwatch: 'Stopwatch',
-    pass: 'Stopwatch pass rate',
     circuit: 'Circuit',
     cardio: 'Cardio'
   };
   var STANDARD = ['plan', 'workouts', 'volume', 'strength', 'calendar', 'holds', 'circuit', 'cardio'];
-  var CARD_ALL = ['plan', 'workouts', 'volume', 'strength', 'records', 'calendar', 'holds', 'stopwatch', 'pass', 'circuit', 'cardio'];
+  var CARD_ALL = ['plan', 'workouts', 'volume', 'strength', 'records', 'calendar', 'holds', 'circuit', 'cardio'];
   function keptOrder(order) {
     var seen = {};
     var out = [];
@@ -1306,6 +1302,7 @@
   }
   function cardSection(id, model, opts) {
     model = model || {};
+    if (id === 'stopwatch' || id === 'pass') return '';
     if (id === 'plan') return planHtml(model.plan || { total: 0, hits: 0, pct: null, rating: null });
     if (id === 'workouts') return workoutsHtml(model.workouts || { week: 0, month: 0, goal: 0, streak: null }, opts);
     if (id === 'strength') return strengthHtml(model.strength || { weight: [], reps: [] });

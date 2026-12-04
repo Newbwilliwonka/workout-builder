@@ -123,11 +123,12 @@ async function shot(page, name) {
   await page.waitForSelector('#history-list .hx-row');
   const workoutNames = await page.$$eval('.hx-row .name', function (els) { return els.map(function (el) { return el.textContent; }); });
   assert.strictEqual(await page.evaluate(function () { return window.__historyCalls; }), 1, 'history reads the signed-in rows');
-  assert.strictEqual(workoutNames[0], 'Sat Nov 14 · Conditioning');
+  assert.strictEqual(workoutNames[0], 'Thu Nov 12 · Lower strength');
+  assert.ok(workoutNames.indexOf('Sat Nov 14 · Conditioning') < 0);
   const lowerRows = workoutNames.filter(function (name) { return name.indexOf('Lower strength') >= 0; });
   assert.ok(lowerRows.length >= 2, 'two runs of Lower strength are two rows');
   assert.notStrictEqual(lowerRows[0], lowerRows[1]);
-  assert.strictEqual(await page.$eval('.hx-row .mute', function (el) { return el.textContent; }), '1 set');
+  assert.strictEqual(await page.$eval('.hx-row .mute', function (el) { return el.textContent; }), '2 sets');
   await shot(page, 'history-by-workout.png');
   await page.click('[data-session="sq-1112"]');
   await page.waitForSelector('.hx-set');
@@ -148,8 +149,8 @@ async function shot(page, name) {
     return imgs.length >= 4 && imgs.every(function (img) { return img.complete && img.naturalWidth > 0; });
   }, { timeout: 15000 });
   const names = await page.$$eval('.hx-row .name', function (els) { return els.map(function (el) { return el.textContent; }); });
-  assert.ok(names.indexOf('Court sprint') === 0);
-  assert.ok(names.indexOf('Barbell squat') >= 0);
+  assert.ok(names.indexOf('Court sprint') < 0);
+  assert.strictEqual(names[0], 'Barbell squat');
   assert.ok(names.indexOf('Farmer carry') >= 0);
   const thumbs = await page.$$eval('.hx-row', function (rows) {
     return rows.slice(0, 3).map(function (row) {
@@ -157,9 +158,7 @@ async function shot(page, name) {
       return { name: row.querySelector('.name').textContent, thumb: img ? img.getAttribute('src').slice(0, 24) : '' };
     });
   });
-  assert.strictEqual(thumbs[0].thumb, '');
-  assert.ok(thumbs[1].thumb.indexOf('http') === 0);
-  assert.strictEqual(thumbs[2].thumb, '');
+  assert.ok(thumbs[0].thumb.indexOf('http') === 0);
   const listText = await page.$eval('#app', function (el) { return el.innerText; });
   assert.ok(listText.indexOf('Test account') < 0);
   assert.ok(listText.indexOf('Alex Rivera') < 0);
@@ -175,7 +174,7 @@ async function shot(page, name) {
     el.value = '';
     el.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  await page.waitForFunction(function () { return document.querySelectorAll('.hx-row').length === 7; });
+  await page.waitForFunction(function () { return document.querySelectorAll('.hx-row').length === 6; });
 
   await page.click('[data-history="lib-0101"]');
   await page.waitForSelector('.hx-set.is-skip');
@@ -196,18 +195,8 @@ async function shot(page, name) {
   await page.waitForSelector('#history-list');
   assert.strictEqual(await page.evaluate(function () { return location.hash; }), '#/tracking');
   assert.strictEqual(await page.$eval('#tracking-tab-history', function (el) { return el.getAttribute('aria-selected'); }), 'true');
-  await page.click('[data-history="own-c0ffee00-0000-4000-8000-000000000002"]');
-  await page.waitForSelector('.hx-laps');
-  const sprintText = await page.$eval('#app', function (el) { return el.innerText; });
-  assert.strictEqual(await page.$eval('#title', function (el) { return el.textContent; }), 'Court sprint');
-  assert.ok(sprintText.indexOf('01:12.40') >= 0);
-  assert.ok(sprintText.indexOf('Fastest') >= 0);
-  assert.ok(sprintText.indexOf('Best lap') >= 0);
-  assert.ok(sprintText.indexOf('00:17.35') >= 0);
-  assert.ok(sprintText.indexOf('3 passes · 1 fail') >= 0);
-  assert.ok(sprintText.indexOf('Lap 3 · Drop · Fail') >= 0);
-  assert.ok(sprintText.indexOf('planned 5 laps') >= 0);
-  await shot(page, 'history-stopwatch.png');
+  assert.strictEqual(await page.$('[data-history="own-c0ffee00-0000-4000-8000-000000000002"]'), null);
+  assert.ok((await page.$eval('#app', function (el) { return el.innerText; })).indexOf('Court sprint') < 0);
 
   await page.evaluate(function () { window.__historyCalls = 0; });
   await page.goto(URL + '#/history?sample=1', { waitUntil: 'domcontentloaded' });

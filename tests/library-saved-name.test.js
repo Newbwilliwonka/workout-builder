@@ -314,7 +314,7 @@ const pp = require('puppeteer-core');
     return input && input.value === 'Goblet squat';
   });
   await typeOverName('Tempo squat');
-  await p.click('[data-seg=mode][data-v=stopwatch]');
+  await p.click('[data-seg=mode][data-v=timer]');
   assert.strictEqual((await nameState()).value, 'Tempo squat');
   assert.strictEqual((await nameState()).disabled, false);
   assert.strictEqual(await p.$eval('[data-b=notes]', function (el) { return el.value; }), SQUAT_DESC, 'editing the name on an existing exercise keeps the library notes');

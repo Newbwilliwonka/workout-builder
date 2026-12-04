@@ -36,7 +36,8 @@
     return false;
   }
   function workoutRunnable(w) {
-    return !!(w && Array.isArray(w.items) && w.items.length && w.items.every(function (it) { return !missingRequiredNumber(it); }));
+    var view = M.withoutStopwatch(w);
+    return !!(view && Array.isArray(view.items) && view.items.length && view.items.every(function (it) { return !missingRequiredNumber(it); }));
   }
   function reqOk(el) {
     var raw = String(el.value == null ? '' : el.value).trim();
@@ -7848,20 +7849,23 @@
     var trainerHome = !!(window.WBPrograms && WBPrograms.isTrainer(WBPrograms.roleOf(cachedProfile)));
     var drillsOn = trainerHome && circuitsAllowed(cachedProfile);
     var tileIco = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path fill="currentColor" d="M12 8v5l3 2"/></svg>';
-    var coneIco = '<svg class="speed-cone" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="#f97316" d="M12 3 21 21H3z"/></svg>';
+    var runIco = '<svg class="speed-run" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M13.49 5.48c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm-3.6 13.9 1-4.4 2.1 2v6h2v-7.5l-2.1-2 .6-3c1.3 1.5 3.3 2.5 5.5 2.5v-2c-1.9 0-3.5-1-4.3-2.4l-1-1.6c-.4-.6-1-1-1.7-1-.3 0-.5.1-.8.1L6 8.3V13h2V9.6l1.8-.7-1.6 8.1-4.9-1-.4 2 7 1.4z"/></svg>';
     var sendIco = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M3 11.5 21 3l-7.2 18-2.3-7.2z"/></svg>';
+    var plusIco = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7z"/></svg>';
     var calIco = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" d="M8 3.5v4M16 3.5v4M4 10h16"/></svg>';
-    var calendarTile = '<button type="button" class="home-tile" id="calendar-open" data-a="programs">' + calIco + '<span class="home-tile-label">Calendar</span></button>';
+    function homeLink(id, action, ico, label) {
+      return '<button type="button" class="home-link" id="' + id + '" data-a="' + action + '">' + ico + '<span class="home-tile-label">' + label + '</span></button>';
+    }
     var h = (levelNoteOn ? levelNoteHtml(cachedProfile) : '') +
       (note ? '<div class="' + (note.isError ? 'errs' : 'card') + '">' + esc(note.text) + '</div>' : '') +
       '<div class="home-tiles" id="home-tiles">' +
-      (trainerHome ? '<button type="button" class="home-tile" id="circuits-open" data-a="circuits">' + tileIco + '<span class="home-tile-label">Circuits</span></button>' : '') +
-      (trainerHome ? '<button type="button" class="home-tile" id="speed-skills-open" data-a="speed-skills">' + coneIco + '<span class="home-tile-label">Speed Skills</span></button>' : '') +
-      calendarTile +
+      (trainerHome ? homeLink('circuits-open', 'circuits', tileIco, 'Circuits') : '') +
+      (trainerHome ? homeLink('speed-skills-open', 'speed-skills', runIco, 'Speed Skills') : '') +
+      homeLink('calendar-open', 'programs', calIco, 'Calendar') +
       '</div>' +
-      '<div class="home-actions" id="home-actions">' +
-      '<button type="button" class="pri" data-a="new">+ New workout</button>' +
-      (trainerHome ? '<button type="button" class="home-send" id="send-nav" data-a="send">' + sendIco + '<span>Send workout</span></button>' : '') +
+      '<div class="home-links" id="home-actions">' +
+      homeLink('new-workout', 'new', plusIco, 'New workout') +
+      (trainerHome ? homeLink('send-nav', 'send', sendIco, 'Send workout') : '') +
       '</div>';
     var statusLine = libraryStatusHtml();
     if (statusLine) h += statusLine;
@@ -7869,7 +7873,7 @@
     if (!data.workouts.length) h += '<div class="empty">No workouts yet.<br>Tap “New workout” to build one.</div>';
     data.workouts.forEach(function (w, wi) {
       if (!w) return;
-      var n = Array.isArray(w.items) ? w.items.length : 0, nW = data.workouts.length;
+      var n = M.withoutStopwatch(w).items.length, nW = data.workouts.length;
       var locked = copyLocked(w);
       h += '<div class="card">';
       h += '<div class="name" data-a="open" data-id="' + w.id + '" style="cursor:pointer">' + esc(w.name) + '</div>' +
@@ -8048,9 +8052,10 @@
         paintWorkoutTitle(live);
       });
     }
-    Object.keys(selected).forEach(function (k) { if (!w.items.some(function (x) { return x.id === k; })) delete selected[k]; });
-    var bl = M.blocks(w), h = copyNote(w), chain = '<svg class="chain-ico" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M17 7h-4v2h4a3 3 0 010 6h-4v2h4a5 5 0 000-10zm-6 8H7a3 3 0 010-6h4V7H7a5 5 0 000 10h4v-2zm-3-4h8v2H8v-2z"/></svg>';
-    if (!w.items.length) h += '<div class="empty">No exercises yet.<br>Tap “+ Exercise” below.</div>';
+    var view = M.withoutStopwatch(w);
+    Object.keys(selected).forEach(function (k) { if (!view.items.some(function (x) { return x.id === k; })) delete selected[k]; });
+    var bl = M.blocks(view), h = copyNote(w), chain = '<svg class="chain-ico" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M17 7h-4v2h4a3 3 0 010 6h-4v2h4a5 5 0 000-10zm-6 8H7a3 3 0 010-6h4V7H7a5 5 0 000 10h4v-2zm-3-4h8v2H8v-2z"/></svg>';
+    if (!view.items.length) h += '<div class="empty">No exercises yet.<br>Tap “+ Exercise” below.</div>';
     else h += '<p class="mute">Tick 2 or more exercises, then tap “Link superset”.</p>';
     bl.forEach(function (b, bi) {
       if (b.groupId) {
@@ -8069,7 +8074,7 @@
     h += '<div class="dock"><div class="inner">' +
       '<button class="pri" data-a="add">+ Exercise</button>' +
       '<button data-a="link"' + (nSel < 2 ? ' disabled' : '') + ' style="background:var(--ss);color:#fff">Link superset' + (nSel ? ' (' + nSel + ')' : '') + '</button>' +
-      '<button data-a="play" class="pri" style="background:#059669"' + (w.items.length ? '' : ' disabled') + '>▶ Start</button></div></div>';
+      '<button data-a="play" class="pri" style="background:#059669"' + (view.items.length ? '' : ' disabled') + '>▶ Start</button></div></div>';
     app.innerHTML = h;
     app.onchange = function (e) { var id = e.target.dataset.sel; if (!id) return; if (e.target.checked) selected[id] = 1; else delete selected[id]; renderWorkout(w); };
     app.onclick = function (e) {
@@ -8112,12 +8117,13 @@
       pendingBlob: null, pendingUrl: '', clearImage: false, savedMedia: media,
       libQuery: '', libBody: '', libEquip: '', libTarget: '', libRows: [], libBoosted: [], libServerOffset: 0, libMore: false, libStatus: '', libError: false, libCollapsed: false,
       notesFor: media && media.kind === 'library' ? 'library:' + String(media.libraryId || '') : 'manual' };
+    if (M.MODES.indexOf(ex.mode) < 0) ex = Object.assign({}, ex, { mode: 'reps', modeConfig: M.defaultModeConfig('reps') });
+    d.mode = ex.mode;
     M.MODES.forEach(function (m) { d.cfg[m] = M.defaultModeConfig(m); });
     Object.assign(d.cfg[ex.mode], ex.modeConfig);
     ['reps', 'intervals', 'timer'].forEach(function (m) { var x = d.cfg[m]; ['count', 'min', 'max'].forEach(function (k) { x[k] = x[k] == null ? '' : String(x[k]); }); });
     var r = d.cfg.reps; if (r.repsType === 'static') r.repsType = 'number';
     r.restSec = r.restSec || 0; r.rm = String(Math.floor(r.restSec / 60)); r.rs = String(r.restSec % 60);
-    d.cfg.stopwatch.lapCount = String(d.cfg.stopwatch.lapCount || 1);
     ['intervals', 'timer'].forEach(function (m) {
       var c = d.cfg[m];
       c.wm = String(Math.floor(c.workSec / 60)); c.ws = String(c.workSec % 60);
@@ -8686,6 +8692,7 @@
     closeLibStill();
     var isNew = exId === 'new', ex = isNew ? null : w.items.filter(function (x) { return x.id === exId; })[0];
     if (!isNew && !ex) return go('#/w/' + w.id);
+    if (!isNew && ex.mode === 'stopwatch') return go('#/w/' + w.id);
     if (!draft) draft = makeDraft(ex || M.newExercise());
     var d = draft, c = d.cfg[d.mode];
     var ssBlock = d.groupId ? M.blocks(w).filter(function (b) { return b.groupId === d.groupId; })[0] : null;
@@ -8704,7 +8711,7 @@
       (d.source === 'library' ? '' : ' role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="name-suggest"') + '>' +
       (d.source === 'library' ? '' : '<div id="name-suggest" class="name-suggest" role="listbox" aria-label="Saved exercise names" hidden></div>') +
       (d.source === 'library' && d.libraryId ? '<p class="mute">Library demo is attached.</p>' : '') +
-      '<label>Mode</label>' + seg('mode', [['reps', 'Reps'], ['intervals', 'Intervals'], ['timer', 'Timer'], ['stopwatch', 'Stopwatch'], ['cardio', 'Cardio']], d.mode, 'modes');
+      '<label>Mode</label>' + seg('mode', [['reps', 'Reps'], ['intervals', 'Intervals'], ['timer', 'Timer'], ['cardio', 'Cardio']], d.mode);
     function weightFields() {
       return '<label>Weight</label>' + seg('unit', [['lb', 'lb'], ['kg', 'kg'], ['bodyweight', 'Bodyweight']], d.unit) +
         (d.unit !== 'bodyweight' ? '<div style="margin-top:8px">' + numIn('wval', d.wval, 'Weight in ' + d.unit + ' (optional)', 'any') + '</div>' : '');
@@ -8742,11 +8749,6 @@
       h += '<label>Level (optional)</label><div class="cd-opt">' + deciIn('cfg.level', c.level, 'Level') + seg('levelKind', [['level', 'Level'], ['incline', 'Incline'], ['resistance', 'Resistance']], c.levelKind) + '</div>';
       h += '<label>RPE (optional · 1–10)</label><div class="cd-opt"><input class="rpe" type="text" inputmode="numeric" data-clear="1" data-b="cfg.rpe" value="' + esc(c.rpe) + '" aria-label="RPE" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><span class="mute">of 10 · how hard it feels</span></div>';
       h += '<p class="mute">Leave Pace, Level or RPE empty if this machine or workout doesn’t use it. You can change all of them live during the workout.</p>';
-    } else {
-      h += setsField('Attempts', 'e.g. 3') + weightFields();
-      h += '<p class="mute">Counts up from 0:00 during the workout. No settings needed.</p>' +
-        '<label class="row" style="font-weight:400"><input type="checkbox" class="sel" data-b="cfg.lapsEnabled"' + (c.lapsEnabled ? ' checked' : '') + '> Record laps (agility / splits)</label>' +
-        (c.lapsEnabled ? '<label>Lap quantity</label>' + numIn('cfg.lapCount', c.lapCount, 'e.g. 4', null, true) + '<div id="lap-events">' + lapEventsHtml(c) + '</div>' : '');
     }
     h += '<label>Notes</label><textarea data-b="notes" placeholder="Cues, tempo, equipment…">' + esc(d.notes) + '</textarea>' +
       editorMediaHtml(d) + '<div id="errs"></div>' +

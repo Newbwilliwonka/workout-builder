@@ -501,15 +501,13 @@ async function openPage(browser, membership, payload) {
   assert.strictEqual(await self.$eval('[data-card-up="plan"]', function (el) { return el.disabled; }), true);
   assert.strictEqual(await self.$eval('[data-card-down="holds"]', function (el) { return el.disabled; }), false);
   assert.strictEqual(await self.$eval('[data-card-add="records"]', function (el) { return el.textContent; }), 'Recent personal records');
-  assert.strictEqual(await self.$eval('[data-card-add="stopwatch"]', function (el) { return el.textContent; }), 'Stopwatch');
-  assert.strictEqual(await self.$eval('[data-card-add="pass"]', function (el) { return el.textContent; }), 'Stopwatch pass rate');
+  assert.strictEqual(await self.$('[data-card-add="stopwatch"]'), null);
+  assert.strictEqual(await self.$('[data-card-add="pass"]'), null);
   await self.click('[data-card-remove="holds"]');
   await self.waitForSelector('[data-card-add="holds"]');
   assert.strictEqual(await self.$eval('[data-card-add="holds"]', function (el) { return el.textContent; }), 'Static holds');
   await self.click('[data-card-add="holds"]');
   await self.click('[data-card-add="records"]');
-  await self.click('[data-card-add="stopwatch"]');
-  await self.waitForSelector('#dashboard-stopwatch');
   assert.ok(await self.$('#dash-add'));
   assert.ok(await self.$('#dash-save'));
   await self.click('[data-card-remove="records"]');
@@ -549,7 +547,8 @@ async function openPage(browser, membership, payload) {
   assert.strictEqual(custom.edit, 'Edit');
   assert.strictEqual(custom.tools, false);
   assert.ok(custom.saved.indexOf('records') < 0);
-  assert.ok(custom.saved.indexOf('stopwatch') >= 0);
+  assert.ok(custom.saved.indexOf('stopwatch') < 0);
+  assert.ok(custom.saved.indexOf('pass') < 0);
   assert.strictEqual(custom.saved[1], 'volume');
   await self.evaluate(function () {
     var bar = document.querySelector('header.bar');
@@ -561,7 +560,7 @@ async function openPage(browser, membership, payload) {
   await self.click('#tracking-tab-dashboard');
   await self.waitForFunction(function () {
     return !document.getElementById('dashboard-records') &&
-      !!document.getElementById('dashboard-stopwatch') &&
+      !document.getElementById('dashboard-stopwatch') &&
       document.getElementById('dash-reset');
   });
   await self.click('#dash-reset');
@@ -593,16 +592,16 @@ async function openPage(browser, membership, payload) {
     window.__layoutState = { cards: ['records', 'stopwatch', 'pass', 'holds'] };
   });
   await kept.goto(URL + '#/tracking/dashboard', { waitUntil: 'domcontentloaded' });
-  await kept.waitForSelector('#dashboard-pass');
+  await kept.waitForSelector('#dashboard-holds');
   const keptTitles = await kept.evaluate(function () {
     return Array.prototype.map.call(document.querySelectorAll('#dashboard-sheet h2'), function (el) { return el.textContent; });
   });
   assert.deepStrictEqual(keptTitles, [
     'Recent personal records',
-    'Stopwatch',
-    'Stopwatch pass rate',
     'Static holds'
   ]);
+  assert.strictEqual(await kept.$('#dashboard-stopwatch'), null);
+  assert.strictEqual(await kept.$('#dashboard-pass'), null);
   assert.strictEqual(await kept.$('#dashboard-plan'), null);
   assert.deepStrictEqual(kept.__errors, []);
   await kept.close();

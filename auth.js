@@ -378,7 +378,7 @@
     return /dashboard_layouts|42P01|PGRST205|schema cache|does not exist/i.test(msg);
   }
   function layoutList(cards) {
-    var allow = (root.WBDashboard && root.WBDashboard.CARDS) || ['plan', 'workouts', 'strength', 'volume', 'records', 'calendar', 'holds', 'stopwatch', 'pass', 'circuit'];
+    var allow = (root.WBDashboard && root.WBDashboard.CARDS) || ['plan', 'workouts', 'strength', 'volume', 'records', 'calendar', 'holds', 'circuit'];
     var seen = {};
     var out = [];
     (cards || []).forEach(function (id) {

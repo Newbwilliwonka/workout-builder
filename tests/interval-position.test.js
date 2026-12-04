@@ -17,7 +17,6 @@ const mk = o => M.normalizeExercise(M.newExercise(o));
     mk({ name: 'Bike sprints', sets: 2, weight: { unit: 'bodyweight', value: null }, mode: 'intervals', modeConfig: { workSec: 20, repsType: 'number', count: 12 } }),
     mk({ name: 'Jump rope', sets: 1, weight: { unit: 'bodyweight', value: null }, mode: 'intervals', modeConfig: { workSec: 8, repsType: 'static' } }),
     mk({ name: 'Wall sit', sets: 1, weight: { unit: 'bodyweight', value: null }, mode: 'timer', modeConfig: { workSec: 20, restSec: 10, repsType: null } }),
-    mk({ name: 'Shuttle', sets: 1, weight: { unit: 'bodyweight', value: null }, mode: 'stopwatch', modeConfig: { lapsEnabled: false } }),
     mk({ name: 'Dead hang', sets: 1, weight: { unit: 'bodyweight', value: null }, mode: 'reps', modeConfig: { repsType: 'static', restSec: 10 } }),
   ];
   const data = M.emptyData(); data.workouts.push(w);
@@ -126,13 +125,6 @@ const mk = o => M.normalizeExercise(M.newExercise(o));
     assert.strictEqual(restZero.color, 'rgb(110, 231, 183)', vp.name + ' rest zero color');
     assert.ok(/is-rest/.test(restZero.cls));
     await p.evaluate(() => WBPlayer.selectStep(4)); await wait(80);
-    await click('.pl-go'); await wait(80);
-    const sw = await p.evaluate(geom);
-    assert.strictEqual(sw.pct, 52, vp.name + ' stopwatch');
-    assert.strictEqual(sw.color, 'rgb(37, 99, 235)');
-    assert.strictEqual(sw.font, work.font, vp.name + ' size drifted');
-    assert.ok(/^\d\d:\d\d\.\d\d$/.test(sw.text), vp.name + ' stopwatch format ' + sw.text);
-    await p.evaluate(() => WBPlayer.selectStep(5)); await wait(80);
     const holdReady = await p.evaluate(geom);
     assert.strictEqual(holdReady.pct, 52, vp.name + ' hold ready ' + holdReady.pct);
     assert.strictEqual(holdReady.text, '0:00');
@@ -155,7 +147,7 @@ const mk = o => M.normalizeExercise(M.newExercise(o));
     assert.strictEqual(holdRun.font, ready.font);
     assert.strictEqual(holdRun.overlap, false, vp.name + ' hold count overlap');
     assert.strictEqual(holdRun.logged, false);
-    assert.strictEqual(await p.evaluate(() => window.__wbPlayer.results[5].holdSec), 0); // display freeze does not log
+    assert.strictEqual(await p.evaluate(() => window.__wbPlayer.results[4].holdSec), 0); // display freeze does not log
     await p.evaluate(() => { window.__wbPlayer.acc = 65400; window.__wbPlayer.running = false; });
     await click('[data-p=primary]');
     const holdRest = await p.evaluate(geom);
@@ -164,14 +156,14 @@ const mk = o => M.normalizeExercise(M.newExercise(o));
     assert.strictEqual(holdRest.color, 'rgb(110, 231, 183)');
     assert.strictEqual(holdRest.overlap, false, vp.name + ' hold rest overlap');
     const logged = await p.evaluate(() => {
-      const r = window.__wbPlayer.results[5];
+      const r = window.__wbPlayer.results[4];
       return { hold: r.holdSec, logged: r.logged, phase: window.__wbPlayer.phase };
     });
     assert.strictEqual(logged.hold, 65); // still rounded milliseconds, not the floored clock
     assert.strictEqual(logged.logged, true);
     assert.strictEqual(logged.phase, 'rest');
   }
-  // Finished screens use the countdown shape. The stopwatch keeps hundredths.
+  // Finished screens use the countdown shape.
   async function loadFormat(items) {
     const wf = M.newWorkout('Formats');
     wf.items = items.map(mk);
@@ -228,26 +220,6 @@ const mk = o => M.normalizeExercise(M.newExercise(o));
   assert.strictEqual(fin.mode, 'intervals');
   assert.strictEqual(fin.text, '0:00');
   assert.strictEqual(fin.color, 'rgb(37, 99, 235)');
-  await loadFormat([
-    { name: 'Shuttle', sets: 1, weight: { unit: 'bodyweight', value: null }, mode: 'stopwatch', modeConfig: { lapsEnabled: false } },
-  ]);
-  fin = await clockNow();
-  assert.strictEqual(fin.text, '00:00.00');
-  await click('.pl-go');
-  await p.evaluate(() => {
-    const S = window.__wbPlayer;
-    S.acc = 3250;
-    S.running = true;
-    S.t0 = performance.now() + (window.__wbClockOffset || 0);
-    WBPlayer.step();
-  });
-  await click('.pl-go');
-  fin = await clockNow();
-  assert.strictEqual(fin.phase, 'complete');
-  assert.strictEqual(fin.mode, 'stopwatch');
-  assert.strictEqual(fin.color, 'rgb(37, 99, 235)');
-  assert.ok(/^00:03\.\d\d$/.test(fin.text) || /^\d\d:\d\d\.\d\d$/.test(fin.text), 'stopwatch complete ' + fin.text);
-  assert.ok(/\.\d\d$/.test(fin.text), fin.text);
   assert.deepStrictEqual(errs, []);
   console.log('INTERVAL POSITION OK');
   await b.close();
