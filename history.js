@@ -168,7 +168,7 @@
     var out = [];
     (sets || []).forEach(function (row) {
       var set = clean(row);
-      if (set) out.push(set);
+      if (set && set.mode !== 'stopwatch') out.push(set);
     });
     return out;
   }

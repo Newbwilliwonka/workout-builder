@@ -222,19 +222,15 @@ async function openPage(browser, cfg) {
   assert.strictEqual(await trainer.$eval('[data-card-down="holds"]', function (el) { return el.disabled; }), false);
   assert.strictEqual(await trainer.$('[data-drag]'), null);
   assert.ok(await trainer.$('[data-card-add="records"]'));
-  assert.ok(await trainer.$('[data-card-add="stopwatch"]'));
-  assert.ok(await trainer.$('[data-card-add="pass"]'));
+  assert.strictEqual(await trainer.$('[data-card-add="stopwatch"]'), null);
+  assert.strictEqual(await trainer.$('[data-card-add="pass"]'), null);
   await trainer.click('[data-card-up="strength"]');
   await trainer.waitForFunction(function () {
     var titles = Array.prototype.map.call(document.querySelectorAll('#dashboard-sheet h2'), function (el) { return el.textContent; });
     return titles[2] === 'Strength and Capacity';
   });
-  await trainer.click('[data-card-add="stopwatch"]');
-  await trainer.waitForSelector('#dashboard-stopwatch');
-  await trainer.click('[data-card-add="pass"]');
-  await trainer.waitForSelector('#dashboard-pass');
   await trainer.waitForFunction(function () {
-    return !document.getElementById('dashboard-records') && document.getElementById('dashboard-pass');
+    return !document.getElementById('dashboard-records') && !document.getElementById('dashboard-stopwatch') && !document.getElementById('dashboard-pass');
   });
   const edited = await trainer.evaluate(function () {
     var titles = Array.prototype.map.call(document.querySelectorAll('#dashboard-sheet h2'), function (el) { return el.textContent; });
@@ -242,7 +238,7 @@ async function openPage(browser, cfg) {
     return {
       titles: titles,
       note: document.getElementById('dashboard-schedule-note').textContent,
-      pass: document.getElementById('dashboard-pass-note').textContent,
+      pass: !!document.getElementById('dashboard-pass'),
       inputs: document.querySelectorAll('#dashboard input, #dashboard textarea, #dashboard select, #dashboard [contenteditable]').length,
       upDisabled: up.disabled,
       upLabel: up.getAttribute('aria-label')
@@ -254,12 +250,10 @@ async function openPage(browser, cfg) {
     'Strength and Capacity',
     'Total volume',
     'Consistency · November 2026',
-    'Static holds',
-    'Stopwatch',
-    'Stopwatch pass rate'
+    'Static holds'
   ]);
   assert.strictEqual(edited.note, 'Schedule workouts in the program calendar.');
-  assert.strictEqual(edited.pass, '5 of 8 stopwatch events passed this month');
+  assert.strictEqual(edited.pass, false);
   assert.strictEqual(edited.inputs, 0);
   assert.strictEqual(edited.upDisabled, true);
   assert.strictEqual(edited.upLabel, 'Move Hit the plan up');
@@ -270,9 +264,9 @@ async function openPage(browser, cfg) {
   });
   for (let step = 0; step < 4; step++) await trainer.click('[data-card-up="calendar"]');
   await trainer.waitForFunction(function () {
-    var titles = Array.prototype.map.call(document.querySelectorAll('#dashboard-sheet h2'), function (el) { return el.textContent; });
-    var last = document.querySelector('[data-card-down="pass"]');
-    return titles[0] === 'Consistency · November 2026' && last && last.disabled;
+    var title = document.querySelector('#dashboard-sheet h2');
+    var up = document.querySelector('[data-card-up="calendar"]');
+    return title && title.textContent.indexOf('Consistency') === 0 && up && up.disabled;
   });
   assert.strictEqual(await trainer.$eval('[data-card-up="calendar"]', function (el) { return el.disabled; }), true);
   await shot(trainer, 'trainer-dashboard-edit.png', true);
@@ -287,7 +281,7 @@ async function openPage(browser, cfg) {
   assert.strictEqual(shared.asOf, '2026-11-16');
   assert.strictEqual(shared.trainerName, 'Coach Lee');
   assert.ok(shared.cards.some(function (card) { return card.type === 'plan' && card.plan.pct === 65; }));
-  assert.ok(shared.cards.some(function (card) { return card.type === 'pass' && card.pass.pct === 63; }));
+  assert.ok(!shared.cards.some(function (card) { return card.type === 'pass' || card.type === 'stopwatch'; }));
   assert.ok(shared.cards.some(function (card) { return card.type === 'workouts' && card.scheduleNote === true; }));
   assert.ok(!shared.cards.some(function (card) { return card.type === 'records'; }));
   assert.ok(JSON.stringify(shared).indexOf('session_id') < 0);
@@ -310,8 +304,6 @@ async function openPage(browser, cfg) {
     var titles = Array.prototype.map.call(document.querySelectorAll('#dashboard-sheet h2'), function (el) { return el.textContent; });
     return titles[2] === 'Strength and Capacity';
   });
-  await trainer.click('[data-card-add="pass"]');
-  await trainer.waitForSelector('#dashboard-pass');
   await trainer.waitForFunction(function () {
     return !document.getElementById('dashboard-records') && !!document.getElementById('dash-share') && !!document.querySelector('[data-card-add="records"]');
   });
@@ -326,7 +318,7 @@ async function openPage(browser, cfg) {
       heldBack: !!document.getElementById('dash-share-none'),
       remove: !!document.querySelector('[data-card-remove="plan"]'),
       add: !!document.querySelector('[data-card-add="records"]'),
-      pass: document.getElementById('dashboard-pass-note').textContent
+      pass: !!document.getElementById('dashboard-pass')
     };
   });
   assert.deepStrictEqual(enthusiastEditor, {
@@ -337,7 +329,7 @@ async function openPage(browser, cfg) {
     heldBack: false,
     remove: true,
     add: true,
-    pass: '5 of 8 stopwatch events passed this month'
+    pass: false
   });
   await trainer.evaluate(function () {
     var t = document.getElementById('toast');
@@ -359,7 +351,8 @@ async function openPage(browser, cfg) {
   assert.strictEqual(sharedFan.clientId, FAN);
   assert.strictEqual(sharedFan.asOf, '2026-11-16');
   assert.strictEqual(sharedFan.trainerName, 'Coach Lee');
-  assert.ok(sharedFan.cards.some(function (card) { return card.type === 'pass' && card.pass.pct === 63; }));
+  assert.ok(!sharedFan.cards.some(function (card) { return card.type === 'pass' || card.type === 'stopwatch'; }));
+  assert.ok(sharedFan.cards.some(function (card) { return card.type === 'plan'; }));
   assert.ok(!sharedFan.cards.some(function (card) { return card.type === 'records'; }));
   assert.strictEqual(await trainer.$eval('#toast', function (el) { return el.textContent; }), 'Dashboard shared.');
   await trainer.select('#client-pick', PAT);

@@ -159,7 +159,11 @@ console.log('MODEL OK');
     const labels = await p.$$eval('label', a => a.map(l => l.textContent)); assert.strictEqual(labels[1], 'Mode'); assert.strictEqual(labels[2], '# of intervals'); assert.ok(!labels.includes('Sets'));
     await p.screenshot({ path: process.env.EDITOR_SHOT || '/tmp/editor-intervals.png', fullPage: true }); });
   await add(async () => { await type('name', 'Burpee'); await click('[data-v=timer]'); await type('cfg.wm', '1'); await type('cfg.ws', '0'); await type('cfg.rm', '0'); await type('cfg.rs', '20'); });
-  await add(async () => { await type('name', 'Cone drill'); await click('[data-v=stopwatch]'); await type('cfg.lapCount', '6'); });
+  await add(async () => {
+    const modes = await p.$$eval('[data-seg=mode]', els => els.map(e => e.textContent));
+    assert.deepStrictEqual(modes, ['Reps', 'Intervals', 'Timer', 'Cardio']);
+    await type('name', 'Easy run'); await click('[data-v=cardio]'); await type('cfg.tm', '20'); await type('cfg.ts', '0');
+  });
   // validation: range min > max should block save
   await click('[data-a=add]'); await type('name', 'Bad'); await click('[data-v=range]'); await type('cfg.min', '12'); await type('cfg.max', '8'); await click('[data-a=save]');
   const e1 = await p.$eval('#errs', el => el.textContent); assert.ok(/less than or equal/.test(e1), e1);
@@ -185,8 +189,8 @@ console.log('MODEL OK');
   const ws = stored.workouts[0]; console.log(ws.items.map(x => x.name + ' | ' + JSON.stringify(x.weight) + ' | ' + x.mode + ' ' + JSON.stringify(x.modeConfig) + ' | grp=' + !!x.groupId).join('\n'));
   assert.strictEqual(ws.items.length, 6); assert.strictEqual(stored.version, 4); assert.strictEqual(ws.items.find(x => x.name === 'Plank').modeConfig.repsType, null); assert.deepStrictEqual(ws.items.find(x => x.name === 'Bike').modeConfig, { repsType: 'range', min: 10, max: 15, workSec: 30 }); assert.strictEqual(ws.items.find(x => x.name === 'Bike').sets, 8);
   assert.strictEqual(ws.items.find(x => x.name === 'Squat').modeConfig.restSec, 90); assert.strictEqual(ws.items.find(x => x.name === 'Plank').modeConfig.restSec, 0);
-  assert.deepStrictEqual(ws.items.find(x => x.name === 'Cone drill').modeConfig, { lapsEnabled: true, lapCount: 6 });
-  assert.ok((await p.content()).includes('6 laps')); assert.strictEqual(await p.$$eval('.ss .card', a => a.length), 3);
+  assert.strictEqual(ws.items.find(x => x.name === 'Easy run').mode, 'cardio');
+  assert.ok(!(await p.content()).includes('Stopwatch')); assert.strictEqual(await p.$$eval('.ss .card', a => a.length), 3);
   assert.ok(!(await p.$eval('[data-a=play]', b => b.disabled))); // Start enabled when workout has exercises
   // home: workout reorder persists (same ▲/▼ style as exercises)
   await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('wb.data.v1')); if (d.workouts.length < 2) { d.workouts.push(JSON.parse(JSON.stringify(d.workouts[0]))); d.workouts[1].id = 'w-copy'; d.workouts[1].name = 'Copy'; localStorage.setItem('wb.data.v1', JSON.stringify(d)); } });

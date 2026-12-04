@@ -18,7 +18,6 @@ assert.ok(!/Dashboard coming soon/.test(appSrc), 'the coming-soon note is replac
 const list = H.list(sets);
 
 assert.deepStrictEqual(list.map(function (row) { return row.name; }), [
-  'Court sprint',
   'Barbell squat',
   'Farmer carry',
   'Face pull',
@@ -26,12 +25,11 @@ assert.deepStrictEqual(list.map(function (row) { return row.name; }), [
   'Crunch',
   'Plank'
 ]);
-assert.strictEqual(list[1].sessions, 4);
-assert.strictEqual(list[1].lastLabel, 'Nov 12, 2026');
-assert.strictEqual(list[1].libraryExerciseId, '0101');
-assert.strictEqual(list[0].libraryExerciseId, '');
-assert.ok(list[2].imageUrl.indexOf('data:image/png') === 0);
-assert.strictEqual(list[0].imageUrl, '');
+assert.strictEqual(list[0].sessions, 4);
+assert.strictEqual(list[0].lastLabel, 'Nov 12, 2026');
+assert.strictEqual(list[0].libraryExerciseId, '0101');
+assert.ok(list[1].imageUrl.indexOf('data:image/png') === 0);
+assert.ok(!list.some(function (row) { return row.name === 'Court sprint'; }));
 assert.deepStrictEqual(H.filter(list, '  SQUAT ').map(function (row) { return row.name; }), [
   'Barbell squat',
   'Bulgarian split squat'
@@ -63,18 +61,9 @@ assert.strictEqual(squat.days[1].sessions[0].sets[1].actual, '5 × 205 lb');
 assert.strictEqual(squat.days[1].sessions[0].sets[1].planned, '5 × 185 lb');
 
 const sprint = H.detail(sets, 'own-c0ffee00-0000-4000-8000-000000000002');
-const run = sprint.days[0].sessions[0].sets[0];
-assert.strictEqual(run.actual, '01:12.40');
-assert.ok(run.badges.indexOf('Fastest') >= 0);
-assert.ok(run.badges.indexOf('Most passes') >= 0);
-assert.strictEqual(run.planned, '5 laps');
-assert.strictEqual(run.counts, '3 passes · 1 fail');
-assert.strictEqual(run.laps[3].time, '00:17.35');
-assert.strictEqual(run.laps[3].badge, 'Best lap');
-assert.strictEqual(run.laps[1].badge, '');
-assert.strictEqual(run.events[2], 'Lap 3 · Drop · Fail');
-assert.strictEqual(sprint.days[1].sessions[0].sets[0].planned, '');
-assert.ok(sprint.days[1].sessions[0].sets[0].badges.indexOf('Fastest') < 0);
+assert.deepStrictEqual(sprint.days, []);
+assert.ok(H.detailHtml(sprint).indexOf('Court sprint') < 0);
+assert.ok(H.detailHtml(sprint).indexOf('hx-session') < 0);
 
 const split = H.detail(sets, 'lib-1001');
 assert.strictEqual(split.days[0].sessions[0].sets[0].actual, '12 × Bodyweight');
@@ -177,8 +166,7 @@ assert.ok(html.indexOf('https://cdn.example.test/exercises/still2/0101.jpg') >= 
 assert.ok(html.indexOf('data-history="lib-0101"') >= 0);
 assert.ok(html.indexOf('No image') < 0);
 assert.ok(html.indexOf('id="history-by-exercise" data-history-view="exercise" class="on"') >= 0);
-const sprintRow = html.slice(html.indexOf('Court sprint') - 200, html.indexOf('Court sprint'));
-assert.ok(sprintRow.indexOf('<img') < 0, 'an exercise with no picture has no thumbnail');
+assert.ok(html.indexOf('Court sprint') < 0, 'stopwatch exercises stay out of the history list');
 
 function powerLegs(id, date, started, n) {
   var rows = [];
@@ -221,8 +209,12 @@ assert.strictEqual(squatSession.sets, 2, 'a skipped set is not a set that was do
 assert.strictEqual(squatSession.label, 'Thu Nov 12 · Lower strength');
 const squatOpen = H.sessionDetail(sets, 'sq-1112');
 assert.strictEqual(squatOpen.exercises[0].sets.length, 3, 'the opened session still shows the skipped set');
-assert.strictEqual(H.listHtml(sets).indexOf('data-session="sp-1114"') >= 0, true);
-assert.ok(H.listHtml(sets).indexOf('Sat Nov 14 · Conditioning') >= 0);
+assert.strictEqual(H.listHtml(sets).indexOf('data-session="sp-1114"') >= 0, false);
+assert.ok(H.listHtml(sets).indexOf('Sat Nov 14 · Conditioning') < 0);
+const onlyWatch = H.sessionDetail(sets, 'sp-1114');
+assert.deepStrictEqual(onlyWatch.exercises, []);
+assert.ok(H.sessionHtml(onlyWatch).indexOf('hx-session') < 0);
+assert.ok(H.sessionHtml(onlyWatch).indexOf('id="history-empty"') >= 0);
 
 const empty = H.emptyHtml();
 assert.ok(empty.indexOf('No history yet') >= 0);

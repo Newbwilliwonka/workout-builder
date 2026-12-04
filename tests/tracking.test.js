@@ -113,17 +113,8 @@ assert.strictEqual(full.sets[2].plannedHoldSec, null);
 assert.strictEqual(full.sets[2].actualRestSec, null);
 assert.strictEqual(full.sets[2].actualRounds, 1);
 assert.strictEqual(full.sets[2].actualReps, 9);
-assert.strictEqual(full.sets[3].mode, 'stopwatch');
-assert.strictEqual(full.sets[3].actualTotalSec, 6.984);
-assert.deepStrictEqual(full.sets[3].actualLaps, [
-  { n: 1, lapSec: 3.21, totalSec: 3.21 },
-  { n: 2, lapSec: 3.774, totalSec: 6.984 }
-]);
-assert.deepStrictEqual(full.sets[3].actualEvents, [{ lap: 1, name: 'Finish line', result: 'pass' }]);
-assert.deepStrictEqual(full.sets[3].plannedEvents, [
-  { lap: 1, name: 'Finish line' },
-  { lap: 2, name: 'Unused' }
-]);
+assert.strictEqual(full.sets.length, 3);
+assert.ok(!full.sets.some(function (row) { return row.mode === 'stopwatch'; }));
 
 const handstand = {
   id: 'ex_handstand', name: 'Handstand', sets: 2,
@@ -229,7 +220,7 @@ T.save({ track: false, id: 'ses_1', workout: workout, queue: queue, results: res
     startedAt: started, endedAt: ended, ownWork: true, timeZone: 'UTC'
   }).then(function (ok) {
     assert.deepStrictEqual(ok, { ok: true, id: 'row-1' });
-    assert.strictEqual(seen.sets.length, 4);
+    assert.strictEqual(seen.sets.length, 3);
     assert.strictEqual(seen.sets[0].actualWeight, 140);
     assert.strictEqual(seen.sets[0].displayUnit, 'lb');
     console.log('TRACKING OK');

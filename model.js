@@ -5,7 +5,7 @@
   var SCHEMA_VERSION = 4;
   var SAVE_SESSIONS = true; // store finished workout sessions in data.sessions
   var STORAGE_KEY = 'wb.data.v1';
-  var MODES = ['reps', 'intervals', 'timer', 'stopwatch', 'cardio'];
+  var MODES = ['reps', 'intervals', 'timer', 'cardio'];
   var REPS_TYPES = ['number', 'range', 'static'];   // timer + intervals
   var REPS_MODE_TYPES = ['number', 'range'];          // reps mode (no static since v3)
   var UNITS = ['lb', 'kg', 'bodyweight'];
@@ -62,7 +62,8 @@
     var e = [];
     if (!ex.name || !String(ex.name).trim()) e.push('Name is required.');
     var c = ex.modeConfig || {};
-    if (MODES.indexOf(ex.mode) < 0) e.push('Invalid mode.');
+    // Stopwatch is no longer offered. Saved exercises keep their mode so nothing is deleted.
+    if (MODES.indexOf(ex.mode) < 0 && ex.mode !== 'stopwatch') e.push('Invalid mode.');
     if (ex.mode === 'cardio') {
       if (!(c.timeSec > 0)) e.push('Time must be more than 0:00.');
       else if (c.timeSec > 99 * 60 + 59) e.push('Time cannot be more than 99:59.');
@@ -226,6 +227,28 @@
   }
 
   // ---- workout operations (mutate workout in place, return it) ----
+  // Display and play copy. The stored workout is not changed and stopwatch rows are not deleted.
+  function withoutStopwatch(w) {
+    if (!w) return w;
+    var items = [];
+    (w.items || []).forEach(function (it) {
+      if (it && it.mode !== 'stopwatch') items.push(it);
+    });
+    var counts = {};
+    items.forEach(function (it) { if (it.groupId) counts[it.groupId] = (counts[it.groupId] || 0) + 1; });
+    items = items.map(function (it) {
+      if (!it.groupId || counts[it.groupId] >= 2) return it;
+      var copy = {};
+      Object.keys(it).forEach(function (k) { copy[k] = it[k]; });
+      copy.groupId = null;
+      return copy;
+    });
+    var out = {};
+    Object.keys(w).forEach(function (k) { out[k] = w[k]; });
+    out.items = items;
+    return out;
+  }
+
   function touch(w) { w.updatedAt = Date.now(); return w; }
   function findIdx(w, id) { for (var i = 0; i < w.items.length; i++) if (w.items[i].id === id) return i; return -1; }
 
@@ -263,17 +286,27 @@
   }
   function deleteExercise(w, id) { w.items = w.items.filter(function (it) { return it.id !== id; }); cleanGroups(w); return touch(w); }
 
-  // Move an exercise up/down. Inside a superset it swaps within the group;
-  // a standalone exercise or a whole group jumps over neighbouring blocks.
+  function hiddenStopwatch(it) { return !!(it && it.mode === 'stopwatch'); }
+  function stopwatchBlock(block) { return !!(block && block.items.length && block.items.every(hiddenStopwatch)); }
+  // Move an exercise up/down. Inside a superset it swaps within the group.
+  // A standalone exercise or a whole group jumps over neighbouring blocks.
+  // Hidden stopwatch rows stay in the list, but they are not a slot the move lands on.
   function moveExercise(w, id, dir) {
     var i = findIdx(w, id); if (i < 0) return w;
-    var it = w.items[i], j = i + dir;
-    if (it.groupId && w.items[j] && w.items[j].groupId === it.groupId) {
-      w.items[i] = w.items[j]; w.items[j] = it; return touch(w);
+    var it = w.items[i];
+    if (hiddenStopwatch(it)) return w;
+    if (it.groupId) {
+      var j = i + dir;
+      while (w.items[j] && w.items[j].groupId === it.groupId && hiddenStopwatch(w.items[j])) j += dir;
+      if (w.items[j] && w.items[j].groupId === it.groupId) {
+        w.items[i] = w.items[j]; w.items[j] = it; return touch(w);
+      }
     }
     var bl = blocks(w), bi = -1;
     bl.forEach(function (b, k) { if (b.items.indexOf(it) >= 0) bi = k; });
-    var bj = bi + dir; if (bj < 0 || bj >= bl.length) return w;
+    var bj = bi + dir;
+    while (bj >= 0 && bj < bl.length && stopwatchBlock(bl[bj])) bj += dir;
+    if (bi < 0 || bj < 0 || bj >= bl.length) return w;
     var tmp = bl[bi]; bl[bi] = bl[bj]; bl[bj] = tmp;
     w.items = [].concat.apply([], bl.map(function (b) { return b.items; }));
     return touch(w);
@@ -281,7 +314,9 @@
   function moveGroup(w, groupId, dir) {
     var bl = blocks(w), bi = -1;
     bl.forEach(function (b, k) { if (b.groupId === groupId) bi = k; });
-    var bj = bi + dir; if (bi < 0 || bj < 0 || bj >= bl.length) return w;
+    var bj = bi + dir;
+    while (bj >= 0 && bj < bl.length && stopwatchBlock(bl[bj])) bj += dir;
+    if (bi < 0 || bj < 0 || bj >= bl.length) return w;
     var tmp = bl[bi]; bl[bi] = bl[bj]; bl[bj] = tmp;
     w.items = [].concat.apply([], bl.map(function (b) { return b.items; }));
     return touch(w);
@@ -291,18 +326,29 @@
   function supersetLinkSize(w, ids) {
     if (!ids || !ids.length) return 0;
     var hit = {}, seen = {};
-    w.items.forEach(function (it) { if (ids.indexOf(it.id) >= 0 && it.groupId) hit[it.groupId] = 1; });
     w.items.forEach(function (it) {
+      if (hiddenStopwatch(it)) return;
+      if (ids.indexOf(it.id) >= 0 && it.groupId) hit[it.groupId] = 1;
+    });
+    w.items.forEach(function (it) {
+      if (hiddenStopwatch(it)) return;
       if (ids.indexOf(it.id) >= 0 || (it.groupId && hit[it.groupId])) seen[it.id] = 1;
     });
     return Object.keys(seen).length;
   }
   // Link 2 or more exercises into one superset. Selected items already in groups are merged.
+  // A hidden stopwatch stays in the workout and is not a superset partner.
   function linkSuperset(w, ids) {
     if (!ids || ids.length < 2) throw new Error('Select at least 2 exercises to make a superset.');
     var gid = uid('grp'), groupsHit = {};
-    w.items.forEach(function (it) { if (ids.indexOf(it.id) >= 0 && it.groupId) groupsHit[it.groupId] = 1; });
-    w.items.forEach(function (it) { if (ids.indexOf(it.id) >= 0 || groupsHit[it.groupId]) it.groupId = gid; });
+    w.items.forEach(function (it) {
+      if (hiddenStopwatch(it)) return;
+      if (ids.indexOf(it.id) >= 0 && it.groupId) groupsHit[it.groupId] = 1;
+    });
+    w.items.forEach(function (it) {
+      if (hiddenStopwatch(it)) return;
+      if (ids.indexOf(it.id) >= 0 || groupsHit[it.groupId]) it.groupId = gid;
+    });
     cleanGroups(w);
     return touch(w);
   }
@@ -314,9 +360,12 @@
   function buildPlayQueue(w) {
     var steps = [];
     blocks(w).forEach(function (b) {
-      var maxSets = Math.max.apply(null, b.items.map(function (x) { return x.sets; }));
-      for (var s = 1; s <= maxSets; s++) b.items.forEach(function (x) {
-        if (s <= x.sets) steps.push({ exerciseId: x.id, set: s, of: x.sets, groupId: b.groupId });
+      var items = b.items.filter(function (x) { return !hiddenStopwatch(x); });
+      if (!items.length) return;
+      var maxSets = Math.max.apply(null, items.map(function (x) { return x.sets; }));
+      var groupId = items.length > 1 ? b.groupId : null;
+      for (var s = 1; s <= maxSets; s++) items.forEach(function (x) {
+        if (s <= x.sets) steps.push({ exerciseId: x.id, set: s, of: x.sets, groupId: groupId });
       });
     });
     return steps;
@@ -413,7 +462,7 @@
     validateExercise: validateExercise, normalizeExercise: normalizeExercise, cleanMedia: cleanMedia, exerciseGifUrl: exerciseGifUrl, exerciseStillUrl: exerciseStillUrl, summarize: summarize,
     blocks: blocks, cleanGroups: cleanGroups, upsertExercise: upsertExercise, deleteExercise: deleteExercise,
     moveExercise: moveExercise, moveGroup: moveGroup, supersetLinkSize: supersetLinkSize, linkSuperset: linkSuperset, unlinkGroup: unlinkGroup,
-    unlinkExercise: unlinkExercise, buildPlayQueue: buildPlayQueue,
+    unlinkExercise: unlinkExercise, buildPlayQueue: buildPlayQueue, withoutStopwatch: withoutStopwatch,
     load: load, save: save, savedLibraryMatches: savedLibraryMatches, libraryRowMatches: libraryRowMatches
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.WB = api;

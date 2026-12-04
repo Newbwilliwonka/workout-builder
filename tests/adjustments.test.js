@@ -237,13 +237,11 @@ function workout(name, items) {
     pair({ name: 'Hollow', sets: 1, weight: { unit: 'bodyweight', value: null }, mode: 'timer', modeConfig: { workSec: 20, restSec: 10, repsType: null } },
       { name: 'Arch', sets: 1, weight: { unit: 'bodyweight', value: null }, mode: 'timer', modeConfig: { workSec: 20, restSec: 10, repsType: null } }),
     pair({ name: 'Sprint', sets: 1, weight: { unit: 'bodyweight', value: null }, mode: 'intervals', modeConfig: { workSec: 15, repsType: null } },
-      { name: 'Walk back', sets: 1, weight: { unit: 'bodyweight', value: null }, mode: 'reps', modeConfig: { repsType: 'number', count: 1, restSec: 0 } }),
-    pair({ name: 'Shuttle', sets: 1, weight: { unit: 'bodyweight', value: null }, mode: 'stopwatch', modeConfig: { lapsEnabled: true, lapCount: 2 } },
-      { name: 'Stretch', sets: 1, weight: { unit: 'bodyweight', value: null }, mode: 'timer', modeConfig: { workSec: 20, restSec: 5, repsType: null } })
+      { name: 'Walk back', sets: 1, weight: { unit: 'bodyweight', value: null }, mode: 'reps', modeConfig: { repsType: 'number', count: 1, restSec: 0 } })
   ));
   // linkSuperset on a fake workout above assigned group ids; items are already grouped.
   await boot(frames);
-  const names = ['Curl', 'Press', 'Plank', 'Row', 'Squat', 'Wall sit', 'Hollow', 'Arch', 'Sprint', 'Walk back', 'Shuttle', 'Stretch'];
+  const names = ['Curl', 'Press', 'Plank', 'Row', 'Squat', 'Wall sit', 'Hollow', 'Arch', 'Sprint', 'Walk back'];
   for (let i = 0; i < names.length; i++) {
     await p.evaluate(i => document.querySelector('[data-sel="' + i + '"]').click(), i);
     await wait(40);
@@ -260,12 +258,9 @@ function workout(name, items) {
     });
     assert.strictEqual(frame.partner, false, 'partner ' + i);
     assert.strictEqual(frame.setText, false, 'set text ' + i);
-    if (names[i] === 'Shuttle') assert.strictEqual(frame.count, 0, 'stopwatch frame ' + i);
-    else {
-      assert.strictEqual(frame.count, 1, 'one frame ' + i);
-      assert.strictEqual(frame.activeName, names[i], 'active ' + i);
-      assert.strictEqual(frame.inMedia, false, 'below media ' + i);
-    }
+    assert.strictEqual(frame.count, 1, 'one frame ' + i);
+    assert.strictEqual(frame.activeName, names[i], 'active ' + i);
+    assert.strictEqual(frame.inMedia, false, 'below media ' + i);
     if (i === 4) await (await p.$('.pl-stage')).screenshot({ path: SHOT + '/superset-active-frame.png' });
   }
   // Advancing the round keeps a single frame for the exercise now playing.
@@ -279,172 +274,6 @@ function workout(name, items) {
     logged: window.__wbPlayer.results[0].logged
   }));
   assert.deepStrictEqual(doneFrame, { active: 'Press', frames: 1, partner: false, logged: true });
-
-  // ---------- 3. Builder events + tracking pass/fail ----------
-  const builder = workout('Events', [
-    mk({ name: 'Cone drill', sets: 1, weight: { unit: 'bodyweight', value: null }, mode: 'stopwatch', modeConfig: { lapsEnabled: true, lapCount: 1 } })
-  ]);
-  await boot(builder, '#/w/' + builder.id + '/ex/' + builder.items[0].id);
-  await p.waitForSelector('[data-lev="0"]');
-  assert.strictEqual(await p.$$eval('[data-lev]', a => a.length), 1);
-  const typeNum = async (sel, v) => { await p.$eval(sel, el => el.value = ''); await p.type(sel, v); };
-  await typeNum('[data-b="cfg.lapCount"]', '5');
-  await wait(40);
-  assert.strictEqual(await p.$$eval('.lap-ev', a => a.length), 5);
-  assert.strictEqual(await p.$$eval('[data-lev]', a => a.length), 5);
-  assert.strictEqual(await p.$$eval('[data-lename]', a => a.length), 0);
-  const labels = await p.$$eval('.lap-ev', a => a.map(l => l.textContent.replace(/\s+/g, ' ').trim()));
-  assert.deepStrictEqual(labels, ['Lap 1 Event', 'Lap 2 Event', 'Lap 3 Event', 'Lap 4 Event', 'Lap 5 Event']);
-  assert.ok((await p.$$eval('.lap-ev label', a => a.every(l => l.textContent.includes('Event')))));
-  await click('[data-lev="0"]');
-  await p.type('[data-lename="0"]', 'catch a pass');
-  await click('[data-lev="0"]'); // uncheck hides the field but keeps the typed name
-  assert.strictEqual(await p.$('[data-lename="0"]'), null);
-  await click('[data-lev="0"]');
-  assert.strictEqual(await p.$eval('[data-lename="0"]', e => e.value), 'catch a pass');
-  await click('[data-lev="4"]');
-  await p.type('[data-lename="4"]', 'score a goal');
-  await (await p.$('.ex-form')).screenshot({ path: SHOT + '/builder-lap-events.png' });
-  await typeNum('[data-b="cfg.lapCount"]', '3');
-  await wait(40);
-  assert.strictEqual(await p.$$eval('.lap-ev', a => a.length), 3);
-  assert.strictEqual(await p.$eval('[data-lename="0"]', e => e.value), 'catch a pass');
-  assert.strictEqual(await p.$('[data-lev="4"]'), null);
-  await typeNum('[data-b="cfg.lapCount"]', '5');
-  await wait(40);
-  assert.strictEqual(await p.$eval('[data-lename="4"]', e => e.value), 'score a goal');
-  await typeNum('[data-b="cfg.lapCount"]', '4');
-  await click('[data-a=save]');
-  await p.waitForSelector('[data-a=play]');
-  const savedCfg = await p.evaluate(k => {
-    const d = JSON.parse(localStorage.getItem(k));
-    return d.workouts[0].items[0].modeConfig;
-  }, M.STORAGE_KEY);
-  assert.deepStrictEqual(savedCfg, {
-    lapsEnabled: true, lapCount: 4,
-    events: [{ lap: 1, name: 'catch a pass' }]
-  });
-
-  const tracked = workout('Track events', [
-    mk({ name: 'Cone drill', sets: 1, weight: { unit: 'bodyweight', value: null }, mode: 'stopwatch', modeConfig: {
-      lapsEnabled: true, lapCount: 5,
-      events: [{ lap: 1, name: 'catch a pass' }, { lap: 5, name: 'score a goal' }]
-    } })
-  ]);
-  await boot(tracked);
-  assert.strictEqual(await p.$('.pl-events'), null);
-  await click('.pl-go');
-  const adv = async ms => { await p.evaluate(ms => { window.__wbClockOffset = (window.__wbClockOffset || 0) + ms; }, ms); await wait(40); };
-  await adv(1000); await click('.pl-go'); // lap 1
-  assert.deepStrictEqual(await p.$$eval('.pl-events .pl-ev', a => a.map(e => e.querySelector('span').textContent)), ['Lap 1 \u201ccatch a pass\u201d']);
-  assert.strictEqual(await p.$$eval('.pl-pf button.on', a => a.length), 0);
-  const order = await p.evaluate(() => {
-    const laps = document.querySelector('.pl-laps');
-    const ev = document.querySelector('.pl-events');
-    return !!(laps.compareDocumentPosition(ev) & Node.DOCUMENT_POSITION_FOLLOWING);
-  });
-  assert.strictEqual(order, true);
-  const mid = await p.evaluate(() => {
-    const S = window.__wbPlayer;
-    const before = { laps: JSON.parse(JSON.stringify(S.results[0].laps)), running: S.running, phase: S.phase, acc: S.acc, t0: S.t0, ro: document.getElementById('ro').textContent };
-    document.querySelector('[data-pf="pass"]').click();
-    const r = S.results[0];
-    return { before, after: { laps: r.laps, running: S.running, phase: S.phase, acc: S.acc, t0: S.t0, ro: document.getElementById('ro').textContent, mark: r.eventResults[1] } };
-  });
-  assert.deepStrictEqual(mid.after.laps, mid.before.laps);
-  assert.strictEqual(mid.after.running, true);
-  assert.strictEqual(mid.before.running, true);
-  assert.strictEqual(mid.after.phase, 'work');
-  assert.strictEqual(mid.after.acc, mid.before.acc);
-  assert.strictEqual(mid.after.t0, mid.before.t0);
-  assert.strictEqual(mid.after.ro, mid.before.ro);
-  assert.strictEqual(mid.after.mark, 'pass');
-  assert.strictEqual(await p.$eval('[data-pf="pass"]', e => e.classList.contains('on')), true);
-  assert.strictEqual(await p.$eval('[data-pf="fail"]', e => e.classList.contains('on')), false);
-  for (let n = 2; n <= 4; n++) { await adv(800); await click('.pl-go'); }
-  assert.strictEqual(await p.$$eval('.pl-ev', a => a.length), 1); // lap 5 not invented
-  await adv(800); await click('.pl-go'); // lap 5, attempt complete
-  const rows = await p.$$eval('.pl-ev span', a => a.map(e => e.textContent));
-  assert.deepStrictEqual(rows, ['Lap 1 \u201ccatch a pass\u201d', 'Lap 5 \u201cscore a goal\u201d']);
-  const doneTap = await p.evaluate(() => {
-    const S = window.__wbPlayer;
-    const before = { laps: JSON.parse(JSON.stringify(S.results[0].laps)), duration: S.results[0].durationMs, phase: S.phase, running: S.running };
-    const fail = document.querySelectorAll('[data-pf="fail"]')[1];
-    fail.click();
-    const r = S.results[0];
-    return { before, after: { laps: r.laps, duration: r.durationMs, phase: S.phase, running: S.running, mark1: r.eventResults[1], mark5: r.eventResults[5] } };
-  });
-  assert.deepStrictEqual(doneTap.after.laps, doneTap.before.laps);
-  assert.strictEqual(doneTap.after.duration, doneTap.before.duration);
-  assert.strictEqual(doneTap.after.phase, 'complete');
-  assert.strictEqual(doneTap.after.running, false);
-  assert.strictEqual(doneTap.after.mark1, 'pass');
-  assert.strictEqual(doneTap.after.mark5, 'fail');
-  assert.strictEqual(await p.$eval('.pl-ev:nth-child(2) [data-pf="pass"]', e => e.classList.contains('on')), false);
-  await (await p.$('.pl-track')).screenshot({ path: SHOT + '/tracking-lap-events.png' });
-
-  // Restarting mid-attempt, or redoing a finished one, leaves pass/fail unset until the next tap.
-  const redoW = workout('Redo marks', [
-    mk({ name: 'Cone drill', sets: 1, weight: { unit: 'bodyweight', value: null }, mode: 'stopwatch', modeConfig: {
-      lapsEnabled: true, lapCount: 2,
-      events: [{ lap: 1, name: 'catch a pass' }]
-    } }),
-    mk({ name: 'Jog', sets: 1, weight: { unit: 'bodyweight', value: null }, mode: 'reps', modeConfig: { repsType: 'number', count: 10, restSec: 0 } })
-  ]);
-  await boot(redoW);
-  const marks = () => p.evaluate(() => {
-    const r = window.__wbPlayer.results[0];
-    const er = r.eventResults || {};
-    return {
-      phase: window.__wbPlayer.phase,
-      laps: r.laps.length,
-      duration: r.durationMs,
-      mark: er[1],
-      on: [...document.querySelectorAll('.pl-pf button.on')].map(b => b.dataset.pf),
-      rows: document.querySelectorAll('.pl-ev').length
-    };
-  });
-  await click('.pl-go');
-  await adv(400); await click('.pl-go');
-  await click('[data-pf="pass"]');
-  let m = await marks();
-  assert.strictEqual(m.mark, 'pass');
-  assert.deepStrictEqual(m.on, ['pass']);
-  await click('[data-sel="1"]');
-  await click('[data-sel="0"]');
-  m = await marks();
-  assert.strictEqual(m.phase, 'ready');
-  assert.strictEqual(m.mark, 'pass'); // old attempt stays visible until Start
-  await click('.pl-go');
-  m = await marks();
-  assert.strictEqual(m.phase, 'work');
-  assert.strictEqual(m.laps, 0);
-  assert.strictEqual(m.duration, 0);
-  assert.strictEqual(m.mark, undefined);
-  assert.strictEqual(m.rows, 0);
-  await adv(400); await click('.pl-go');
-  m = await marks();
-  assert.strictEqual(m.laps, 1);
-  assert.strictEqual(m.mark, undefined);
-  assert.deepStrictEqual(m.on, []);
-  assert.strictEqual(m.rows, 1);
-  await click('[data-pf="fail"]');
-  await adv(400); await click('.pl-go');
-  m = await marks();
-  assert.strictEqual(m.phase, 'complete');
-  assert.strictEqual(m.mark, 'fail');
-  await click('[data-sel="1"]');
-  await click('[data-sel="0"]');
-  await click('.pl-go');
-  m = await marks();
-  assert.strictEqual(m.laps, 0);
-  assert.strictEqual(m.mark, undefined);
-  await adv(300); await click('.pl-go');
-  m = await marks();
-  assert.strictEqual(m.laps, 1);
-  assert.strictEqual(m.mark, undefined);
-  assert.deepStrictEqual(m.on, []);
-  assert.strictEqual(m.rows, 1);
 
   // ---------- 4. Timer tones share the visible second ----------
   const tones = workout('Tones', [

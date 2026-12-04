@@ -219,7 +219,8 @@ async function shot(page, name) {
     };
   });
   assert.strictEqual(miaList.selected, MIA);
-  assert.ok(miaList.names.some(function (name) { return name.indexOf('Conditioning') >= 0; }));
+  assert.ok(miaList.names.some(function (name) { return name.indexOf('Lower strength') >= 0; }));
+  assert.ok(!miaList.names.some(function (name) { return name.indexOf('Conditioning') >= 0; }));
   assert.ok(miaList.text.indexOf('Coach day') < 0);
   assert.ok(miaList.text.indexOf('Owen secret') < 0);
   assert.ok(miaList.text.indexOf('@') < 0);
@@ -324,7 +325,8 @@ async function shot(page, name) {
   await trainer.waitForFunction(function (id) {
     return location.hash === '#/tracking/client/' + id &&
       document.getElementById('client-pick').value === id &&
-      document.body.innerText.indexOf('Conditioning') >= 0;
+      document.body.innerText.indexOf('Lower strength') >= 0 &&
+      document.body.innerText.indexOf('Conditioning') < 0;
   }, {}, MIA);
 
   await trainer.evaluate(function () {
@@ -407,7 +409,9 @@ async function shot(page, name) {
 
   await trainer.select('#client-pick', NINA);
   await trainer.waitForFunction(function () {
-    return document.body.innerText.indexOf('Conditioning') >= 0 && !document.getElementById('tracking-private');
+    return document.body.innerText.indexOf('Lower strength') >= 0 &&
+      document.body.innerText.indexOf('Conditioning') < 0 &&
+      !document.getElementById('tracking-private');
   });
   assert.strictEqual(await trainer.$eval('#client-pick option:checked', function (el) { return el.textContent; }), 'Nina Shah');
   assert.ok((await trainer.evaluate(function () { return window.__trackCalls.tracking; })).indexOf(NINA) >= 0);

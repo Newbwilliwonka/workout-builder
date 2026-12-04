@@ -1175,10 +1175,11 @@
     var workout = workoutById(id);
     if (!workout) return null;
     if (workout.items && workout.items.length && window.WB && WB.normalizeExercise) {
+      var source = WB.withoutStopwatch ? WB.withoutStopwatch(workout).items : workout.items;
       workout = {
         id: workout.id,
         name: workout.name,
-        items: workout.items.map(function (item) {
+        items: source.filter(function (item) { return item && item.mode !== 'stopwatch'; }).map(function (item) {
           try { return WB.normalizeExercise(item); } catch (e) { return item; }
         })
       };
@@ -1216,10 +1217,11 @@
   // Same player the calendar opens for View: real player, track off, nothing saved.
   function openView(root, workout, onLeave) {
     if (!root || !workout || !workout.items || !workout.items.length || !window.WBPlayer) return false;
+    var sourceItems = window.WB && WB.withoutStopwatch ? WB.withoutStopwatch(workout).items : workout.items;
     var playableW = {
       id: workout.id,
       name: workout.name,
-      items: workout.items.map(viewItem).filter(Boolean)
+      items: sourceItems.filter(function (item) { return item && item.mode !== 'stopwatch'; }).map(viewItem).filter(Boolean)
     };
     if (!playableW.items.length) return false;
     root.innerHTML = '';
@@ -1883,7 +1885,7 @@
       }
       if (it.mode === 'intervals' && !(c.workSec > 0)) return true;
       if (it.mode === 'timer' && (!(c.workSec > 0) || !(typeof c.restSec === 'number' && c.restSec >= 0))) return true;
-      if (it.mode === 'stopwatch' && c.lapsEnabled !== false && !(Number.isInteger(c.lapCount) && c.lapCount >= 1)) return true;
+      if (it.mode === 'stopwatch') return false;
       return false;
     });
   }
@@ -1892,10 +1894,12 @@
   }
   function playableCopy(workout, fallbackId, fallbackName) {
     if (!workout || !Array.isArray(workout.items) || !workout.items.length) return null;
+    var items = workout.items.filter(function (it) { return it && it.mode !== 'stopwatch'; });
+    if (!items.length) return null;
     return {
       id: String(workout.id || fallbackId || ''),
       name: workout.name || fallbackName || 'Workout',
-      items: cloneList(workout.items)
+      items: cloneList(items)
     };
   }
   // The copy stored on that client's calendar entry. Never the trainer's library.

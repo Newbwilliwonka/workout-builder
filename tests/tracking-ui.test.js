@@ -161,7 +161,8 @@ async function openPage(browser, membership, payload) {
   });
   const historyText = await page.$eval('#app', function (el) { return el.innerText; });
   assert.ok(historyText.indexOf('By workout') >= 0);
-  assert.ok(historyText.indexOf('Sat Nov 14 · Conditioning') >= 0);
+  assert.ok(historyText.indexOf('Thu Nov 12 · Lower strength') >= 0);
+  assert.ok(historyText.indexOf('Conditioning') < 0);
   assert.ok(historyText.indexOf('Barbell squat') < 0);
   assert.ok(historyText.indexOf('Test Person') < 0);
   await shot(page, 'tracking-history.png');

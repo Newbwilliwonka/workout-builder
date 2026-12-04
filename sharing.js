@@ -159,10 +159,7 @@
     if (r.holdSec != null && r.holdSec !== '') bits.push(r.holdSec + 's hold');
     if (r.rounds != null && r.rounds !== '') bits.push(r.rounds + ' rounds');
     if (r.workSec != null && r.workSec !== '') bits.push(r.workSec + 's work');
-    if (r.mode === 'stopwatch' && r.durationMs != null) {
-      var fmt = root.WB && root.WB.formatStopwatch;
-      bits.push(fmt ? fmt(r.durationMs) : (Math.round(r.durationMs / 1000) + 's'));
-    }
+    if (r.mode === 'stopwatch') return '';
     if (r.unit === 'bodyweight') bits.push('bodyweight');
     else if (r.weight != null && r.weight !== '' && r.unit) bits.push(r.weight + ' ' + r.unit);
     return bits.join(' · ');
@@ -196,7 +193,7 @@
       '<div class="name" style="margin-bottom:8px">Their workouts</div>';
     if (!workouts.length) h += '<p class="mute" id="client-no-workouts">No workouts of their own yet.</p>';
     workouts.forEach(function (w) {
-      var items = Array.isArray(w.items) ? w.items : [];
+      var items = (Array.isArray(w.items) ? w.items : []).filter(function (it) { return it && it.mode !== 'stopwatch'; });
       h += '<div class="card"><div class="name">' + esc(w.name || 'Workout') + '</div>';
       h += '<div class="mute">' + items.length + (items.length === 1 ? ' exercise' : ' exercises') + '</div>';
       items.forEach(function (it) {
@@ -210,10 +207,15 @@
     h += '<div class="name" style="margin:12px 0 8px">Tracking</div>';
     if (!sessions.length) h += '<p class="mute" id="client-no-sessions">No completed sessions yet.</p>';
     sessions.forEach(function (s) {
+      var results = Array.isArray(s.results) ? s.results : [];
+      var lines = results.map(setLine).filter(Boolean);
+      var onlyStopwatch = results.length && !lines.length && results.every(function (r) {
+        return !r || r.logged === false || r.mode === 'stopwatch';
+      });
+      if (onlyStopwatch) return;
       h += '<div class="card"><div class="name">' + esc(s.workoutName || 'Session') + '</div>';
       var when = whenLabel(s.endedAt);
       if (when) h += '<div class="mute">' + esc(when) + '</div>';
-      var lines = (Array.isArray(s.results) ? s.results : []).map(setLine).filter(Boolean);
       if (lines.length) {
         h += '<ul class="sets">';
         lines.forEach(function (line) { h += '<li>' + esc(line) + '</li>'; });

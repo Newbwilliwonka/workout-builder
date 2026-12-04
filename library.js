@@ -474,21 +474,26 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
+  function shownItems(w) {
+    if (root.WB && root.WB.withoutStopwatch) return root.WB.withoutStopwatch(w).items;
+    return (w && w.items || []).filter(function (it) { return it && it.mode !== 'stopwatch'; });
+  }
   function viewOnlyHtml(w) {
     var h = '<p class="mute" id="copy-note">You can run this workout. You cannot edit or delete it.</p>';
-    (w && w.items || []).forEach(function (it) {
+    var items = shownItems(w);
+    items.forEach(function (it) {
       var line = '';
       try { if (root.WB && root.WB.summarize) line = root.WB.summarize(it); } catch (e) { line = ''; }
       h += '<div class="card"><div class="name">' + esc(it && it.name || 'Exercise') + '</div>' +
         (line ? '<div class="mute">' + esc(line) + '</div>' : '') + '</div>';
     });
-    if (w && w.items && w.items.length) h += '<button type="button" class="pri" id="copy-run" style="width:100%">Start</button>';
+    if (items.length) h += '<button type="button" class="pri" id="copy-run" style="width:100%">Start</button>';
     return h;
   }
-  function cardButtons(kind, id, edit) {
+  function cardButtons(kind, id, edit, count) {
     var h = '<div class="actions">';
     if (edit) h += '<button type="button" class="pri sm" data-client-open="' + esc(id) + '" data-client-kind="' + kind + '">Open</button>';
-    h += '<button type="button" class="sm" data-client-run="' + esc(id) + '" data-client-kind="' + kind + '">Run</button>';
+    if (count) h += '<button type="button" class="sm" data-client-run="' + esc(id) + '" data-client-kind="' + kind + '">Run</button>';
     if (edit) h += '<button type="button" class="sm danger" data-client-del="' + esc(id) + '" data-client-kind="' + kind + '">Delete</button>';
     return h + '</div>';
   }
@@ -508,10 +513,10 @@
       if (!workouts.length) h += '<p class="mute" id="client-account-empty">No workouts on this account yet.</p>';
       workouts.forEach(function (w) {
         if (!w || isDeleted(w) || !w.localId) return;
-        var n = (w.items || []).length;
+        var n = shownItems(w).length;
         h += '<div class="card" data-account-id="' + esc(w.localId) + '"><div class="name">' + esc(w.name || 'Workout') + '</div>';
         h += '<div class="mute">' + n + ' exercise' + (n === 1 ? '' : 's') + '</div>';
-        h += cardButtons('account', w.localId, permission === 'edit');
+        h += cardButtons('account', w.localId, permission === 'edit', n);
         h += '</div>';
       });
       if (permission === 'edit') {
@@ -523,10 +528,10 @@
       h += '<p class="mute">You can view, run, and edit a workout you sent.</p>';
       sent.forEach(function (w) {
         if (!w || !w.id) return;
-        var n = (w.items || []).length;
+        var n = shownItems(w).length;
         h += '<div class="card" data-sent-id="' + esc(w.id) + '"><div class="name">' + esc(w.name || 'Workout') + '</div>';
         h += '<div class="mute">' + n + ' exercise' + (n === 1 ? '' : 's') + '</div>';
-        h += cardButtons('sent', w.id, true);
+        h += cardButtons('sent', w.id, true, n);
         h += '</div>';
       });
     }
