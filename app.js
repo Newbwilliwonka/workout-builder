@@ -646,7 +646,11 @@
   var routeToken = 0;
   var drillRows = null;
   var drillCacheToken = 0;
+  var drillLoadToken = 0;
   var drillLoadGen = 0;
+  var drillLoadError = '';
+  var drillOrderBusy = false;
+  var drillPaintOnly = false;
   var cachedProfile = null, applyingCopies = false, copyStamp = {}, copySaveGen = {}, copyFlight = {}, copyPending = {}, removedCopies = [], pullToken = 0, profileLookup = 0;
   var copyBaselineReady = false;
   var profileGateOn = false, accessWaitOn = false, profileSheetRequired = false, profilePhotoBlob = null, profileObjectUrl = '', profileKeyBound = false;
@@ -926,7 +930,11 @@
     clientScreen = null;
     drillRows = null;
     drillCacheToken = 0;
+    drillLoadToken = 0;
     drillLoadGen++;
+    drillLoadError = '';
+    drillOrderBusy = false;
+    drillPaintOnly = false;
   }
   function libraryMissing(err) {
     return !!(err && (err.missing || /account workout SQL|not available yet/i.test(String(err.message || ''))));
@@ -7878,19 +7886,29 @@
     if (!drillsOnNow()) {
       drillRows = null;
       drillCacheToken = 0;
+      drillLoadToken = 0;
+      drillLoadError = '';
+      drillPaintOnly = false;
       return;
     }
-    if (drillCacheToken === routeToken) return;
-    drillCacheToken = routeToken;
+    // The failure paint must not start another fetch. The next render does.
+    if (drillPaintOnly) {
+      drillPaintOnly = false;
+      return;
+    }
+    if (drillCacheToken === routeToken || drillLoadToken === routeToken) return;
     if (!window.WBAuth || !WBAuth.drills) {
       drillRows = [];
+      drillLoadError = '';
+      drillCacheToken = routeToken;
       return;
     }
     var token = routeToken;
+    drillLoadToken = token;
     var gen = ++drillLoadGen;
     var pending;
     try { pending = WBAuth.drills(); }
-    catch (e) { pending = Promise.resolve([]); }
+    catch (e) { pending = Promise.reject(e); }
     Promise.resolve(pending).then(function (rows) {
       if (token !== routeToken || gen !== drillLoadGen) return;
       drillRows = Array.isArray(rows) ? rows.filter(Boolean) : [];
@@ -7899,19 +7917,26 @@
         if (d) return d;
         return String(a.created_at || '').localeCompare(String(b.created_at || ''));
       });
+      drillLoadError = '';
+      drillLoadToken = 0;
+      drillCacheToken = token;
       if (onWorkoutList()) renderList();
-    }, function (err) {
+    }, function () {
       if (token !== routeToken || gen !== drillLoadGen) return;
-      drillRows = [];
+      drillRows = null;
+      drillLoadError = 'Could not load drills.';
+      drillCacheToken = 0;
+      drillLoadToken = 0;
+      drillPaintOnly = true;
       if (onWorkoutList()) renderList();
-      var msg = String(err && err.message || '');
-      if (msg && !/not available yet/i.test(msg)) toast('Could not load drills.');
     });
   }
   function drillCardsHtml() {
+    if (drillLoadError) return '<p class="mute" id="saved-drills-error">' + esc(drillLoadError) + '</p>';
     if (!drillRows || !drillRows.length) return '<p class="mute" id="saved-drills-empty">No drills yet.</p>';
     var h = '';
     var nW = drillRows.length;
+    var busy = drillOrderBusy ? ' disabled' : '';
     drillRows.forEach(function (row, wi) {
       if (!row) return;
       var n = coneCount(row);
@@ -7919,15 +7944,24 @@
       h += '<div class="card">';
       h += '<div class="name" data-a="drill-open" data-id="' + id + '" style="cursor:pointer">' + esc(row.name || 'Drill') + '</div>' +
         '<div class="mute">' + n + ' cone' + (n === 1 ? '' : 's') + '</div><div class="actions">';
-      h += '<button class="sm" data-a="drill-up" data-id="' + id + '" aria-label="Move up"' + (wi === 0 ? ' disabled' : '') + '>▲</button>' +
-        '<button class="sm" data-a="drill-down" data-id="' + id + '" aria-label="Move down"' + (wi === nW - 1 ? ' disabled' : '') + '>▼</button>';
-      h += '<button class="pri sm" data-a="drill-open" data-id="' + id + '">Edit</button>';
-      h += '<button class="sm" data-a="drill-view" data-id="' + id + '"' + (n ? '' : ' disabled') + '>View</button>' +
-        '<button class="sm" data-a="drill-run" data-id="' + id + '"' + (n ? '' : ' disabled') + '>Run</button>';
-      h += '<button class="sm danger" data-a="drill-del" data-id="' + id + '">Delete</button>';
+      h += '<button class="sm" data-a="drill-up" data-id="' + id + '" aria-label="Move up"' + (busy || wi === 0 ? ' disabled' : '') + '>▲</button>' +
+        '<button class="sm" data-a="drill-down" data-id="' + id + '" aria-label="Move down"' + (busy || wi === nW - 1 ? ' disabled' : '') + '>▼</button>';
+      h += '<button class="pri sm" data-a="drill-open" data-id="' + id + '"' + busy + '>Edit</button>';
+      h += '<button class="sm" data-a="drill-view" data-id="' + id + '"' + (busy || !n ? ' disabled' : '') + '>View</button>' +
+        '<button class="sm" data-a="drill-run" data-id="' + id + '"' + (busy || !n ? ' disabled' : '') + '>Run</button>';
+      h += '<button class="sm danger" data-a="drill-del" data-id="' + id + '"' + busy + '>Delete</button>';
       h += '</div></div>';
     });
     return h;
+  }
+  function drillListHtml() {
+    var h = '<div id="saved-drills"' + (drillOrderBusy ? ' class="is-busy" aria-busy="true"' : '') + '>';
+    h += drillCardsHtml();
+    if (drillOrderBusy) {
+      h += '<div id="drill-order-wait" class="drill-order-wait">' +
+        (window.WBSpinner ? WBSpinner.html({ label: 'Saving order' }) : '') + '</div>';
+    }
+    return h + '</div>';
   }
   function openDrill(id, mode) {
     if (!circuitsAllowed(cachedProfile)) { levelNoteOn = true; return renderList(); }
@@ -7950,7 +7984,10 @@
     app.onchange = null;
     syncChrome();
   }
+  // Workouts save the whole list in one step. Drills do the same: 0, 1, 2…
+  // goes up in one database call, and the spinner blocks another tap until it finishes.
   function moveDrill(id, dir) {
+    if (drillOrderBusy) return;
     if (!circuitsAllowed(cachedProfile)) { levelNoteOn = true; return renderList(); }
     if (!drillRows) return;
     var i = -1;
@@ -7959,30 +7996,29 @@
     });
     var j = i + dir;
     if (i < 0 || j < 0 || j >= drillRows.length) return;
-    var a = drillRows[i];
-    var b = drillRows[j];
-    var orderA = Number(a.sort_order);
-    var orderB = Number(b.sort_order);
-    if (!isFinite(orderA)) orderA = i;
-    if (!isFinite(orderB)) orderB = j;
-    var nextA = orderB;
-    var nextB = orderA;
-    if (nextA === nextB) {
-      nextA = j;
-      nextB = i;
-    }
-    a.sort_order = nextA;
-    b.sort_order = nextB;
-    drillRows[i] = b;
-    drillRows[j] = a;
-    renderList();
-    var saves = [a, b].map(function (row) {
-      if (!window.WBAuth || !WBAuth.saveDrillOrder) return Promise.reject(new Error('Saved drills are not available yet.'));
-      return WBAuth.saveDrillOrder(row.id, row.sort_order);
+    var moved = drillRows[i];
+    drillRows[i] = drillRows[j];
+    drillRows[j] = moved;
+    var ids = [];
+    drillRows.forEach(function (row, idx) {
+      row.sort_order = idx;
+      ids.push(row.id);
     });
-    Promise.all(saves).then(function () {}, function (err) {
+    drillOrderBusy = true;
+    renderList();
+    var pending = window.WBAuth && WBAuth.reorderDrills
+      ? WBAuth.reorderDrills(ids)
+      : Promise.reject(new Error('Saved drills are not available yet.'));
+    Promise.resolve(pending).then(function () {
+      drillOrderBusy = false;
+      if (onWorkoutList()) renderList();
+    }, function (err) {
+      drillOrderBusy = false;
       toast((err && err.message) || 'Could not save that order.');
       drillCacheToken = 0;
+      drillLoadToken = 0;
+      drillRows = null;
+      drillLoadError = '';
       if (onWorkoutList()) renderList();
     });
   }
@@ -8055,7 +8091,7 @@
     });
     if (drillsOn) {
       h += '<div class="sec" id="saved-drills-label">Saved drills</div>';
-      h += drillCardsHtml();
+      h += drillListHtml();
     }
     app.innerHTML = h;
     syncChrome();
@@ -8068,6 +8104,7 @@
     }
     pullCopies();
     app.onclick = function (e) {
+      if (drillOrderBusy && e.target.closest && e.target.closest('#saved-drills')) return;
       if (e.target.closest('#level-upgrade')) { levelNoteOn = false; return go('#/subscriptions'); }
       if (e.target.closest('#level-dismiss')) { levelNoteOn = false; return renderList(); }
       var b = e.target.closest('[data-a]'); if (!b || b.disabled) return;

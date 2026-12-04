@@ -1819,18 +1819,16 @@
         return Array.isArray(res.data) ? res.data : [];
       });
     },
-    saveDrillOrder: function (id, sortOrder) {
-      if (!isUuid(id)) return Promise.reject(new Error('That drill was not found.'));
-      var order = Number(sortOrder);
-      if (!isFinite(order) || Math.floor(order) !== order || order < 0 || order > 1000000) {
-        return Promise.reject(new Error('That order could not be saved.'));
+    reorderDrills: function (ids) {
+      if (!Array.isArray(ids)) return Promise.reject(new Error('That order could not be saved.'));
+      for (var i = 0; i < ids.length; i++) {
+        if (!isUuid(ids[i])) return Promise.reject(new Error('That drill was not found.'));
       }
       return db().then(function (c) {
-        return c.from('saved_drills').update({ sort_order: order }).eq('id', id).select('id,sort_order');
+        return c.rpc('saved_drills_reorder', { ids: ids });
       }).then(function (res) {
         if (res.error) throw drillError(res.error);
-        if (!res.data || !res.data.length) throw new Error('That drill was not found.');
-        return res.data[0];
+        return true;
       });
     },
     deleteDrill: function (id) {

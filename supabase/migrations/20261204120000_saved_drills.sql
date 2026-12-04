@@ -8,6 +8,8 @@
 --     unit is imperial (a segment distance is yards or feet) or metric
 --     (a segment distance is meters). sort_order is the owner's list order.
 --     data holds the cones and the ordered segments.
+--     A new drill is placed after the ones already saved (sort_order = max + 1).
+--     Moving the list rewrites every row as 0, 1, 2… in one step.
 --
 --   Cone positions are yards on a 122 by 55 yard grid. x runs along the
 --   122 yard length. y runs along the 55 yard width. A cone must sit inside
@@ -19,7 +21,8 @@
 --   The same cones may be used again, so 2 to 3 and 3 to 2 are two segments.
 --   distance is the number the trainer typed. distanceUnit is yd, ft, or m.
 --   angle is the turn at the start of that segment, 0 through 180.
---   side is left or right, and null when the path is straight (angle 0).
+--   side is left or right. It is null on a straight path (angle 0) and may
+--   be null on a perfect turnaround (angle 180), which has no left or right.
 --   event is optional text.
 --
 --   A later run keeps its own copy of the drill (name, unit, and data).
@@ -55,7 +58,7 @@ comment on column public.saved_drills.unit is
   'imperial: segment distances are yd or ft. metric: segment distances are m. Cone x and y are always yards.';
 
 comment on column public.saved_drills.sort_order is
-  'Owner list order. Lower comes first. Not unique, so two rows can trade places.';
+  'Owner list order. Lower comes first. A new drill uses max + 1. A move rewrites the list as 0, 1, 2.';
 
 comment on column public.saved_drills.data is
   'Cones and ordered segments. Copy name, unit, and this JSON onto a future run. Do not read a past run from this live row.';
@@ -252,6 +255,13 @@ begin
     end if;
   end if;
 
+  if tg_op = 'INSERT' then
+    select coalesce(max(sort_order), -1) + 1
+      into new.sort_order
+    from public.saved_drills
+    where owner_id = new.owner_id;
+  end if;
+
   new.updated_at := now();
   new.name := btrim(coalesce(new.name, ''));
   if char_length(new.name) < 1 or position('@' in new.name) > 0 then
@@ -344,11 +354,14 @@ begin
     else
       raise exception 'Mark the turn left or right.';
     end if;
+    if side is not null and side is distinct from 'left' and side is distinct from 'right' then
+      raise exception 'Mark the turn left or right.';
+    end if;
     if angle = 0 then
       if side is not null then
         raise exception 'A straight path has no turn.';
       end if;
-    elsif side is distinct from 'left' and side is distinct from 'right' then
+    elsif angle <> 180 and (side is distinct from 'left' and side is distinct from 'right') then
       raise exception 'Mark the turn left or right.';
     end if;
     if jsonb_typeof(item->'event') is distinct from 'string' then
@@ -446,3 +459,63 @@ create policy saved_drills_delete
     owner_id = (select auth.uid())
     and (select private.is_approved((select auth.uid())))
   );
+
+-- One write for a move. ids is the full list, top to bottom.
+-- The function stores that order as 0, 1, 2… Workouts save their whole
+-- list in one step; this is the same idea for drills.
+create or replace function public.saved_drills_reorder(ids uuid[])
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  n int;
+  owned int;
+begin
+  if (select auth.uid()) is null then
+    raise exception 'You can only change your own drill.' using errcode = '42501';
+  end if;
+  if not private.is_approved((select auth.uid())) then
+    raise exception 'Your account is waiting for approval.';
+  end if;
+  if not private.can_build_drills() then
+    raise exception 'Speed drills are part of Master Trainer.';
+  end if;
+  if ids is null then
+    raise exception 'That order could not be saved.';
+  end if;
+  n := coalesce(array_length(ids, 1), 0);
+  if n > 0 and (
+    select count(*) from (select distinct unnest(ids)) as unique_ids
+  ) is distinct from n then
+    raise exception 'That order could not be saved.';
+  end if;
+  select count(*) into owned
+  from public.saved_drills
+  where owner_id = (select auth.uid());
+  if owned is distinct from n then
+    raise exception 'That order could not be saved.';
+  end if;
+  if n > 0 and exists (
+    select 1
+    from unnest(ids) as wanted(id)
+    where not exists (
+      select 1
+      from public.saved_drills as drill
+      where drill.id = wanted.id
+        and drill.owner_id = (select auth.uid())
+    )
+  ) then
+    raise exception 'You can only change your own drill.';
+  end if;
+  update public.saved_drills as drill
+  set sort_order = ordered.pos - 1
+  from unnest(ids) with ordinality as ordered(id, pos)
+  where drill.id = ordered.id
+    and drill.owner_id = (select auth.uid());
+end;
+$$;
+
+revoke all on function public.saved_drills_reorder(uuid[]) from public, anon;
+grant execute on function public.saved_drills_reorder(uuid[]) to authenticated;

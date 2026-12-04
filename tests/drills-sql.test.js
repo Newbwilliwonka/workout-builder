@@ -153,10 +153,35 @@ begin
   if n <> 2 then
     raise exception 'master insert failed %', n;
   end if;
+  if (select sort_order from public.saved_drills where name = 'Pro agility') <> 0 then
+    raise exception 'first drill did not start at 0';
+  end if;
+  if (select sort_order from public.saved_drills where name = 'Flying 10') <> 1 then
+    raise exception 'new drill was not placed at max + 1';
+  end if;
   select name into first_name from public.saved_drills order by sort_order, created_at limit 1;
-  if first_name is distinct from 'Flying 10' then
+  if first_name is distinct from 'Pro agility' then
     raise exception 'sort order was %', first_name;
   end if;
+  perform public.saved_drills_reorder(array[
+    (select id from public.saved_drills where name = 'Flying 10'),
+    (select id from public.saved_drills where name = 'Pro agility')
+  ]);
+  if (select sort_order from public.saved_drills where name = 'Flying 10') <> 0
+     or (select sort_order from public.saved_drills where name = 'Pro agility') <> 1 then
+    raise exception 'reorder did not write 0 and 1 together';
+  end if;
+  begin
+    perform public.saved_drills_reorder(array[
+      (select id from public.saved_drills where name = 'Flying 10')
+    ]);
+    raise exception 'partial reorder saved';
+  exception when others then
+    if SQLERRM like '%partial reorder saved%' then raise; end if;
+    if SQLERRM not like '%That order could not be saved.%' then
+      raise exception 'partial reorder error was %', SQLERRM;
+    end if;
+  end;
   if (select jsonb_array_length(data->'segments') from public.saved_drills where name = 'Pro agility') <> 3 then
     raise exception 'return segment was dropped';
   end if;
@@ -186,6 +211,15 @@ begin
     if SQLERRM like '%trainer inserted%' or SQLERRM like '%trainer plan can%' then raise; end if;
     if SQLERRM not like '%Speed drills are part of Master Trainer.%' then
       raise exception 'trainer insert error was %', SQLERRM;
+    end if;
+  end;
+  begin
+    perform public.saved_drills_reorder('{}'::uuid[]);
+    raise exception 'trainer reordered';
+  exception when others then
+    if SQLERRM like '%trainer reordered%' then raise; end if;
+    if SQLERRM not like '%Speed drills are part of Master Trainer.%' then
+      raise exception 'trainer reorder error was %', SQLERRM;
     end if;
   end;
   if (select count(*) from public.saved_drills) <> 0 then
@@ -245,6 +279,19 @@ begin
   if (select created_at from public.saved_drills where name = 'Pro agility') is distinct from created then
     raise exception 'created_at changed';
   end if;
+  insert into public.saved_drills (name, unit, sort_order, data)
+  values (
+    'Turnaround',
+    'imperial',
+    8,
+    jsonb_set($json$${good}$json$::jsonb, '{segments,2,side}', 'null'::jsonb)
+  );
+  if (select data->'segments'->2->>'angle' from public.saved_drills where name = 'Turnaround') is distinct from '180' then
+    raise exception 'turnaround angle was not stored';
+  end if;
+  if (select data->'segments'->2->'side' from public.saved_drills where name = 'Turnaround') is distinct from 'null'::jsonb then
+    raise exception 'a turnaround was required to pick a side';
+  end if;
   begin
     update public.saved_drills set owner_id = '${T}' where owner_id = '${M}' and name = 'Pro agility';
     raise exception 'owner was reassigned';
@@ -282,6 +329,16 @@ begin
     if SQLERRM like '%metric unit on an imperial%' then raise; end if;
     if SQLERRM not like '%yards or feet%' then
       raise exception 'unit mix error was %', SQLERRM;
+    end if;
+  end;
+  begin
+    insert into public.saved_drills (name, unit, sort_order, data)
+    values ('No side', 'imperial', 9, jsonb_set($json$${good}$json$::jsonb, '{segments,1,side}', 'null'::jsonb));
+    raise exception 'elbow without a side saved';
+  exception when others then
+    if SQLERRM like '%elbow without a side saved%' then raise; end if;
+    if SQLERRM not like '%left or right%' then
+      raise exception 'missing side error was %', SQLERRM;
     end if;
   end;
   begin

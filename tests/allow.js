@@ -28,7 +28,7 @@ async function stubAuth(page, opts) {
       api.navMarkSeen = function () { return Promise.resolve(null); };
       api.circuits = function () { return Promise.resolve([]); };
       api.drills = function () { return Promise.resolve([]); };
-      api.saveDrillOrder = function () { return Promise.resolve({ id: '', sort_order: 0 }); };
+      api.reorderDrills = function () { return Promise.resolve(true); };
       api.deleteDrill = function () { return Promise.resolve(true); };
       api.circuitGuestPlacements = function () { return Promise.resolve([]); };
       api.googleCalendarStatus = function () {
