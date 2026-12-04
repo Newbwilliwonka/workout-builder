@@ -27,6 +27,9 @@ async function stubAuth(page, opts) {
       api.navBadges = function () { return Promise.resolve({ messages: 0, hub: 0, tracking: 0 }); };
       api.navMarkSeen = function () { return Promise.resolve(null); };
       api.circuits = function () { return Promise.resolve([]); };
+      api.drills = function () { return Promise.resolve([]); };
+      api.reorderDrills = function () { return Promise.resolve(true); };
+      api.deleteDrill = function () { return Promise.resolve(true); };
       api.circuitGuestPlacements = function () { return Promise.resolve([]); };
       api.googleCalendarStatus = function () {
         return Promise.resolve({ connected: false, calendar_summary: 'Coach Trainer', needs_reconnect: false });

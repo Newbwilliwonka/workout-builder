@@ -157,8 +157,7 @@ function wo(id, name) {
 
   await boot('saved');
   await p.waitForFunction(function () {
-    var el = document.getElementById('library-status');
-    return el && el.textContent === 'Saved' && document.body.innerText.indexOf('Chest - press') !== -1;
+    return !document.getElementById('library-status') && document.body.innerText.indexOf('Chest - press') !== -1;
   });
   await p.screenshot({ path: path.join(ARTIFACTS, 'sync-status-saved-chest.png') });
 
