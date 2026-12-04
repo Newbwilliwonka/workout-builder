@@ -286,17 +286,27 @@
   }
   function deleteExercise(w, id) { w.items = w.items.filter(function (it) { return it.id !== id; }); cleanGroups(w); return touch(w); }
 
-  // Move an exercise up/down. Inside a superset it swaps within the group;
-  // a standalone exercise or a whole group jumps over neighbouring blocks.
+  function hiddenStopwatch(it) { return !!(it && it.mode === 'stopwatch'); }
+  function stopwatchBlock(block) { return !!(block && block.items.length && block.items.every(hiddenStopwatch)); }
+  // Move an exercise up/down. Inside a superset it swaps within the group.
+  // A standalone exercise or a whole group jumps over neighbouring blocks.
+  // Hidden stopwatch rows stay in the list, but they are not a slot the move lands on.
   function moveExercise(w, id, dir) {
     var i = findIdx(w, id); if (i < 0) return w;
-    var it = w.items[i], j = i + dir;
-    if (it.groupId && w.items[j] && w.items[j].groupId === it.groupId) {
-      w.items[i] = w.items[j]; w.items[j] = it; return touch(w);
+    var it = w.items[i];
+    if (hiddenStopwatch(it)) return w;
+    if (it.groupId) {
+      var j = i + dir;
+      while (w.items[j] && w.items[j].groupId === it.groupId && hiddenStopwatch(w.items[j])) j += dir;
+      if (w.items[j] && w.items[j].groupId === it.groupId) {
+        w.items[i] = w.items[j]; w.items[j] = it; return touch(w);
+      }
     }
     var bl = blocks(w), bi = -1;
     bl.forEach(function (b, k) { if (b.items.indexOf(it) >= 0) bi = k; });
-    var bj = bi + dir; if (bj < 0 || bj >= bl.length) return w;
+    var bj = bi + dir;
+    while (bj >= 0 && bj < bl.length && stopwatchBlock(bl[bj])) bj += dir;
+    if (bi < 0 || bj < 0 || bj >= bl.length) return w;
     var tmp = bl[bi]; bl[bi] = bl[bj]; bl[bj] = tmp;
     w.items = [].concat.apply([], bl.map(function (b) { return b.items; }));
     return touch(w);
@@ -304,7 +314,9 @@
   function moveGroup(w, groupId, dir) {
     var bl = blocks(w), bi = -1;
     bl.forEach(function (b, k) { if (b.groupId === groupId) bi = k; });
-    var bj = bi + dir; if (bi < 0 || bj < 0 || bj >= bl.length) return w;
+    var bj = bi + dir;
+    while (bj >= 0 && bj < bl.length && stopwatchBlock(bl[bj])) bj += dir;
+    if (bi < 0 || bj < 0 || bj >= bl.length) return w;
     var tmp = bl[bi]; bl[bi] = bl[bj]; bl[bj] = tmp;
     w.items = [].concat.apply([], bl.map(function (b) { return b.items; }));
     return touch(w);

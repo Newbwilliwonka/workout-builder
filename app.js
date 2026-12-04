@@ -8695,7 +8695,7 @@
     if (!isNew && ex.mode === 'stopwatch') return go('#/w/' + w.id);
     if (!draft) draft = makeDraft(ex || M.newExercise());
     var d = draft, c = d.cfg[d.mode];
-    var ssBlock = d.groupId ? M.blocks(w).filter(function (b) { return b.groupId === d.groupId; })[0] : null;
+    var ssBlock = d.groupId ? M.blocks(M.withoutStopwatch(w)).filter(function (b) { return b.groupId === d.groupId; })[0] : null;
     var ssNonFinal = !!(ssBlock && ssBlock.items[ssBlock.items.length - 1].id !== d.id);
     titleEl.textContent = isNew ? 'New exercise' : 'Edit exercise'; backBtn.hidden = false;
     var h = '<div class="ex-form">' + (ssBlock && d.mode !== 'cardio' ? '<div class="warn" role="status">Only the final rest period will function in each set of a superset</div>' : '') +
