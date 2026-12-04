@@ -7942,6 +7942,7 @@
     drillOwner = 0;
     drillBusyLabel = '';
     if (onWorkoutList()) renderList();
+    if (listInviteHeld) scheduleInviteClear();
   }
   function startDrillOp(owner, label, work, reloadAfter) {
     var reloaded = false;
@@ -7992,12 +7993,18 @@
     if (!listInviteHeld) {
       listInviteNote = takeInviteNotice();
       listInviteHeld = true;
-      requestAnimationFrame(function () {
-        listInviteHeld = false;
-        listInviteNote = null;
-      });
+      scheduleInviteClear();
     }
     return listInviteNote;
+  }
+  // While a drill load or change holds the lock, keep the note: the list is
+  // painted again when the lock is released, and that paint must still show it.
+  function scheduleInviteClear() {
+    requestAnimationFrame(function () {
+      if (drillLock) return;
+      listInviteHeld = false;
+      listInviteNote = null;
+    });
   }
   function drillCardsHtml() {
     if (drillLoadError) return '<p class="mute" id="saved-drills-error">' + esc(drillLoadError) + '</p>';
