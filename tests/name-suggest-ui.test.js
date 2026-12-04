@@ -75,6 +75,8 @@ const pp = require('puppeteer-core');
 
   await p.goto(URL + '#/w/' + legs.id + '/ex/new');
   await p.waitForSelector('[data-b=name]');
+  await p.click('[data-seg=source][data-v=custom]');
+  await p.waitForSelector('#name-suggest');
   assert.strictEqual(await p.$eval('#title', function (el) { return el.textContent; }), 'New exercise');
   assert.strictEqual(await p.$eval('#name-suggest', function (el) { return el.hidden; }), true);
   await p.$eval('[data-b=notes]', function (el, value) {
@@ -184,6 +186,8 @@ const pp = require('puppeteer-core');
   await p.waitForSelector('[data-a=add]');
   await p.click('[data-a=add]');
   await p.waitForSelector('[data-b=name]');
+  await p.click('[data-seg=source][data-v=custom]');
+  await p.waitForSelector('#name-suggest');
   await p.click('[data-b=name]');
   await p.keyboard.type('dead');
   await p.waitForFunction(function () { return document.querySelectorAll('.name-hit').length === 1; });

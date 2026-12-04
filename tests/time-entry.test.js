@@ -146,6 +146,7 @@ async function shot(page, name) {
   await page.goto(URL + '#/w/' + workout.id + '/ex/new');
   await page.waitForSelector('[data-seg="mode"][data-v="timer"]');
   await page.waitForFunction(function () { return document.getElementById('title').textContent === 'New exercise'; });
+  await page.click('[data-seg="source"][data-v="custom"]');
   await page.click('[data-seg="mode"][data-v="timer"]');
   await page.waitForSelector('[data-b="cfg.wm"]');
   await page.evaluate(function () { document.querySelector('[data-b="cfg.wm"]').scrollIntoView({ block: 'center' }); });

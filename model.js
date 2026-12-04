@@ -79,6 +79,7 @@
     else if (ex.weight.unit !== 'bodyweight') {
       var w = ex.weight.value;
       if (w !== null && (typeof w !== 'number' || isNaN(w) || w < 0)) e.push('Weight cannot be negative.');
+      else if (w !== null && (w > 999.9 || Math.abs(w * 10 - Math.round(w * 10)) > 1e-6)) e.push('Weight must be a whole number or one decimal from 0 to 999.9.');
     }
     if (ex.mode === 'reps' || ex.mode === 'intervals' || ex.mode === 'timer') {
       if (ex.mode === 'reps' ? REPS_MODE_TYPES.indexOf(c.repsType) < 0 : (c.repsType != null && REPS_TYPES.indexOf(c.repsType) < 0)) e.push('Invalid reps type.');

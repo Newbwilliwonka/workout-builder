@@ -174,6 +174,8 @@ fs.writeFileSync(fileB, pngB);
   await p.waitForSelector('[data-a=add]');
   await p.click('[data-a=add]');
   await p.waitForSelector('[data-b=name]');
+  await p.click('[data-seg=source][data-v=custom]');
+  await p.waitForSelector('#ex-photo');
   await p.type('[data-b=name]', 'Press');
   const labels = await p.$eval('#app', function (el) { return el.innerText; });
   assert.ok(labels.includes('Enter manually'));
@@ -197,6 +199,7 @@ fs.writeFileSync(fileB, pngB);
   assert.strictEqual((await workouts())[0].items.length, 0);
 
   await p.click('[data-a=add]');
+  await p.click('[data-seg=source][data-v=custom]');
   await p.waitForSelector('#ex-photo');
   await (await p.$('#ex-photo')).uploadFile(fileA);
   await p.waitForSelector('.media img');
@@ -209,6 +212,8 @@ fs.writeFileSync(fileB, pngB);
 
   await p.click('[data-a=add]');
   await p.waitForSelector('[data-b=name]');
+  await p.click('[data-seg=source][data-v=custom]');
+  await p.waitForSelector('#ex-photo');
   await p.type('[data-b=name]', 'Press');
   await (await p.$('#ex-photo')).uploadFile(fileA);
   await p.waitForSelector('.media img');
