@@ -1,4 +1,4 @@
-/* Coach Trainer App. Hash routes: #/ (signed-out landing; signed-in default is Account)  |  #/signin  |  #/join  |  #/forgot  |  #/reset  |  #/subscriptions  |  #/workouts  |  #/w/<id>  |  #/w/<id>/ex/<exId or new>  |  #/play/<id>  |  #/view/<id>  |  #/programs  |  #/tracking  |  #/tracking/client/<id>  |  #/tracking/dashboard  |  #/tracking/dashboard/client/<id>  |  #/tracking/dashboard/share/<id>  |  #/history  |  #/history/<key>  |  #/history/session/<id>  |  #/history/client/<id>/<key>  |  #/history/client/<id>/session/<id>  |  #/messages  |  #/messages/<id>  |  #/hub  |  #/hub/new  |  #/hub/<id>  |  #/hub/find  |  #/hub/requests  |  #/circuits  |  #/circuits/new  |  #/circuits/<id>  |  #/circuits/<id>/run  |  #/send  |  #/received  |  #/account  |  #/account/settings  |  #/account/client/<id>  |  #/admin
+/* Coach Trainer App. Hash routes: #/ (signed-out landing; signed-in default is Account)  |  #/signin  |  #/join  |  #/forgot  |  #/reset  |  #/subscriptions  |  #/workouts  |  #/w/<id>  |  #/w/<id>/ex/<exId or new>  |  #/play/<id>  |  #/view/<id>  |  #/programs  |  #/tracking  |  #/tracking/client/<id>  |  #/tracking/dashboard  |  #/tracking/dashboard/client/<id>  |  #/tracking/dashboard/share/<id>  |  #/history  |  #/history/<key>  |  #/history/session/<id>  |  #/history/client/<id>/<key>  |  #/history/client/<id>/session/<id>  |  #/messages  |  #/messages/<id>  |  #/hub  |  #/hub/new  |  #/hub/<id>  |  #/hub/find  |  #/hub/requests  |  #/circuits  |  #/circuits/new  |  #/circuits/<id>  |  #/circuits/<id>/run  |  #/drills/<id>/setup  |  #/drills/<id>/view  |  #/drills/<id>/run  |  #/send  |  #/received  |  #/account  |  #/account/settings  |  #/account/client/<id>  |  #/admin
    A signed-out visit with no hash shows the public landing page. A signed-in visit with no hash, #, or #/ opens Account. */
 (function () {
   'use strict';
@@ -318,6 +318,7 @@
       if (window.WBCircuits && WBCircuits.back()) return;
       return goWorkouts();
     }
+    if (page === 'drills') return goWorkouts();
     if (page === 'send') return goWorkouts();
     if (page === 'received') return go(hashBody().split('/')[1] ? '#/received' : '#/workouts');
     if (page === 'client') return go('#/account');
@@ -643,6 +644,9 @@
     app.onchange = null;
   }
   var routeToken = 0;
+  var drillRows = null;
+  var drillCacheToken = 0;
+  var drillLoadGen = 0;
   var cachedProfile = null, applyingCopies = false, copyStamp = {}, copySaveGen = {}, copyFlight = {}, copyPending = {}, removedCopies = [], pullToken = 0, profileLookup = 0;
   var copyBaselineReady = false;
   var profileGateOn = false, accessWaitOn = false, profileSheetRequired = false, profilePhotoBlob = null, profileObjectUrl = '', profileKeyBound = false;
@@ -920,14 +924,22 @@
     libraryDetail = '';
     libraryAgain = false;
     clientScreen = null;
+    drillRows = null;
+    drillCacheToken = 0;
+    drillLoadGen++;
   }
   function libraryMissing(err) {
     return !!(err && (err.missing || /account workout SQL|not available yet/i.test(String(err.message || ''))));
   }
+  // A successful sync used to print "Saved" under the action row. The section
+  // headings already say Saved workouts and Saved drills, so that word stays off.
+  function showLibraryStatus(model) {
+    return !!(model && model.text && model.text !== 'Saved');
+  }
   function libraryStatusHtml() {
     if (!window.WBLibrary) return '';
     var model = WBLibrary.statusModel(libraryPhase, libraryDetail);
-    if (!model.text) return '';
+    if (!showLibraryStatus(model)) return '';
     return '<p class="mute" id="library-status">' + esc(model.text) +
       (model.plans ? ' <a href="#/subscriptions">See plans</a>' : '') + '</p>';
   }
@@ -939,7 +951,7 @@
     if (!onWorkoutList()) return;
     var model = window.WBLibrary ? WBLibrary.statusModel(libraryPhase, libraryDetail) : { text: '', plans: false };
     var el = document.getElementById('library-status');
-    if (!model.text) {
+    if (!showLibraryStatus(model)) {
       if (el) el.remove();
       return;
     }
@@ -2009,6 +2021,10 @@
           if (!circuitsAllowed(profile)) return renderLevelNote(profile);
           return openCircuits(token);
         }
+        if (page === 'drills') {
+          if (!circuitsAllowed(profile)) return renderLevelNote(profile);
+          return openDrillPlaceholder();
+        }
         if (page === 'send') {
           if (!levelCan(profile, 'send')) return renderLevelNote(profile);
           return openSends(token);
@@ -2564,7 +2580,7 @@
           if (a.id === 'tracking-open') on = page === 'tracking' || page === 'history';
           else if (a.id === 'messages-nav') on = page === 'messages';
           else if (a.id === 'hub-nav') on = page === 'hub';
-          else if (a.id === 'workouts-nav') on = page === 'workouts' || page === 'w' || page === 'send' || page === 'received' || page === 'circuits';
+          else if (a.id === 'workouts-nav') on = page === 'workouts' || page === 'w' || page === 'send' || page === 'received' || page === 'circuits' || page === 'drills';
         }
         a.classList.toggle('on', !!on);
       });
@@ -5630,7 +5646,7 @@
     if (page === 'messages') return 'messages';
     if (page === 'hub') return 'hub';
     if (page === 'tracking' || page === 'history') return 'tracking';
-    if (page === 'workouts' || page === 'w' || page === 'play' || page === 'view' || page === 'received' || page === 'send' || page === 'circuits') return 'workouts';
+    if (page === 'workouts' || page === 'w' || page === 'play' || page === 'view' || page === 'received' || page === 'send' || page === 'circuits' || page === 'drills') return 'workouts';
     return '';
   }
   function paintNavBadges(counts) {
@@ -7843,11 +7859,156 @@
   }
 
   // ---------- Workout list ----------
+  function drillsOnNow() {
+    var trainerHome = !!(window.WBPrograms && WBPrograms.isTrainer(WBPrograms.roleOf(cachedProfile)));
+    return trainerHome && circuitsAllowed(cachedProfile);
+  }
+  function coneCount(row) {
+    var cones = row && row.data && row.data.cones;
+    return Array.isArray(cones) ? cones.length : 0;
+  }
+  function drillById(id) {
+    var found = null;
+    (drillRows || []).forEach(function (row) {
+      if (!found && row && String(row.id) === String(id)) found = row;
+    });
+    return found;
+  }
+  function ensureDrills() {
+    if (!drillsOnNow()) {
+      drillRows = null;
+      drillCacheToken = 0;
+      return;
+    }
+    if (drillCacheToken === routeToken) return;
+    drillCacheToken = routeToken;
+    if (!window.WBAuth || !WBAuth.drills) {
+      drillRows = [];
+      return;
+    }
+    var token = routeToken;
+    var gen = ++drillLoadGen;
+    var pending;
+    try { pending = WBAuth.drills(); }
+    catch (e) { pending = Promise.resolve([]); }
+    Promise.resolve(pending).then(function (rows) {
+      if (token !== routeToken || gen !== drillLoadGen) return;
+      drillRows = Array.isArray(rows) ? rows.filter(Boolean) : [];
+      drillRows.sort(function (a, b) {
+        var d = (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0);
+        if (d) return d;
+        return String(a.created_at || '').localeCompare(String(b.created_at || ''));
+      });
+      if (onWorkoutList()) renderList();
+    }, function (err) {
+      if (token !== routeToken || gen !== drillLoadGen) return;
+      drillRows = [];
+      if (onWorkoutList()) renderList();
+      var msg = String(err && err.message || '');
+      if (msg && !/not available yet/i.test(msg)) toast('Could not load drills.');
+    });
+  }
+  function drillCardsHtml() {
+    if (!drillRows || !drillRows.length) return '<p class="mute" id="saved-drills-empty">No drills yet.</p>';
+    var h = '';
+    var nW = drillRows.length;
+    drillRows.forEach(function (row, wi) {
+      if (!row) return;
+      var n = coneCount(row);
+      var id = esc(row.id);
+      h += '<div class="card">';
+      h += '<div class="name" data-a="drill-open" data-id="' + id + '" style="cursor:pointer">' + esc(row.name || 'Drill') + '</div>' +
+        '<div class="mute">' + n + ' cone' + (n === 1 ? '' : 's') + '</div><div class="actions">';
+      h += '<button class="sm" data-a="drill-up" data-id="' + id + '" aria-label="Move up"' + (wi === 0 ? ' disabled' : '') + '>▲</button>' +
+        '<button class="sm" data-a="drill-down" data-id="' + id + '" aria-label="Move down"' + (wi === nW - 1 ? ' disabled' : '') + '>▼</button>';
+      h += '<button class="pri sm" data-a="drill-open" data-id="' + id + '">Edit</button>';
+      h += '<button class="sm" data-a="drill-view" data-id="' + id + '"' + (n ? '' : ' disabled') + '>View</button>' +
+        '<button class="sm" data-a="drill-run" data-id="' + id + '"' + (n ? '' : ' disabled') + '>Run</button>';
+      h += '<button class="sm danger" data-a="drill-del" data-id="' + id + '">Delete</button>';
+      h += '</div></div>';
+    });
+    return h;
+  }
+  function openDrill(id, mode) {
+    if (!circuitsAllowed(cachedProfile)) { levelNoteOn = true; return renderList(); }
+    if (!id) return;
+    go('#/drills/' + encodeURIComponent(id) + '/' + mode);
+  }
+  // Edit opens Setup with the drill id. View and Run use the same placeholder until Setup lands.
+  function openDrillPlaceholder() {
+    var parts = hashBody().split('/');
+    var id = '';
+    try { id = decodeURIComponent(parts[1] || ''); } catch (e) { id = parts[1] || ''; }
+    var mode = parts[2] || 'setup';
+    if (!id || (mode !== 'setup' && mode !== 'view' && mode !== 'run')) return goWorkouts();
+    var row = drillById(id);
+    titleEl.textContent = row && row.name ? row.name : 'Drill';
+    backBtn.hidden = false;
+    app.innerHTML = '<p class="mute" id="drill-setup" data-drill-id="' + esc(id) + '" data-drill-mode="' + mode + '">Drill setup coming soon</p>';
+    app.onclick = null;
+    app.oninput = null;
+    app.onchange = null;
+    syncChrome();
+  }
+  function moveDrill(id, dir) {
+    if (!circuitsAllowed(cachedProfile)) { levelNoteOn = true; return renderList(); }
+    if (!drillRows) return;
+    var i = -1;
+    drillRows.forEach(function (row, idx) {
+      if (i < 0 && row && String(row.id) === String(id)) i = idx;
+    });
+    var j = i + dir;
+    if (i < 0 || j < 0 || j >= drillRows.length) return;
+    var a = drillRows[i];
+    var b = drillRows[j];
+    var orderA = Number(a.sort_order);
+    var orderB = Number(b.sort_order);
+    if (!isFinite(orderA)) orderA = i;
+    if (!isFinite(orderB)) orderB = j;
+    var nextA = orderB;
+    var nextB = orderA;
+    if (nextA === nextB) {
+      nextA = j;
+      nextB = i;
+    }
+    a.sort_order = nextA;
+    b.sort_order = nextB;
+    drillRows[i] = b;
+    drillRows[j] = a;
+    renderList();
+    var saves = [a, b].map(function (row) {
+      if (!window.WBAuth || !WBAuth.saveDrillOrder) return Promise.reject(new Error('Saved drills are not available yet.'));
+      return WBAuth.saveDrillOrder(row.id, row.sort_order);
+    });
+    Promise.all(saves).then(function () {}, function (err) {
+      toast((err && err.message) || 'Could not save that order.');
+      drillCacheToken = 0;
+      if (onWorkoutList()) renderList();
+    });
+  }
+  function deleteDrill(id) {
+    if (!circuitsAllowed(cachedProfile)) { levelNoteOn = true; return renderList(); }
+    var row = drillById(id);
+    if (!row) return;
+    if (!confirm('Delete “' + row.name + '”? This cannot be undone.')) return;
+    var kept = drillRows.slice();
+    drillRows = drillRows.filter(function (item) { return item !== row; });
+    renderList();
+    var pending = window.WBAuth && WBAuth.deleteDrill ? WBAuth.deleteDrill(row.id) : Promise.reject(new Error('Saved drills are not available yet.'));
+    Promise.resolve(pending).then(function () {
+      toast('Deleted');
+    }, function (err) {
+      drillRows = kept;
+      if (onWorkoutList()) renderList();
+      toast((err && err.message) || 'Could not delete that drill.');
+    });
+  }
   function renderList() {
     titleEl.textContent = 'Workouts'; backBtn.hidden = true;
     var note = takeInviteNotice();
     var trainerHome = !!(window.WBPrograms && WBPrograms.isTrainer(WBPrograms.roleOf(cachedProfile)));
-    var drillsOn = trainerHome && circuitsAllowed(cachedProfile);
+    var drillsOn = drillsOnNow();
+    ensureDrills();
     var tileIco = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path fill="currentColor" d="M12 8v5l3 2"/></svg>';
     var runIco = '<svg class="speed-run" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M13.49 5.48c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm-3.6 13.9 1-4.4 2.1 2v6h2v-7.5l-2.1-2 .6-3c1.3 1.5 3.3 2.5 5.5 2.5v-2c-1.9 0-3.5-1-4.3-2.4l-1-1.6c-.4-.6-1-1-1.7-1-.3 0-.5.1-.8.1L6 8.3V13h2V9.6l1.8-.7-1.6 8.1-4.9-1-.4 2 7 1.4z"/></svg>';
     var sendIco = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M3 11.5 21 3l-7.2 18-2.3-7.2z"/></svg>';
@@ -7894,7 +8055,7 @@
     });
     if (drillsOn) {
       h += '<div class="sec" id="saved-drills-label">Saved drills</div>';
-      h += '<p class="mute" id="saved-drills-empty">No drills yet.</p>';
+      h += drillCardsHtml();
     }
     app.innerHTML = h;
     syncChrome();
@@ -7909,8 +8070,14 @@
     app.onclick = function (e) {
       if (e.target.closest('#level-upgrade')) { levelNoteOn = false; return go('#/subscriptions'); }
       if (e.target.closest('#level-dismiss')) { levelNoteOn = false; return renderList(); }
-      var b = e.target.closest('[data-a]'); if (!b) return;
+      var b = e.target.closest('[data-a]'); if (!b || b.disabled) return;
       var a = b.dataset.a, w = getW(b.dataset.id);
+      if (a === 'drill-open') return openDrill(b.dataset.id, 'setup');
+      if (a === 'drill-view') return openDrill(b.dataset.id, 'view');
+      if (a === 'drill-run') return openDrill(b.dataset.id, 'run');
+      if (a === 'drill-up') return moveDrill(b.dataset.id, -1);
+      if (a === 'drill-down') return moveDrill(b.dataset.id, 1);
+      if (a === 'drill-del') return deleteDrill(b.dataset.id);
       if (a === 'programs' || a === 'preview') return go('#/programs');
       if (a === 'tracking') return go('#/tracking');
       if (a === 'account') return openAccount();

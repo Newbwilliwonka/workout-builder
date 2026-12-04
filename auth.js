@@ -1810,6 +1810,38 @@
         kickGoogleCalendar();
         return true;
       });
+    },
+    drills: function () {
+      return db().then(function (c) {
+        return c.from('saved_drills').select('id,name,unit,sort_order,data,created_at,updated_at').order('sort_order', { ascending: true }).order('created_at', { ascending: true });
+      }).then(function (res) {
+        if (res.error) throw drillError(res.error);
+        return Array.isArray(res.data) ? res.data : [];
+      });
+    },
+    saveDrillOrder: function (id, sortOrder) {
+      if (!isUuid(id)) return Promise.reject(new Error('That drill was not found.'));
+      var order = Number(sortOrder);
+      if (!isFinite(order) || Math.floor(order) !== order || order < 0 || order > 1000000) {
+        return Promise.reject(new Error('That order could not be saved.'));
+      }
+      return db().then(function (c) {
+        return c.from('saved_drills').update({ sort_order: order }).eq('id', id).select('id,sort_order');
+      }).then(function (res) {
+        if (res.error) throw drillError(res.error);
+        if (!res.data || !res.data.length) throw new Error('That drill was not found.');
+        return res.data[0];
+      });
+    },
+    deleteDrill: function (id) {
+      if (!isUuid(id)) return Promise.reject(new Error('That drill was not found.'));
+      return db().then(function (c) {
+        return c.from('saved_drills').delete().eq('id', id).select('id');
+      }).then(function (res) {
+        if (res.error) throw drillError(res.error);
+        if (!res.data || !res.data.length) throw new Error('That drill was not found.');
+        return true;
+      });
     }
   };
   function kickGoogleCalendar() {
@@ -1942,6 +1974,46 @@
     var line = msg.split('\n')[0];
     if (line && line.length < 180) return new Error(line);
     return new Error('Could not use group circuits.');
+  }
+  function drillError(err) {
+    var msg = String((err && (err.message || err.details || err.hint || err.code)) || '');
+    if (/schema cache|could not find|PGRST205|PGRST202|42P01/i.test(msg)) {
+      return new Error('Saved drills are not available yet.');
+    }
+    var known = [
+      'Speed drills are part of Master Trainer.',
+      'You can only change your own drill.',
+      'You can only delete your own drill.',
+      'That drill cannot be reassigned.',
+      'Your account is waiting for approval.',
+      'Name this drill.',
+      'That name is too long.',
+      'Choose yards and feet, or meters.',
+      'That order could not be saved.',
+      'Too many cones.',
+      'Too many segments.',
+      'Number the cones from 1.',
+      'Move that cone inside the field.',
+      'That path uses a missing cone.',
+      'A segment needs two different cones.',
+      'Enter the distance.',
+      'Use meters for this drill.',
+      'Use yards or feet for this drill.',
+      'Enter a turn from 0 to 180.',
+      'Mark the turn left or right.',
+      'A straight path has no turn.',
+      'That event name could not be saved.',
+      'This drill is too large.',
+      'That drill could not be saved.',
+      'That drill was not found.'
+    ];
+    for (var i = 0; i < known.length; i++) {
+      if (msg.indexOf(known[i]) !== -1) return new Error(known[i]);
+    }
+    if (/row-level security|42501|permission denied/i.test(msg)) return new Error('You can only change your own drill.');
+    var line = msg.split('\n')[0];
+    if (line && line.length < 180) return new Error(line);
+    return new Error('Could not use speed drills.');
   }
   function programError(err) {
     var msg = (err && (err.message || err.details || err.hint)) || '';

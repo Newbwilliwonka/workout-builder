@@ -1,0 +1,267 @@
+// Saved drills on the Workouts page. Master Trainer only.
+// No network and no live database.
+// node tests/drills-ui.test.js [url]
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const M = require('../model.js');
+const pp = require('puppeteer-core');
+
+const URL = process.argv[2] || 'http://127.0.0.1:8787/';
+const OUT = process.env.SPEED_SHOTS || '/opt/cursor/artifacts';
+const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+function profile(membership, extra) {
+  return Object.assign({
+    id: 'allow-test',
+    email: 'coach@example.com',
+    membership: membership,
+    intended_plan: membership,
+    display_name: 'Coach Lee',
+    access_approved: true
+  }, extra || {});
+}
+
+function drills() {
+  return [
+    {
+      id: A,
+      name: 'Pro agility',
+      unit: 'imperial',
+      sort_order: 0,
+      created_at: '2026-12-01T00:00:00Z',
+      data: { cones: [{ n: 1 }, { n: 2 }, { n: 3 }], segments: [] }
+    },
+    {
+      id: B,
+      name: 'Flying 10',
+      unit: 'metric',
+      sort_order: 1,
+      created_at: '2026-12-02T00:00:00Z',
+      data: { cones: [{ n: 1 }, { n: 2 }], segments: [] }
+    }
+  ];
+}
+
+async function openTier(browser, membership, rows, extra) {
+  const page = await browser.newPage();
+  const errors = [];
+  const dialogs = [];
+  page.on('pageerror', function (err) { errors.push(String(err)); });
+  page.__dialogs = dialogs;
+  page.__acceptDelete = false;
+  page.on('dialog', function (dialog) {
+    dialogs.push(dialog.message());
+    if (page.__acceptDelete) dialog.accept();
+    else dialog.dismiss();
+  });
+  await page.setViewport({ width: 412, height: 1180, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+  await require('./allow.js').stubAuth(page, {
+    profile: profile(membership, extra),
+    session: { user: { id: 'allow-test', email: (extra && extra.email) || 'coach@example.com' } }
+  });
+  if (rows) {
+    await page.evaluateOnNewDocument(function (list) {
+      var desc = Object.getOwnPropertyDescriptor(window, 'WBAuth');
+      if (!desc || !desc.set) return;
+      var prev = desc.set;
+      Object.defineProperty(window, 'WBAuth', {
+        configurable: true,
+        enumerable: true,
+        get: desc.get,
+        set: function (value) {
+          prev(value);
+          if (!value) return;
+          value.drills = function () { return Promise.resolve(list); };
+          value.saveDrillOrder = function (id, order) {
+            window.__drillOrders = window.__drillOrders || [];
+            window.__drillOrders.push({ id: id, sort_order: order });
+            return Promise.resolve({ id: id, sort_order: order });
+          };
+          value.deleteDrill = function (id) {
+            window.__drillDeleted = id;
+            return Promise.resolve(true);
+          };
+        }
+      });
+    }, rows);
+  }
+  const seeded = M.emptyData();
+  const lift = M.newWorkout('Morning lift');
+  lift.items = [M.normalizeExercise(M.newExercise({
+    name: 'Press', sets: 1, weight: { unit: 'lb', value: 20 },
+    mode: 'reps', modeConfig: { repsType: 'number', count: 8, restSec: 0 }
+  }))];
+  seeded.workouts.push(lift);
+  await page.evaluateOnNewDocument(function (key, raw) {
+    localStorage.setItem(key, raw);
+  }, M.STORAGE_KEY, JSON.stringify(seeded));
+  await page.goto(URL + '#/workouts');
+  await page.waitForFunction(function () {
+    return document.getElementById('saved-workouts-label') || document.getElementById('access-wait');
+  });
+  page.__errors = errors;
+  return page;
+}
+
+function cardInfo(page) {
+  return page.evaluate(function () {
+    function buttons(card) {
+      return Array.prototype.map.call(card.querySelectorAll('.actions button'), function (el) {
+        var cs = getComputedStyle(el);
+        var r = el.getBoundingClientRect();
+        return {
+          text: (el.innerText || '').replace(/\s+/g, ' ').trim(),
+          label: el.getAttribute('aria-label') || '',
+          disabled: !!el.disabled,
+          className: el.className,
+          height: r.height,
+          color: cs.color,
+          background: cs.backgroundColor,
+          weight: cs.fontWeight,
+          fontSize: cs.fontSize,
+          radius: cs.borderRadius
+        };
+      });
+    }
+    var cards = Array.prototype.slice.call(document.querySelectorAll('#app .card'));
+    var workout = cards[0];
+    var drillCards = cards.slice(1);
+    var actions = drillCards[0] ? drillCards[0].querySelector('.actions') : null;
+    return {
+      drillsHeading: (document.getElementById('saved-drills-label') || {}).textContent || '',
+      empty: (document.getElementById('saved-drills-empty') || {}).textContent || '',
+      savedLine: (document.getElementById('library-status') || {}).textContent || '',
+      names: drillCards.map(function (card) { return card.querySelector('.name').textContent; }),
+      sub: drillCards.map(function (card) { return card.querySelector('.mute').textContent; }),
+      drillButtons: drillCards.map(buttons),
+      workoutButtons: workout ? buttons(workout) : [],
+      overflow: actions ? actions.scrollWidth - actions.clientWidth : 0,
+      duplicate: !!document.querySelector('#app button'),
+      menu: !!document.querySelector('#app .card [aria-haspopup]')
+    };
+  });
+}
+
+(async () => {
+  fs.mkdirSync(OUT, { recursive: true });
+  const chrome = process.env.CHROME || (fs.existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : '/usr/local/bin/google-chrome');
+  const browser = await pp.launch({ executablePath: chrome, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+
+  const free = await openTier(browser, 'free_client', null);
+  await free.waitForSelector('#app .card .name');
+  const freeInfo = await cardInfo(free);
+  assert.strictEqual(freeInfo.drillsHeading, '');
+  assert.strictEqual(freeInfo.names.length, 0);
+  assert.strictEqual(freeInfo.savedLine, '');
+  await free.screenshot({ path: path.join(OUT, 'workouts-free-client-412.png') });
+  await free.close();
+
+  const trainer = await openTier(browser, 'trainer', null);
+  await trainer.waitForSelector('#speed-skills-open');
+  const trainerInfo = await cardInfo(trainer);
+  assert.strictEqual(trainerInfo.drillsHeading, '');
+  assert.strictEqual(trainerInfo.names.length, 0);
+  assert.strictEqual(await trainer.$('#saved-drills-label'), null);
+  await trainer.screenshot({ path: path.join(OUT, 'workouts-trainer-412.png') });
+  await trainer.close();
+
+  const waiting = await openTier(browser, 'master_trainer', drills(), { access_approved: false });
+  await waiting.waitForSelector('#access-wait');
+  assert.strictEqual(await waiting.$('#saved-drills-label'), null);
+  assert.strictEqual(await waiting.$('#drill-setup'), null);
+  await waiting.close();
+
+  const master = await openTier(browser, 'master_trainer', drills());
+  await master.waitForFunction(function () {
+    return document.body.innerText.indexOf('Pro agility') !== -1 && document.body.innerText.indexOf('Flying 10') !== -1;
+  });
+  const info = await cardInfo(master);
+  assert.strictEqual(info.drillsHeading, 'Saved drills');
+  assert.strictEqual(info.empty, '');
+  assert.deepStrictEqual(info.names, ['Pro agility', 'Flying 10']);
+  assert.deepStrictEqual(info.sub, ['3 cones', '2 cones']);
+  function controlName(button) { return button.label || button.text; }
+  assert.deepStrictEqual(info.drillButtons[0].map(controlName), ['Move up', 'Move down', 'Edit', 'View', 'Run', 'Delete']);
+  assert.deepStrictEqual(info.workoutButtons.map(controlName), info.drillButtons[0].map(controlName));
+  assert.strictEqual(info.drillButtons[0][0].disabled, true);
+  assert.strictEqual(info.drillButtons[1][1].disabled, true);
+  assert.deepStrictEqual(info.workoutButtons.map(function (b) { return b.className; }), info.drillButtons[0].map(function (b) { return b.className; }));
+  info.drillButtons[0].forEach(function (button, i) {
+    var workout = info.workoutButtons[i];
+    assert.strictEqual(button.height, workout.height);
+    assert.strictEqual(button.color, workout.color);
+    assert.strictEqual(button.background, workout.background);
+    assert.strictEqual(button.fontSize, workout.fontSize);
+    assert.strictEqual(button.radius, workout.radius);
+    assert.strictEqual(button.weight, workout.weight);
+  });
+  assert.ok(info.overflow <= 1, 'drill actions overflow');
+  assert.strictEqual(info.menu, false);
+  const labels = await master.$$eval('#app .card button', function (nodes) { return nodes.map(function (el) { return el.textContent.trim(); }); });
+  assert.ok(labels.indexOf('Duplicate') === -1);
+  assert.ok(labels.indexOf('Rename') === -1);
+  await master.screenshot({ path: path.join(OUT, 'workouts-master-drills-412.png') });
+
+  await master.click('#app .card [data-a="drill-down"]');
+  await master.waitForFunction(function () {
+    var names = Array.prototype.map.call(document.querySelectorAll('#saved-drills-label ~ .card .name'), function (el) { return el.textContent; });
+    var orders = window.__drillOrders || [];
+    return names[0] === 'Flying 10' && names[1] === 'Pro agility' && orders.length >= 2;
+  });
+  const orders = await master.evaluate(function () { return window.__drillOrders; });
+  assert.deepStrictEqual(orders.slice(-2), [
+    { id: A, sort_order: 1 },
+    { id: B, sort_order: 0 }
+  ]);
+
+  await master.click('#app .card [data-a="drill-open"].pri');
+  await master.waitForSelector('#drill-setup');
+  const setup = await master.$eval('#drill-setup', function (el) {
+    return { text: el.textContent, id: el.getAttribute('data-drill-id'), mode: el.getAttribute('data-drill-mode'), hash: location.hash };
+  });
+  assert.strictEqual(setup.text, 'Drill setup coming soon');
+  assert.strictEqual(setup.id, B);
+  assert.strictEqual(setup.mode, 'setup');
+  assert.strictEqual(setup.hash, '#/drills/' + B + '/setup');
+  assert.strictEqual(await master.$eval('#title', function (el) { return el.textContent; }), 'Flying 10');
+  assert.strictEqual(await master.$$eval('#app button', function (nodes) { return nodes.length; }), 0);
+  await master.screenshot({ path: path.join(OUT, 'drill-setup-412.png') });
+  await master.click('#back');
+  await master.waitForSelector('#saved-drills-label');
+
+  const viewCard = await master.$$('#app .card');
+  await viewCard[1].$eval('[data-a="drill-view"]', function (el) { el.click(); });
+  await master.waitForSelector('#drill-setup');
+  assert.strictEqual(await master.$eval('#drill-setup', function (el) { return el.getAttribute('data-drill-mode') + ' ' + el.textContent; }), 'view Drill setup coming soon');
+  assert.ok((await master.evaluate(function () { return location.hash; })).indexOf('/view') !== -1);
+  await master.click('#back');
+  await master.waitForSelector('[data-a="drill-run"]');
+  await master.click('[data-a="drill-run"]');
+  await master.waitForSelector('#drill-setup');
+  assert.strictEqual(await master.$eval('#drill-setup', function (el) { return el.getAttribute('data-drill-mode'); }), 'run');
+  assert.strictEqual(await master.$eval('#drill-setup', function (el) { return el.textContent; }), 'Drill setup coming soon');
+  await master.click('#back');
+  await master.waitForSelector('#saved-drills-label');
+  await master.waitForSelector('[data-a="drill-del"]');
+
+  await master.click('[data-a="drill-del"]');
+  assert.ok(master.__dialogs.length > 0, 'delete did not ask');
+  assert.ok(master.__dialogs[0].indexOf('Delete “Flying 10”?') === 0, master.__dialogs[0]);
+  assert.ok((await master.evaluate(function () { return document.body.innerText; })).indexOf('Flying 10') !== -1);
+  master.__acceptDelete = true;
+  await master.click('[data-a="drill-del"]');
+  await master.waitForFunction(function () {
+    return window.__drillDeleted && document.body.innerText.indexOf('Flying 10') === -1 && document.body.innerText.indexOf('Pro agility') !== -1;
+  });
+  assert.strictEqual(await master.evaluate(function () { return window.__drillDeleted; }), B);
+  assert.strictEqual(master.__errors.length, 0, master.__errors.join('\n'));
+  await master.close();
+
+  await browser.close();
+  console.log('drills ui ok');
+})().catch(function (err) {
+  console.error(err);
+  process.exit(1);
+});
