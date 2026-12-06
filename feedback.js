@@ -125,6 +125,12 @@
   }
   function openSheet() {
     if (!signedIn || coversControls() || typeof document === 'undefined') return;
+    if (!root.WBSheetDrag && root.WBEnsureScripts && !openSheet.tried) {
+      openSheet.tried = true;
+      Promise.resolve(root.WBEnsureScripts(['sheet-drag.js'])).then(function () { openSheet(); }, function () { openSheet(); });
+      return;
+    }
+    openSheet.tried = false;
     closeSheet();
     var page = pageName();
     sheet = document.createElement('div');

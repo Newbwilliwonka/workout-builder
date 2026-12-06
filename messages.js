@@ -230,13 +230,25 @@
       if (last && last.scrollIntoView) last.scrollIntoView({ block: 'end' });
     }
   }
+  function personFace(title, path) {
+    if (root.WBProfile && WBProfile.avatarMarkup) {
+      return WBProfile.avatarMarkup({
+        name: title,
+        path: path || '',
+        initials: initials(title),
+        className: 'av ' + toneOf(title),
+        attrs: ' aria-hidden="true"'
+      });
+    }
+    return '<span class="av ' + toneOf(title) + '" aria-hidden="true">' + esc(initials(title)) + '</span>';
+  }
   function personRow(p) {
     var unread = Number(p.unread) || 0;
     var title = personTitle(p);
     var heading = threadHeading(p);
     var planLine = heading.life ? (heading.sub ? heading.sub + ' · ' + heading.life : heading.life) : (p.plan || '');
     return '<button type="button" class="person" data-thread="' + esc(p.id) + '">' +
-      '<span class="av ' + toneOf(title) + '" data-avatar-path="' + esc(p.avatarPath || '') + '" aria-hidden="true">' + esc(initials(title)) + '</span>' +
+      personFace(title, p.avatarPath || '') +
       '<span class="grow"><span class="row" style="width:100%;margin:0"><span class="name">' + (root.WBProfile ? WBProfile.nameHtml(title, !!p.verified) : esc(title)) + '</span>' +
       '<span class="mute" style="margin-left:auto">' + esc(whenLabel(p.at)) + '</span></span>' +
       '<span class="preview">' + esc(p.preview || 'No messages yet') + '</span>' +
@@ -311,27 +323,42 @@
     ctx.app.innerHTML = '<div class="errs" id="messages-error">' + esc((err && err.message) || 'Could not load messages') + '</div>';
     ctx.app.onclick = null;
   }
+  function facePaths(rows) {
+    var out = [];
+    (rows || []).forEach(function (row) {
+      if (row && (row.avatarPath || row.avatar_path)) out.push(row.avatarPath || row.avatar_path);
+    });
+    return out;
+  }
   function showList(data) {
-    if (!ctx) return;
-    openId = '';
-    ctx.titleEl.textContent = 'Messages';
-    ctx.backBtn.hidden = true;
+    if (!ctx) return Promise.resolve();
+    var seq = listSeq;
+    var myGen = gen;
+    data = data || {};
     var threads = data.threads || [];
     var requests = data.requests || [];
-    var h = '';
-    if (requests.length && root.WBHub && root.WBHub.requestCardsHtml) {
-      h += '<h2 class="hub-replies-h" id="request-heading">Requests</h2><div id="request-list">' + root.WBHub.requestCardsHtml(requests) + '</div>';
-    }
-    if (!threads.length) {
-      h += '<div class="empty" id="thread-list">' + (data.role === 'trainer' ? 'No linked people yet.' : 'You are not connected to a trainer.') + '</div>';
-    } else {
-      h += '<div id="thread-list">';
-      threads.forEach(function (p) { h += personRow(p); });
-      h += '</div>';
-    }
-    ctx.app.innerHTML = h;
-    ctx.app.onclick = onClick;
-    if (root.WBProfile) WBProfile.fillAvatars(ctx.app);
+    var paths = facePaths(threads).concat(facePaths(requests));
+    var warm = root.WBProfile && WBProfile.warmAvatars ? WBProfile.warmAvatars(paths) : Promise.resolve();
+    return warm.then(function () {
+      if (!ctx || myGen !== gen || seq !== listSeq || currentThread()) return;
+      openId = '';
+      ctx.titleEl.textContent = 'Messages';
+      ctx.backBtn.hidden = true;
+      var h = '';
+      if (requests.length && root.WBHub && root.WBHub.requestCardsHtml) {
+        h += '<h2 class="hub-replies-h" id="request-heading">Requests</h2><div id="request-list">' + root.WBHub.requestCardsHtml(requests) + '</div>';
+      }
+      if (!threads.length) {
+        h += '<div class="empty" id="thread-list">' + (data.role === 'trainer' ? 'No linked people yet.' : 'You are not connected to a trainer.') + '</div>';
+      } else {
+        h += '<div id="thread-list">';
+        threads.forEach(function (p) { h += personRow(p); });
+        h += '</div>';
+      }
+      ctx.app.innerHTML = h;
+      ctx.app.onclick = onClick;
+      if (root.WBProfile) WBProfile.fillAvatars(ctx.app);
+    });
   }
   function showThread(id, data) {
     if (!ctx) return;
@@ -349,8 +376,22 @@
     }
     openId = id;
     var title = personTitle(person);
-    if (root.WBProfile && person.verified) ctx.titleEl.innerHTML = WBProfile.nameHtml(title, true);
-    else ctx.titleEl.textContent = title;
+    var nameHtml = (root.WBProfile && person.verified) ? WBProfile.nameHtml(title, true) : esc(title);
+    var path = person.avatarPath || person.avatar_path || '';
+    function paintTitle() {
+      if (!ctx || !ctx.titleEl) return;
+      var face = '';
+      if (path && root.WBProfile && WBProfile.avatarMarkup) {
+        var markup = personFace(title, path);
+        if (markup.indexOf('<img') !== -1) face = markup;
+      }
+      if (face) ctx.titleEl.innerHTML = face + nameHtml;
+      else if (root.WBProfile && person.verified) ctx.titleEl.innerHTML = nameHtml;
+      else ctx.titleEl.textContent = title;
+    }
+    var known = !path || (root.WBAuth && root.WBAuth.avatarKnown && root.WBAuth.avatarKnown(path));
+    if (!known && root.WBProfile && WBProfile.warmAvatars) WBProfile.warmAvatars([path]).then(paintTitle);
+    paintTitle();
     ctx.backBtn.hidden = false;
     var h = '<div id="talk" data-person="' + esc(id) + '" data-send="' + (canSend ? '1' : '0') + '">';
     if (heading.sub) h += '<p class="mute" id="with">' + esc(heading.sub) + '</p>';
@@ -411,8 +452,10 @@
     }
     return Promise.resolve().then(function () { return auth.threads(); }).then(function (data) {
       if (myGen !== gen || seq !== listSeq || currentThread()) return;
-      showList(data || {});
-      ensureLive(function () { loadThreads(true); });
+      return showList(data || {}).then(function () {
+        if (myGen !== gen || seq !== listSeq || currentThread()) return;
+        ensureLive(function () { loadThreads(true); });
+      });
     }, function (err) {
       if (myGen !== gen || seq !== listSeq || currentThread()) return;
       if (quiet && (document.getElementById('thread-list') || document.getElementById('messages-wait'))) return;

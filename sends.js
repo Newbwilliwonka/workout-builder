@@ -322,8 +322,38 @@
     btn.textContent = state.label;
     btn.classList.toggle('pri', !state.sent);
   }
+  function clientFace(c) {
+    var name = personName(c);
+    var path = (c && (c.avatarPath || c.avatar_path)) || '';
+    if (root.WBProfile && WBProfile.avatarMarkup) {
+      return WBProfile.avatarMarkup({
+        name: name,
+        path: path,
+        initials: initials(name),
+        className: 'av ' + toneOf(name),
+        attrs: ' aria-hidden="true"'
+      });
+    }
+    return '<span class="av ' + toneOf(name) + '" aria-hidden="true">' + esc(initials(name)) + '</span>';
+  }
   function drawSend() {
     if (!ctx) return;
+    var clientsNow = (roster && roster.clients) || [];
+    var paths = [];
+    clientsNow.forEach(function (c) {
+      if (c && (c.avatarPath || c.avatar_path)) paths.push(c.avatarPath || c.avatar_path);
+    });
+    var auth = root.WBAuth;
+    var waiting = paths.some(function (path) {
+      return auth && typeof auth.avatarKnown === 'function' && !auth.avatarKnown(path);
+    });
+    if (waiting && root.WBProfile && WBProfile.warmAvatars) {
+      WBProfile.warmAvatars(paths).then(function () {
+        if (!ctx || pageName() !== 'send') return;
+        drawSend();
+      });
+      return;
+    }
     ensurePreset();
     var workouts = ownWorkouts();
     var clients = (roster && roster.clients) || [];
@@ -349,7 +379,7 @@
     clients.forEach(function (c) {
       var on = !!picked[c.id];
       h += '<button type="button" class="pick' + (on ? ' on' : '') + '" data-pick-client="' + esc(c.id) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
-        '<span class="av ' + toneOf(personName(c)) + '" data-avatar-path="' + esc(c.avatarPath || '') + '" aria-hidden="true">' + esc(initials(personName(c))) + '</span>' +
+        clientFace(c) +
         '<span class="grow"><span class="name">' + esc(personName(c)) + '</span><span class="preview">' + esc(c.plan || 'Client') + ' · client</span></span>' +
         '<span class="mark" aria-hidden="true">' + (on ? '✓' : '') + '</span></button>';
     });

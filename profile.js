@@ -476,6 +476,101 @@
       img.src = url;
     });
   }
+  function initialsOf(name) {
+    var raw = String(name || '').trim();
+    if (!raw || raw.indexOf('@') !== -1) return '?';
+    var parts = raw.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return '?';
+  }
+  function avatarState(path) {
+    path = String(path || '');
+    var auth = root.WBAuth;
+    if (!path || !auth || typeof auth.avatarUrl !== 'function') return { path: path, url: '', known: true };
+    var url = typeof auth.avatarUrlSync === 'function' ? (auth.avatarUrlSync(path) || '') : '';
+    var known = typeof auth.avatarKnown === 'function' ? !!auth.avatarKnown(path) : !!url;
+    return { path: path, url: url, known: known };
+  }
+  function avatarMarkup(opts) {
+    opts = opts || {};
+    var letters = opts.initials != null ? String(opts.initials) : initialsOf(opts.name);
+    var state = avatarState(opts.path);
+    var cls = opts.className || 'av';
+    var attrs = opts.attrs || '';
+    var inner = esc(letters);
+    if (state.url) {
+      cls += ' has-photo';
+      attrs += ' data-avatar-path="' + esc(state.path) + '"';
+      inner = '<img alt="" src="' + esc(state.url) + '">';
+    } else if (state.path && !state.known) {
+      attrs += ' data-avatar-path="' + esc(state.path) + '" data-avatar-fallback="' + esc(letters) + '"';
+      inner = '';
+    }
+    var tag = opts.tag || 'span';
+    return '<' + tag + ' class="' + cls + '"' + attrs + '>' + inner + '</' + tag + '>';
+  }
+  function warmAvatars(paths) {
+    var auth = root.WBAuth;
+    if (!auth || typeof auth.avatarUrl !== 'function') return Promise.resolve();
+    var jobs = [];
+    var seen = {};
+    (paths || []).forEach(function (path) {
+      path = String(path || '');
+      if (!path || seen[path]) return;
+      seen[path] = 1;
+      if (typeof auth.avatarKnown === 'function' && auth.avatarKnown(path)) return;
+      if (typeof auth.avatarKnown !== 'function' && typeof auth.avatarUrlSync === 'function' && auth.avatarUrlSync(path)) return;
+      jobs.push(Promise.resolve().then(function () { return auth.avatarUrl(path); }).then(function () {}, function () {}));
+    });
+    if (!jobs.length) return Promise.resolve();
+    return Promise.all(jobs).then(function () {});
+  }
+  function paintAvatarNode(node, url) {
+    if (!node || !node.isConnected) return;
+    if (url) {
+      var img = node.querySelector && node.querySelector('img');
+      if (img && img.getAttribute('src') === url) return;
+      node.classList.add('has-photo');
+      node.innerHTML = '<img alt="" src="' + esc(url) + '">';
+      return;
+    }
+    if (node.querySelector && node.querySelector('img')) return;
+    var fallback = node.getAttribute ? (node.getAttribute('data-avatar-fallback') || '') : '';
+    if (fallback && !node.textContent) node.textContent = fallback;
+  }
+  function paintAvatar(el, opts) {
+    if (!el) return;
+    opts = opts || {};
+    var letters = opts.initials != null ? String(opts.initials) : initialsOf(opts.name);
+    var state = avatarState(opts.path);
+    function paintNow() {
+      if (!el.isConnected && el.isConnected !== undefined) return;
+      var current = avatarState(opts.path);
+      if (current.url) {
+        var img = el.querySelector && el.querySelector('img');
+        if (img && img.getAttribute && img.getAttribute('src') === current.url) return;
+        if (el.classList && el.classList.add) el.classList.add('has-photo');
+        el.innerHTML = '<img alt="" src="' + esc(current.url) + '">';
+        return;
+      }
+      if (el.classList && el.classList.remove) el.classList.remove('has-photo');
+      if (letters) {
+        if (el.textContent !== letters || (el.querySelector && el.querySelector('img'))) el.textContent = letters;
+      } else if (typeof personIcon === 'function') {
+        el.innerHTML = personIcon();
+      }
+    }
+    if (state.path && !state.known) {
+      if (el.setAttribute) {
+        el.setAttribute('data-avatar-path', state.path);
+        el.setAttribute('data-avatar-fallback', letters);
+      }
+      warmAvatars([state.path]).then(function () { paintNow(); });
+      return;
+    }
+    paintNow();
+  }
   function fillAvatars(scope) {
     var auth = root.WBAuth;
     if (!scope || !scope.querySelectorAll || !auth || !auth.avatarUrl) return;
@@ -483,11 +578,15 @@
     Array.prototype.forEach.call(nodes, function (node) {
       var path = node.getAttribute('data-avatar-path') || '';
       if (!path) return;
+      if (typeof auth.avatarKnown === 'function' && auth.avatarKnown(path)) {
+        paintAvatarNode(node, (auth.avatarUrlSync && auth.avatarUrlSync(path)) || '');
+        return;
+      }
+      var cached = typeof auth.avatarUrlSync === 'function' ? (auth.avatarUrlSync(path) || '') : '';
+      if (cached) { paintAvatarNode(node, cached); return; }
       Promise.resolve().then(function () { return auth.avatarUrl(path); }).then(function (url) {
-        if (!url || !node.isConnected) return;
-        node.classList.add('has-photo');
-        node.innerHTML = '<img alt="" src="' + esc(url) + '">';
-      }, function () {});
+        paintAvatarNode(node, url || '');
+      }, function () { paintAvatarNode(node, ''); });
     });
   }
 
@@ -541,6 +640,9 @@
     pinHtml: pinHtml,
     sheetHtml: sheetHtml,
     preparePhoto: preparePhoto,
+    avatarMarkup: avatarMarkup,
+    warmAvatars: warmAvatars,
+    paintAvatar: paintAvatar,
     fillAvatars: fillAvatars
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
