@@ -231,17 +231,15 @@ async function layout(page) {
   assert.strictEqual(dark.titleSelect, 'none');
   await master.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }]);
   await master.click('#speed-skills-open');
-  await master.waitForSelector('#toast.show');
-  const toast = await master.$eval('#toast', function (el) {
-    var r = el.getBoundingClientRect();
-    return { text: el.textContent, height: r.height };
-  });
-  assert.strictEqual(toast.text, 'Speed Skills — Coming soon');
-  assert.ok(toast.height < 48, 'coming soon note wraps');
-  assert.strictEqual(await master.evaluate(function () { return location.hash; }), '#/workouts');
+  await master.waitForSelector('#drill-name');
+  assert.strictEqual(await master.evaluate(function () { return location.hash; }), '#/drills/new');
+  assert.strictEqual(await master.$eval('#title', function (el) { return el.textContent; }), 'New drill');
   assert.strictEqual(await master.$('#level-note'), null);
-  await new Promise(function (r) { setTimeout(r, 250); });
-  await master.screenshot({ path: path.join(OUT, 'workouts-master-coming-soon-412.png') });
+  assert.strictEqual(await master.$('#drill-save-new'), null);
+  assert.ok(await master.$('#drill-save'));
+  await master.screenshot({ path: path.join(OUT, 'workouts-master-setup-412.png') });
+  await master.click('#back');
+  await master.waitForSelector('#circuits-open');
   await master.click('#circuits-open');
   await master.waitForFunction(function () { return location.hash.indexOf('#/circuits') === 0; });
   assert.strictEqual(master.__errors.length, 0, master.__errors.join('\n'));

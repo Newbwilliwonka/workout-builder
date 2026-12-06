@@ -275,16 +275,30 @@ function cardInfo(page) {
   assert.deepStrictEqual(orders, [[B, A]]);
 
   await master.click('#app .card [data-a="drill-open"].pri');
-  await master.waitForSelector('#drill-setup');
+  await master.waitForSelector('#drill-name');
   const setup = await master.$eval('#drill-setup', function (el) {
-    return { text: el.textContent, id: el.getAttribute('data-drill-id'), mode: el.getAttribute('data-drill-mode'), hash: location.hash };
+    return {
+      text: el.textContent,
+      id: el.getAttribute('data-drill-id'),
+      mode: el.getAttribute('data-drill-mode'),
+      hash: location.hash,
+      name: (document.getElementById('drill-name') || {}).value || '',
+      save: !!document.getElementById('drill-save'),
+      saveNew: !!document.getElementById('drill-save-new')
+    };
   });
-  assert.strictEqual(setup.text, 'Drill setup coming soon');
+  assert.ok(setup.text.indexOf('Drill name') !== -1, setup.text);
+  assert.ok(setup.text.indexOf('coming soon') === -1);
   assert.strictEqual(setup.id, B);
   assert.strictEqual(setup.mode, 'setup');
   assert.strictEqual(setup.hash, '#/drills/' + B + '/setup');
+  assert.strictEqual(setup.name, 'Flying 10');
   assert.strictEqual(await master.$eval('#title', function (el) { return el.textContent; }), 'Flying 10');
-  assert.strictEqual(await master.$$eval('#app button', function (nodes) { return nodes.length; }), 0);
+  assert.strictEqual(setup.save, true);
+  assert.strictEqual(setup.saveNew, true);
+  assert.ok((await master.$$eval('#drill-setup button', function (nodes) {
+    return nodes.map(function (el) { return (el.innerText || el.getAttribute('aria-label') || '').trim(); });
+  })).indexOf('Duplicate') === -1);
   await master.screenshot({ path: path.join(OUT, 'drill-setup-412.png') });
   await master.click('#back');
   await master.waitForSelector('#saved-drills-label');

@@ -94,3 +94,102 @@ assert.strictEqual(narrow.widthPx, 275);
 assert.deepStrictEqual(G.toPixels(10, 4, fit.pxPerYard), { x: 100, y: 40 });
 assert.strictEqual(G.scale(0, 100), null);
 assert.strictEqual(G.toPixels(1, 1, 0), null);
+
+// A 180 keeps a side. The start side is the first turnaround. The next one flips.
+const around = [
+  { x: 0, y: 0 },
+  { x: 10, y: 0 },
+  { x: 10, y: 10 },
+  { x: 10, y: 0 }
+];
+assert.deepStrictEqual(G.turnSides(around, 'left'), [
+  { degrees: 90, side: 'left' },
+  { degrees: 180, side: 'left' }
+]);
+assert.deepStrictEqual(G.turnSides(around, 'right'), [
+  { degrees: 90, side: 'left' },
+  { degrees: 180, side: 'right' }
+]);
+const shuttle = [
+  { x: 0, y: 0 },
+  { x: 10, y: 0 },
+  { x: 0, y: 0 },
+  { x: 10, y: 0 }
+];
+assert.deepStrictEqual(G.turnSides(shuttle, 'left'), [
+  { degrees: 180, side: 'left' },
+  { degrees: 180, side: 'right' }
+]);
+assert.deepStrictEqual(G.turnSides(shuttle, 'right'), [
+  { degrees: 180, side: 'right' },
+  { degrees: 180, side: 'left' }
+]);
+assert.deepStrictEqual(G.turnSides([
+  { x: 0, y: 0 },
+  { x: 10, y: 0 },
+  { x: 20, y: 0 }
+], 'right'), [
+  { degrees: 0, side: null }
+]);
+assert.strictEqual(G.startFromSegments([
+  { angle: 0, side: null },
+  { angle: 180, side: 'right' }
+]), 'right');
+assert.strictEqual(G.startFromSegments([
+  { angle: 180, side: 'left' },
+  { angle: 180, side: 'right' }
+]), 'left');
+assert.strictEqual(G.startFromSegments([{ angle: 90, side: 'left' }]), 'left');
+
+assert.strictEqual(G.editedName('Pro agility', 'Pro agility'), 'Pro agility (edited)');
+assert.strictEqual(G.editedName('Pro agility', '  Pro agility  '), 'Pro agility (edited)');
+assert.strictEqual(G.editedName('Pro agility', 'Shuttle'), 'Shuttle');
+assert.strictEqual(G.editedName('Pro agility (edited)', 'Pro agility (edited)'), 'Pro agility (edited) (edited)');
+assert.strictEqual(G.editedName('A'.repeat(80), 'A'.repeat(80)).length, 80);
+assert.ok(G.editedName('A'.repeat(80), 'A'.repeat(80)).endsWith(' (edited)'));
+assert.strictEqual(G.editedName('Shuttle', 'Lane'), 'Lane');
+
+const ell = G.layoutDrill([
+  { n: 1, x: 20, y: 20 },
+  { n: 2, x: 40, y: 20 },
+  { n: 3, x: 40, y: 40 }
+], [
+  { from: 1, to: 2, distance: 10, distanceUnit: 'yd', event: '' },
+  { from: 2, to: 3, distance: 5, distanceUnit: 'yd', event: 'cut' }
+], 'left');
+assert.strictEqual(ell.scaled, false);
+assert.strictEqual(ell.start, 'left');
+assert.strictEqual(ell.segments[0].angle, 0);
+assert.strictEqual(ell.segments[0].side, null);
+assert.strictEqual(ell.segments[1].angle, 90);
+assert.strictEqual(ell.segments[1].side, 'left');
+assert.strictEqual(ell.segments[1].event, 'cut');
+const c1 = ell.cones[0];
+const c2 = ell.cones[1];
+const c3 = ell.cones[2];
+assert.ok(Math.abs(G.yardsBetween(c1, c2) - 10) < 0.001);
+assert.ok(Math.abs(G.yardsBetween(c2, c3) - 5) < 0.001);
+assert.ok((c2.x - c1.x) * (c3.y - c2.y) - (c2.y - c1.y) * (c3.x - c2.x) > 0);
+assert.ok(ell.cones.every(function (cone) { return G.inside(cone.x, cone.y); }));
+
+const back = G.layoutDrill([
+  { n: 1, x: 10, y: 20 },
+  { n: 2, x: 30, y: 20 },
+  { n: 3, x: 30, y: 20 }
+], [
+  { from: 1, to: 2, distance: 15, distanceUnit: 'yd', event: '' },
+  { from: 2, to: 1, distance: 15, distanceUnit: 'yd', event: '' }
+], 'right');
+assert.strictEqual(back.segments[1].angle, 180);
+assert.strictEqual(back.segments[1].side, 'right');
+assert.ok(Math.abs(G.yardsBetween(back.cones[0], back.cones[1]) - 15) < 0.001);
+
+const huge = G.layoutDrill([
+  { n: 1, x: 20, y: 20 },
+  { n: 2, x: 40, y: 20 }
+], [
+  { from: 1, to: 2, distance: 200, distanceUnit: 'yd', event: '' }
+], 'left');
+assert.strictEqual(huge.scaled, true);
+assert.ok(huge.cones.every(function (cone) { return G.inside(cone.x, cone.y); }));
+assert.ok(G.yardsBetween(huge.cones[0], huge.cones[1]) < 120.01);

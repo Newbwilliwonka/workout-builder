@@ -132,6 +132,203 @@
     if (!finite(x) || !finite(y) || !finite(pxPerYard) || pxPerYard <= 0) return null;
     return { x: x * pxPerYard, y: y * pxPerYard };
   }
+  function trim(value) {
+    return String(value == null ? '' : value).replace(/^\s+|\s+$/g, '');
+  }
+  function oppositeSide(side) {
+    return side === 'right' ? 'left' : 'right';
+  }
+  function normalizeStart(side) {
+    return side === 'right' ? 'right' : 'left';
+  }
+  // One side per corner, including a full turnaround.
+  // startSide is the side of cone 1 the runner starts on, relative to the
+  // first step. Left is counterclockwise. The runner goes around every cone.
+  // A straight corner has no side. A partial turn uses the geometric side,
+  // which is the way that corner bends. A turnaround has no geometric side,
+  // so it uses the current hand. The hand starts as startSide and flips
+  // after every turnaround, because reversing swaps left and right. A
+  // shuttle therefore cannot come out mirrored.
+  function turnSides(points, startSide) {
+    var turns = turnsAlong(points);
+    var hand = normalizeStart(startSide);
+    var out = [];
+    var i;
+    for (i = 0; i < turns.length; i++) {
+      var item = turns[i] || {};
+      if (item.degrees == null || item.degrees === 0) {
+        out.push({ degrees: item.degrees === 0 ? 0 : null, side: null });
+        continue;
+      }
+      if (item.degrees === 180) {
+        out.push({ degrees: 180, side: hand });
+        hand = oppositeSide(hand);
+        continue;
+      }
+      out.push({ degrees: item.degrees, side: item.side || hand });
+    }
+    return out;
+  }
+  // The first stored turnaround remembers the hand. Each earlier turnaround
+  // flipped it once. Drills saved before start was stored can be reopened.
+  function startFromSegments(segments) {
+    var prior = 0;
+    var list = segments || [];
+    var i;
+    for (i = 0; i < list.length; i++) {
+      var seg = list[i];
+      if (!seg || Number(seg.angle) !== 180) continue;
+      if (seg.side !== 'left' && seg.side !== 'right') {
+        prior++;
+        continue;
+      }
+      var side = seg.side;
+      while (prior > 0) {
+        side = oppositeSide(side);
+        prior--;
+      }
+      return side;
+    }
+    return 'left';
+  }
+  // Keep the original when the name changed. Otherwise append " (edited)",
+  // shortening the front so the result still fits in 80 characters.
+  function editedName(original, typed) {
+    var name = trim(typed);
+    var base = trim(original);
+    if (name !== base) return name;
+    var suffix = ' (edited)';
+    var next = name + suffix;
+    if (next.length > 80) next = name.slice(0, 80 - suffix.length).replace(/\s+$/, '') + suffix;
+    return trim(next);
+  }
+  function round6(value) {
+    return Math.round(value * 1000000) / 1000000;
+  }
+  function clampCone(x, y) {
+    var box = bounds();
+    var cx = Math.min(box.maxX, Math.max(box.minX, x));
+    var cy = Math.min(box.maxY, Math.max(box.minY, y));
+    return { x: round6(cx), y: round6(cy) };
+  }
+  function coneByNumber(cones, n) {
+    var i;
+    var list = cones || [];
+    for (i = 0; i < list.length; i++) {
+      if (list[i] && list[i].n === n) return list[i];
+    }
+    return null;
+  }
+  // Angles and sides for the path currently on the grid. Null when a corner
+  // has no direction (two cones in the same spot).
+  function annotateSegments(cones, segments, startSide) {
+    var list = segments || [];
+    if (!list.length) return [];
+    var pts = [];
+    var first = coneByNumber(cones, list[0].from);
+    if (!first) return null;
+    pts.push(first);
+    var i;
+    for (i = 0; i < list.length; i++) {
+      var next = coneByNumber(cones, list[i].to);
+      if (!next) return null;
+      pts.push(next);
+    }
+    var sides = turnSides(pts, startSide);
+    var out = [];
+    for (i = 0; i < list.length; i++) {
+      var seg = list[i];
+      var turn = i === 0 ? { degrees: 0, side: null } : sides[i - 1];
+      if (!turn || turn.degrees == null) return null;
+      out.push({
+        from: seg.from,
+        to: seg.to,
+        distance: seg.distance,
+        distanceUnit: seg.distanceUnit,
+        angle: turn.degrees,
+        side: turn.side,
+        event: seg.event || ''
+      });
+    }
+    return out;
+  }
+  // Rebuild cone spots from the typed distances and the turn sides.
+  // The first step runs along +x. Later steps turn by the stored angle.
+  // A cone that is visited again keeps the spot it was given the first time.
+  // The figure is then centered on the inner field. scaled is true when the
+  // true distances do not fit in that field.
+  function layoutDrill(cones, segments, startSide) {
+    var start = normalizeStart(startSide);
+    var source = Array.isArray(cones) ? cones : [];
+    if (!segments || !segments.length) {
+      var kept = [];
+      source.forEach(function (cone) {
+        if (!cone || !finite(cone.x) || !finite(cone.y)) return;
+        var spot = clampCone(cone.x, cone.y);
+        kept.push({ n: cone.n, x: spot.x, y: spot.y });
+      });
+      kept.sort(function (a, b) { return a.n - b.n; });
+      return { cones: kept, segments: [], start: start, scaled: false };
+    }
+    var annotated = annotateSegments(source, segments, start);
+    if (!annotated) return null;
+    var pos = {};
+    var heading = 0;
+    pos[annotated[0].from] = { x: 0, y: 0 };
+    var s;
+    for (s = 0; s < annotated.length; s++) {
+      var seg = annotated[s];
+      var deg = seg.angle;
+      if (deg > 0 && seg.side === 'left') heading += deg * Math.PI / 180;
+      else if (deg > 0 && seg.side === 'right') heading -= deg * Math.PI / 180;
+      var yards = toYards(seg.distance, seg.distanceUnit);
+      var from = pos[seg.from];
+      if (!from || yards == null) return null;
+      if (!Object.prototype.hasOwnProperty.call(pos, seg.to)) {
+        pos[seg.to] = {
+          x: from.x + yards * Math.cos(heading),
+          y: from.y + yards * Math.sin(heading)
+        };
+      } else {
+        var dx = pos[seg.to].x - from.x;
+        var dy = pos[seg.to].y - from.y;
+        if (dx !== 0 || dy !== 0) heading = Math.atan2(dy, dx);
+      }
+    }
+    var keys = Object.keys(pos);
+    var minX = Infinity;
+    var maxX = -Infinity;
+    var minY = Infinity;
+    var maxY = -Infinity;
+    keys.forEach(function (key) {
+      minX = Math.min(minX, pos[key].x);
+      maxX = Math.max(maxX, pos[key].x);
+      minY = Math.min(minY, pos[key].y);
+      maxY = Math.max(maxY, pos[key].y);
+    });
+    var bw = maxX - minX;
+    var bh = maxY - minY;
+    var box = bounds();
+    var availW = box.maxX - box.minX;
+    var availH = box.maxY - box.minY;
+    var fit = 1;
+    if (bw > availW + EDGE || bh > availH + EDGE) {
+      var sx = bw > EDGE ? availW / bw : 1;
+      var sy = bh > EDGE ? availH / bh : 1;
+      fit = Math.min(sx, sy);
+      if (fit < 1) fit *= 0.999;
+    }
+    var cx = (minX + maxX) / 2;
+    var cy = (minY + maxY) / 2;
+    var destX = (box.minX + box.maxX) / 2;
+    var destY = (box.minY + box.maxY) / 2;
+    var placed = keys.map(function (key) {
+      var spot = clampCone(destX + (pos[key].x - cx) * fit, destY + (pos[key].y - cy) * fit);
+      return { n: Number(key), x: spot.x, y: spot.y };
+    });
+    placed.sort(function (a, b) { return a.n - b.n; });
+    return { cones: placed, segments: annotated, start: start, scaled: fit < 1 };
+  }
 
   var api = {
     GRID_LENGTH_YD: GRID_LENGTH_YD,
@@ -154,7 +351,12 @@
     turn: turn,
     turnsAlong: turnsAlong,
     scale: scale,
-    toPixels: toPixels
+    toPixels: toPixels,
+    turnSides: turnSides,
+    startFromSegments: startFromSegments,
+    editedName: editedName,
+    annotateSegments: annotateSegments,
+    layoutDrill: layoutDrill
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.WBDrillMath = api;

@@ -1,4 +1,4 @@
-/* Coach Trainer App. Hash routes: #/ (signed-out landing; signed-in default is Account)  |  #/signin  |  #/join  |  #/forgot  |  #/reset  |  #/subscriptions  |  #/workouts  |  #/w/<id>  |  #/w/<id>/ex/<exId or new>  |  #/play/<id>  |  #/view/<id>  |  #/programs  |  #/tracking  |  #/tracking/client/<id>  |  #/tracking/dashboard  |  #/tracking/dashboard/client/<id>  |  #/tracking/dashboard/share/<id>  |  #/history  |  #/history/<key>  |  #/history/session/<id>  |  #/history/client/<id>/<key>  |  #/history/client/<id>/session/<id>  |  #/messages  |  #/messages/<id>  |  #/hub  |  #/hub/new  |  #/hub/<id>  |  #/hub/find  |  #/hub/requests  |  #/circuits  |  #/circuits/new  |  #/circuits/<id>  |  #/circuits/<id>/run  |  #/drills/<id>/setup  |  #/drills/<id>/view  |  #/drills/<id>/run  |  #/send  |  #/received  |  #/account  |  #/account/settings  |  #/account/client/<id>  |  #/admin
+/* Coach Trainer App. Hash routes: #/ (signed-out landing; signed-in default is Account)  |  #/signin  |  #/join  |  #/forgot  |  #/reset  |  #/subscriptions  |  #/workouts  |  #/w/<id>  |  #/w/<id>/ex/<exId or new>  |  #/play/<id>  |  #/view/<id>  |  #/programs  |  #/tracking  |  #/tracking/client/<id>  |  #/tracking/dashboard  |  #/tracking/dashboard/client/<id>  |  #/tracking/dashboard/share/<id>  |  #/history  |  #/history/<key>  |  #/history/session/<id>  |  #/history/client/<id>/<key>  |  #/history/client/<id>/session/<id>  |  #/messages  |  #/messages/<id>  |  #/hub  |  #/hub/new  |  #/hub/<id>  |  #/hub/find  |  #/hub/requests  |  #/circuits  |  #/circuits/new  |  #/circuits/<id>  |  #/circuits/<id>/run  |  #/drills/new  |  #/drills/<id>/setup  |  #/drills/<id>/view  |  #/drills/<id>/run  |  #/send  |  #/received  |  #/account  |  #/account/settings  |  #/account/client/<id>  |  #/admin
    A signed-out visit with no hash shows the public landing page. A signed-in visit with no hash, #, or #/ opens Account. */
 (function () {
   'use strict';
@@ -2072,7 +2072,7 @@
         }
         if (page === 'drills') {
           if (!circuitsAllowed(profile)) return renderLevelNote(profile);
-          return openDrillPlaceholder();
+          return openDrillScreen();
         }
         if (page === 'send') {
           if (!levelCan(profile, 'send')) return renderLevelNote(profile);
@@ -2859,6 +2859,7 @@
     if (window.WBSharing) shareState = WBSharing.initialState();
     if (window.WBPlayer && WBPlayer.unmount) WBPlayer.unmount();
     if (window.WBCircuits && WBCircuits.stop) WBCircuits.stop();
+    if (window.WBDrills && WBDrills.stop) WBDrills.stop();
     if (window.WBCircuitSession && WBCircuitSession.stop) WBCircuitSession.stop();
     if (window.WBPreview && WBPreview.unmount) WBPreview.unmount();
     syncHeaderSignOut();
@@ -6878,7 +6879,14 @@
     } else if (page === 'tracking' || page === 'history') addFiles(files, TRACK_FILES);
     else if (page === 'programs' || page === 'preview') addFiles(files, PREVIEW_FILES);
     else if (page === 'circuits') addFiles(files, CIRCUIT_FILES);
-    else if (page === 'drills' || page === 'workouts' || page === 'w' || page === 'play' || page === 'view' || page === 'send' || page === 'received') {
+    else if (page === 'drills') {
+      var drillBits = hashBody().split('/');
+      if (drillBits[1] === 'new' || drillBits[2] === 'setup') {
+        addFiles(files, ['drill-math.js', 'drills.js']);
+        addFiles(styles, ['drills.css']);
+      }
+    }
+    else if (page === 'workouts' || page === 'w' || page === 'play' || page === 'view' || page === 'send' || page === 'received') {
       addFiles(files, WORKOUT_FILES);
       if (page === 'view') addFiles(files, PREVIEW_FILES);
     }
@@ -6927,6 +6935,7 @@
     window.WBSends && WBSends.stop();
     window.WBCircuitSession && WBCircuitSession.stop();
     window.WBCircuits && WBCircuits.stop();
+    window.WBDrills && WBDrills.stop();
     window.WBPreview && WBPreview.unmount();
     document.body.classList.remove('playing');
     var need = pageNeeds();
@@ -8301,7 +8310,53 @@
     if (!id) return;
     go('#/drills/' + encodeURIComponent(id) + '/' + mode);
   }
-  // Edit opens Setup with the drill id. View and Run use the same placeholder until Setup lands.
+  function rememberDrill(row) {
+    if (!row || !row.id) return;
+    var next = (drillRows || []).filter(function (item) { return item && String(item.id) !== String(row.id); });
+    next.push(row);
+    drillRows = sortDrillRows(next);
+  }
+  // Edit opens Setup. View and Run stay on the placeholder until those screens land.
+  function openDrillScreen() {
+    var parts = hashBody().split('/');
+    var id = '';
+    try { id = decodeURIComponent(parts[1] || ''); } catch (e) { id = parts[1] || ''; }
+    var creating = id === 'new';
+    var mode = creating ? 'setup' : (parts[2] || '');
+    if (!creating && (!id || (mode !== 'setup' && mode !== 'view' && mode !== 'run'))) return goWorkouts();
+    if (!creating && mode !== 'setup') return openDrillPlaceholder();
+    backBtn.hidden = false;
+    app.onclick = null;
+    app.oninput = null;
+    app.onchange = null;
+    if (!window.WBDrills) {
+      titleEl.textContent = creating ? 'New drill' : 'Drill';
+      app.innerHTML = '<p class="mute" id="drill-setup" data-drill-mode="setup">Drill setup is not available yet.</p>';
+      syncChrome();
+      return;
+    }
+    WBDrills.mount({
+      app: app,
+      titleEl: titleEl,
+      go: go,
+      toast: toast,
+      row: creating ? null : drillById(id),
+      id: creating ? '' : id,
+      saveDrill: function (payload) {
+        if (!window.WBAuth || !WBAuth.saveDrill) return Promise.reject(new Error('Saved drills are not available yet.'));
+        return WBAuth.saveDrill(payload);
+      },
+      onSaved: function (saved) {
+        rememberDrill(saved);
+        go('#/drills/' + encodeURIComponent(saved.id) + '/setup');
+      },
+      loadDrill: function (drillId) {
+        var known = drillById(drillId);
+        if (known) return Promise.resolve(known);
+        return readDrills().then(function () { return drillById(drillId) || null; });
+      }
+    });
+  }
   function openDrillPlaceholder() {
     var parts = hashBody().split('/');
     var id = '';
@@ -8451,8 +8506,7 @@
           levelNoteOn = true;
           return renderList();
         }
-        toast('Speed Skills — Coming soon');
-        return;
+        return go('#/drills/new');
       }
       if (a === 'send') {
         if (!levelCan(cachedProfile, 'send')) { levelNoteOn = true; return renderList(); }
