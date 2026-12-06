@@ -15,6 +15,31 @@
   // Pinned self-hosted build: vendor/supabase.js is @supabase/supabase-js 2.119.0.
   // Loaded from this site. Do not swap it for a copy pulled from a CDN.
   var client = null, authWatchers = [];
+  var avatarMemo = {};
+  var avatarFlight = {};
+  var AVATAR_OK_MS = 50 * 60 * 1000;
+  var AVATAR_MISS_MS = 15000;
+  function avatarLookup(path) {
+    path = String(path || '');
+    if (!path) return null;
+    var hit = avatarMemo[path];
+    if (!hit) return null;
+    if (Date.now() - hit.at > hit.ttl) {
+      delete avatarMemo[path];
+      return null;
+    }
+    return hit.url;
+  }
+  function rememberAvatar(path, url) {
+    path = String(path || '');
+    if (!path) return;
+    avatarMemo[path] = { url: url || '', at: Date.now(), ttl: url ? AVATAR_OK_MS : AVATAR_MISS_MS };
+  }
+  function forgetAvatar(path) {
+    if (!path) { avatarMemo = {}; return; }
+    delete avatarMemo[String(path)];
+    delete avatarFlight[String(path)];
+  }
   var Mem = root.WBMembership;
   // Snapshot the URL before app.js routing can replace the hash. Recovery links
   // arrive as ?code= (PKCE), #access_token&type=recovery, or token_hash&type=recovery.
@@ -46,6 +71,8 @@
   }
   var PROFILE_FULL = 'id,email,membership,intended_plan,display_name,city,state,online_only,bio,avatar_path';
   var PROFILE_BASE = 'id,email,membership,intended_plan';
+  var PROFILE_EXTRA = 'verified_until,access_approved,listed,service_type,billing_status,stripe_customer_id,complimentary,beta_locked,plan_ended_at,cancel_at,trainer_left_grace_until';
+  var PROFILE_WIDE = PROFILE_FULL + ',' + PROFILE_EXTRA;
   function userOf(session) { return session && session.user ? session.user : null; }
   function profileColumnMissing(err) {
     var msg = String((err && (err.message || err.details || err.hint || err.code)) || '');
@@ -230,6 +257,45 @@
       }
       if (res.data) return withReady(res.data, true);
       return insertProfile(c, user, true);
+    });
+  }
+  function applyWide(data) {
+    var row = withReady(data, true);
+    if (!Object.prototype.hasOwnProperty.call(row, 'access_approved')) row.access_approved = null;
+    row.listed = !!data.listed;
+    row.service_type = data.service_type || null;
+    applyBilling(row, data);
+    row.trainer_left_grace_until = data.trainer_left_grace_until || null;
+    row.verified_until = data.verified_until || null;
+    return row;
+  }
+  function attachProfileExtras(c, userId, row) {
+    return Promise.all([
+      withVerified(c, userId, row),
+      withAccess(c, userId, row),
+      withListing(c, userId, row),
+      withBilling(c, userId, row),
+      withGrace(c, userId, row)
+    ]).then(function () { return row; });
+  }
+  function wideReadFailed(err) {
+    if (profileColumnMissing(err)) return true;
+    var code = String((err && err.code) || '');
+    var msg = String((err && (err.message || err.details || err.hint)) || '');
+    return code === '42703' || code === 'PGRST204' || /schema cache/i.test(msg);
+  }
+  function loadProfileRow(c, user) {
+    return c.from('profiles').select(PROFILE_WIDE).eq('id', user.id).maybeSingle().then(function (res) {
+      if (res.error) {
+        if (!wideReadFailed(res.error)) throw res.error;
+        return ensureProfile(c, user).then(function (row) {
+          return attachProfileExtras(c, user.id, row);
+        });
+      }
+      if (res.data) return applyWide(res.data);
+      return insertProfile(c, user, true).then(function (row) {
+        return attachProfileExtras(c, user.id, row);
+      });
     });
   }
   function profileSaveError(err) {
@@ -593,17 +659,7 @@
           if (res.error) throw res.error;
           var user = userOf(res.data.session);
           if (!user) return null;
-          return ensureProfile(c, user).then(function (row) {
-            return withVerified(c, user.id, row).then(function (ready) {
-              return withAccess(c, user.id, ready);
-            }).then(function (ready) {
-              return withListing(c, user.id, ready);
-            }).then(function (ready) {
-              return withBilling(c, user.id, ready);
-            }).then(function (ready) {
-              return withGrace(c, user.id, ready);
-            });
-          });
+          return loadProfileRow(c, user);
         });
       });
     },
@@ -671,6 +727,7 @@
             cacheControl: '3600'
           }).then(function (up) {
             if (up.error) throw up.error;
+            forgetAvatar(path);
             return path;
           });
         });
@@ -802,13 +859,32 @@
     avatarUrl: function (path) {
       path = String(path || '');
       if (!path) return Promise.resolve('');
-      return db().then(function (c) {
+      var known = avatarLookup(path);
+      if (known != null) return Promise.resolve(known);
+      if (avatarFlight[path]) return avatarFlight[path];
+      var job = db().then(function (c) {
         return c.storage.from('avatars').createSignedUrl(path, 60 * 60);
       }).then(function (res) {
-        if (!res || res.error || !res.data) return '';
-        return res.data.signedUrl || res.data.signedURL || '';
-      }, function () { return ''; });
+        var url = (!res || res.error || !res.data) ? '' : (res.data.signedUrl || res.data.signedURL || '');
+        rememberAvatar(path, url);
+        delete avatarFlight[path];
+        return url;
+      }, function () {
+        rememberAvatar(path, '');
+        delete avatarFlight[path];
+        return '';
+      });
+      avatarFlight[path] = job;
+      return job;
     },
+    avatarUrlSync: function (path) {
+      var known = avatarLookup(String(path || ''));
+      return known == null ? '' : known;
+    },
+    avatarKnown: function (path) {
+      return avatarLookup(String(path || '')) != null;
+    },
+    forgetAvatarUrl: function (path) { forgetAvatar(path); },
     myVerifications: function () {
       return db().then(function (c) {
         return c.auth.getSession().then(function (res) {

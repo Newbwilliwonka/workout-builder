@@ -33,10 +33,12 @@
   function authorOf(row) {
     row = row || {};
     var nested = row.author || {};
+    var path = nested.avatarPath || nested.avatar_path || row.avatarPath || row.avatar_path || row.authorAvatarPath || '';
     return {
       name: publicName(nested.name != null ? nested.name : row.authorName, nested.role != null ? nested.role : row.authorRole),
       role: roleOf(nested.role != null ? nested.role : row.authorRole),
-      verified: !!(nested.verified != null ? nested.verified : row.authorVerified)
+      verified: !!(nested.verified != null ? nested.verified : row.authorVerified),
+      avatarPath: String(path || '')
     };
   }
   function validatePost(input) {
@@ -132,8 +134,21 @@
     var label = roleOf(role);
     return '<span class="pill blue role" data-role="' + esc(label) + '">' + esc(label) + '</span>';
   }
+  function faceHtml(name, path) {
+    if (root.WBProfile && WBProfile.avatarMarkup) {
+      return WBProfile.avatarMarkup({
+        name: name,
+        path: path || '',
+        initials: initialsOf(name),
+        className: 'av ' + toneOf(name),
+        attrs: ' aria-hidden="true"'
+      });
+    }
+    return '<span class="av ' + toneOf(name) + '" aria-hidden="true">' + esc(initialsOf(name)) + '</span>';
+  }
   function bylineHtml(author) {
-    return '<span class="hub-by"><span class="av ' + toneOf(author.name) + '" aria-hidden="true">' + esc(initialsOf(author.name)) + '</span><span class="name">' + nameHtml(author) + '</span>' + badgeHtml(author.role) + '</span>';
+    author = author || {};
+    return '<span class="hub-by">' + faceHtml(author.name, author.avatarPath) + '<span class="name">' + nameHtml(author) + '</span>' + badgeHtml(author.role) + '</span>';
   }
   function newId() {
     var c = (root && root.crypto) || (typeof crypto !== 'undefined' ? crypto : null);
@@ -180,7 +195,7 @@
       h += '<span class="row hub-line"><span class="name">' + esc(row.title || '') + '</span>';
       h += '<span class="mute hub-when">' + esc(whenLabel(row.activityAt || row.createdAt)) + '</span></span>';
       h += '<span class="hub-body">' + esc(previewText(row.body)) + '</span>';
-      h += '<span class="hub-by"><span class="av ' + toneOf(author.name) + '" aria-hidden="true">' + esc(initialsOf(author.name)) + '</span>';
+      h += '<span class="hub-by">' + faceHtml(author.name, author.avatarPath);
       h += '<b>' + nameHtml(author) + '</b>' + badgeHtml(author.role);
       h += '<span class="hub-reply-meta"><span class="mute">' + esc(replyLabel(row.replyCount)) + '</span>';
       var unread = Math.max(0, Number(row.unreadReplies) || 0);
@@ -260,12 +275,13 @@
     return h;
   }
   function personBits(row) {
-    var author = authorOf({
-      authorName: row && (row.name != null ? row.name : row.authorName),
-      authorRole: row && (row.role != null ? row.role : row.authorRole),
-      authorVerified: row && (row.verified != null ? row.verified : row.authorVerified)
+    row = row || {};
+    return authorOf({
+      authorName: row.name != null ? row.name : row.authorName,
+      authorRole: row.role != null ? row.role : row.authorRole,
+      authorVerified: row.verified != null ? row.verified : row.authorVerified,
+      avatarPath: row.avatarPath || row.avatar_path || ''
     });
-    return author;
   }
   function distanceLabel(row) {
     if (!row || (row.distanceMiles == null && row.distance == null)) return '';
@@ -409,7 +425,7 @@
       var person = personBits(row);
       var note = clean(row.note || '');
       var h = '<article class="card" data-request-card="' + esc(row.id) + '">';
-      h += '<div class="row" style="width:100%;margin:0"><span class="av ' + toneOf(person.name) + '" aria-hidden="true">' + esc(initialsOf(person.name)) + '</span>';
+      h += '<div class="row" style="width:100%;margin:0">' + faceHtml(person.name, person.avatarPath);
       h += '<div class="grow"><b>' + nameHtml(person) + '</b> ' + badgeHtml(person.role);
       if (note) h += '<div class="mute">' + esc(note) + '</div>';
       h += '</div></div>';
@@ -489,17 +505,32 @@
     ctx.app.innerHTML = '<div class="errs" id="hub-error">' + esc(msg) + '</div>';
     ctx.app.onclick = null;
   }
+  function warmFaces(paths) {
+    if (root.WBProfile && WBProfile.warmAvatars) return WBProfile.warmAvatars(paths);
+    return Promise.resolve();
+  }
   function showList(rows, viewer, requestCount) {
-    if (!ctx) return;
-    editingReply = '';
-    ctx.titleEl.textContent = 'Trainer Hub';
-    ctx.backBtn.hidden = true;
-    ctx.app.innerHTML = listHtml(rows || [], {
-      finder: !!(viewer && viewer.finder),
-      inbox: !!(viewer && viewer.inbox),
-      requestCount: requestCount
+    if (!ctx) return Promise.resolve();
+    var seq = listSeq;
+    var myGen = gen;
+    var paths = [];
+    (rows || []).forEach(function (row) {
+      var author = authorOf(row);
+      if (author.avatarPath) paths.push(author.avatarPath);
     });
-    ctx.app.onclick = onClick;
+    return warmFaces(paths).then(function () {
+      if (!ctx || myGen !== gen || seq !== listSeq) return;
+      editingReply = '';
+      ctx.titleEl.textContent = 'Trainer Hub';
+      ctx.backBtn.hidden = true;
+      ctx.app.innerHTML = listHtml(rows || [], {
+        finder: !!(viewer && viewer.finder),
+        inbox: !!(viewer && viewer.inbox),
+        requestCount: requestCount
+      });
+      ctx.app.onclick = onClick;
+      if (root.WBProfile) WBProfile.fillAvatars(ctx.app);
+    });
   }
   function showComposer(post) {
     if (!ctx) return;
@@ -512,13 +543,35 @@
     var box = document.getElementById('hub-body');
     if (box) box.oninput = function () { postAttempt = null; };
   }
+  function threadFacePaths(post, replies) {
+    var paths = [];
+    var author = authorOf(post);
+    if (author.avatarPath) paths.push(author.avatarPath);
+    (replies || []).forEach(function (reply) {
+      var who = authorOf(reply);
+      if (who.avatarPath) paths.push(who.avatarPath);
+    });
+    return paths;
+  }
+  function holdInitials(scope) {
+    if (!scope || !scope.querySelectorAll) return;
+    var nodes = scope.querySelectorAll('[data-avatar-fallback]');
+    Array.prototype.forEach.call(nodes, function (node) {
+      if (node.querySelector && node.querySelector('img')) return;
+      var letters = node.getAttribute('data-avatar-fallback') || '';
+      if (letters && !node.textContent) node.textContent = letters;
+    });
+  }
   function showThread(post, replies) {
-    if (!ctx) return;
+    if (!ctx || !post) return;
     openCache = { id: post.id, post: post, replies: replies || [] };
+    var myGen = gen;
+    var postId = post.id;
     ctx.titleEl.textContent = 'Trainer Hub';
     ctx.backBtn.hidden = false;
     ctx.app.innerHTML = postHtml(post, replies || [], editingReply);
     ctx.app.onclick = onClick;
+    holdInitials(ctx.app);
     var box = document.getElementById('hub-reply');
     if (box) {
       box.value = replyDrafts[post.id] || '';
@@ -527,6 +580,10 @@
         replyAttempt = null;
       };
     }
+    warmFaces(threadFacePaths(post, replies)).then(function () {
+      if (!ctx || myGen !== gen || !openCache || openCache.id !== postId) return;
+      if (root.WBProfile && WBProfile.fillAvatars) WBProfile.fillAvatars(ctx.app);
+    });
   }
   function paintThread() {
     if (!openCache) return;
@@ -622,15 +679,26 @@
     return !!(ctx && myGen === gen && seq === findSeq && onFindList());
   }
   function paintFind(result) {
-    if (!ctx) return;
+    if (!ctx) return Promise.resolve();
+    var seq = findSeq;
+    var myGen = gen;
     if (result && result.trainers && result.trainers.length) findCache = result;
     else if (result && result.mode === 'online') findCache = result;
-    ctx.titleEl.textContent = 'Find a trainer';
-    ctx.backBtn.hidden = false;
-    ctx.app.innerHTML = findResultsHtml(result || {});
-    ctx.app.onclick = onClick;
-    var form = document.getElementById('find-near-form');
-    if (form) form.onsubmit = function (e) { e.preventDefault(); searchNearCity(); };
+    var paths = [];
+    ((result && result.trainers) || []).forEach(function (row) {
+      var person = personBits(row);
+      if (person.avatarPath) paths.push(person.avatarPath);
+    });
+    return warmFaces(paths).then(function () {
+      if (!ctx || myGen !== gen || seq !== findSeq) return;
+      ctx.titleEl.textContent = 'Find a trainer';
+      ctx.backBtn.hidden = false;
+      ctx.app.innerHTML = findResultsHtml(result || {});
+      ctx.app.onclick = onClick;
+      if (root.WBProfile) WBProfile.fillAvatars(ctx.app);
+      var form = document.getElementById('find-near-form');
+      if (form) form.onsubmit = function (e) { e.preventDefault(); searchNearCity(); };
+    });
   }
   function showFind() {
     var auth = root.WBAuth;
