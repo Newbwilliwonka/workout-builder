@@ -2018,8 +2018,13 @@
     }
     if (!circuitQueueWaiting(userId)) return;
     loadFiles(['circuit-history.js']).then(function () {
-      if (window.WBCircuitHistory) WBCircuitHistory.flush(userId);
-    }, function () {});
+      var nowP = WBAuth.session ? WBAuth.session() : Promise.resolve(null);
+      return Promise.resolve(nowP).then(function (now) {
+        var nowId = now && now.user && now.user.id;
+        if (!nowId || String(nowId) !== String(userId)) return;
+        if (window.WBCircuitHistory) WBCircuitHistory.flush(userId);
+      });
+    }).then(null, function () {});
   }
   function openSignedIn(token, requested, page) {
     var sessionP = WBAuth.session ? WBAuth.session() : Promise.resolve(null);
@@ -6811,18 +6816,29 @@
     if (styleDone[href]) return Promise.resolve();
     if (styleJobs[href]) return styleJobs[href];
     var job = new Promise(function (resolve, reject) {
+      var settled = false;
+      var timer = 0;
       var link = document.createElement('link');
-      link.rel = 'stylesheet';
-      link.href = href;
-      link.onload = function () {
+      function succeed() {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
         styleDone[href] = true;
         resolve();
-      };
-      link.onerror = function () {
+      }
+      function fail() {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
         delete styleJobs[href];
         if (link.parentNode) link.parentNode.removeChild(link);
         reject(new Error('Could not load ' + href));
-      };
+      }
+      link.rel = 'stylesheet';
+      link.href = href;
+      link.onload = succeed;
+      link.onerror = fail;
+      timer = setTimeout(fail, 8000);
       document.head.appendChild(link);
     });
     styleJobs[href] = job;
