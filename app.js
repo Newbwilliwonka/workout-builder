@@ -8407,8 +8407,12 @@
     return '<div class="seg' + (cls ? ' ' + cls : '') + '">' + opts.map(function (o) { return '<button type="button" data-seg="' + key + '" data-v="' + o[0] + '" class="' + (o[0] === cur ? 'on' : '') + '">' + o[1] + '</button>'; }).join('') + '</div>';
   }
   function numIn(bind, val, ph, step, req) {
-    var mode = step ? 'decimal' : 'numeric';
-    return '<input type="text" inputmode="' + mode + '" data-clear="1"' + (req ? ' data-req="1"' : '') + ' data-b="' + bind + '" value="' + esc(val) + '" placeholder="' + esc(ph || '') + '" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"' + (step ? '' : ' pattern="[0-9]*"') + '>';
+    var weight = !!step;
+    var mode = weight ? 'decimal' : 'numeric';
+    var extra = weight ? '' : ' maxlength="2" pattern="[0-9]*"';
+    var label = ph ? ' aria-label="' + esc(ph) + '"' : '';
+    var placeholder = (!weight && ph && ph.length <= 4) ? ' placeholder="' + esc(ph) + '"' : '';
+    return '<input class="' + (weight ? 'wbox' : 'nbox') + '" type="text" inputmode="' + mode + '" data-clear="1"' + (req ? ' data-req="1"' : '') + ' data-b="' + bind + '" value="' + esc(val) + '"' + label + placeholder + ' autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"' + extra + '>';
   }
   function deciIn(bind, val, label) {
     return '<input class="deci" type="text" inputmode="decimal" data-clear="1" data-b="' + bind + '" value="' + esc(val == null ? '' : val) + '" aria-label="' + esc(label) + '" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">';
@@ -8417,9 +8421,10 @@
     var d = dis ? ' disabled' : '', off = dis ? ' is-off' : '';
     var open = dis ? '' : ' data-clear="1"' + (req ? ' data-req="1"' : '');
     var attrs = ' type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"' + open;
+    var hint = note === false ? '' : '<span class="mute time-hint">' + (note || 'mm:ss') + '</span>';
     return '<div class="time' + off + '">' +
       '<input maxlength="2"' + attrs + ' data-b="' + prefix + '.' + mk + '" value="' + esc(c[mk]) + '" placeholder="min"' + d + '><span>:</span>' +
-      '<input maxlength="2"' + attrs + ' data-b="' + prefix + '.' + sk + '" value="' + esc(c[sk]) + '" placeholder="sec"' + d + '><span class="mute" style="font-size:14px;font-weight:400">' + (note || 'mm:ss') + '</span></div>';
+      '<input maxlength="2"' + attrs + ' data-b="' + prefix + '.' + sk + '" value="' + esc(c[sk]) + '" placeholder="sec"' + d + '>' + hint + '</div>';
   }
   function lapQuantity(v) {
     var n = M.num(v);
@@ -8467,7 +8472,7 @@
     });
   }
   function filterSelect(id, label, value, options) {
-    var h = '<select id="' + id + '" aria-label="' + esc(label) + '"><option value="">' + esc(label) + '</option>';
+    var h = '<label for="' + id + '">' + esc(label) + '</label><select id="' + id + '" aria-label="' + esc(label) + '"><option value="">Any</option>';
     (options || []).forEach(function (o) {
       h += '<option value="' + esc(o) + '"' + (o === value ? ' selected' : '') + '>' + esc(o) + '</option>';
     });
@@ -8607,7 +8612,7 @@
   function libSearchInside(e) {
     var t = e && e.target && e.target.closest ? e.target : null;
     if (!t) return false;
-    return !!(t.closest('#lib-q') || t.closest('#lib-results') || t.closest('.lib-filters') || t.closest('#lib-still'));
+    return !!(t.closest('#lib-q') || t.closest('#lib-results') || t.closest('.lib-filters') || t.closest('#lib-still') || t.closest('.lib-search') || t.closest('.lib-picks') || t.closest('#lib-sheet'));
   }
   function closeLibStill() {
     var el = document.getElementById('lib-still');
@@ -8724,8 +8729,8 @@
         var el = document.getElementById(id);
         if (!el) return;
         var opts = [libFilters.bodyParts, libFilters.equipment, libFilters.targets][i];
-        var cur = el.value, label = el.getAttribute('aria-label') || '';
-        var html = '<option value="">' + esc(label) + '</option>';
+        var cur = el.value;
+        var html = '<option value="">Any</option>';
         opts.forEach(function (o) { html += '<option value="' + esc(o) + '"' + (o === cur ? ' selected' : '') + '>' + esc(o) + '</option>'; });
         el.innerHTML = html;
       });
@@ -8951,66 +8956,117 @@
     collapseLibResults();
     e.preventDefault();
   });
+  function magSvg() {
+    return '<svg class="lib-mag" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.25" fill="none" stroke="currentColor" stroke-width="2"></circle><path d="M16.2 16.2 L20.5 20.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg>';
+  }
+  function filterSvg() {
+    return '<svg class="lib-filter-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6h16l-6 7.2V19l-4-2v-3.8L4 6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"></path></svg>';
+  }
+  function filterChip(kind, value) {
+    return '<span class="lib-chip">' + esc(value) + '<button type="button" class="lib-x" data-a="clearfilter" data-k="' + kind + '" aria-label="Clear ' + esc(value) + '">×</button></span>';
+  }
+  function libraryBar(d) {
+    var open = !!d.libSheet;
+    var picks = [];
+    if (d.libEquip) picks.push(filterChip('equip', d.libEquip));
+    if (d.libTarget) picks.push(filterChip('target', d.libTarget));
+    var chips = '';
+    if (picks.length === 1) chips = '<div class="lib-picks"><div class="bundle">' + picks[0] + '</div></div>';
+    else if (picks.length > 1) chips = '<div class="lib-picks"><div class="bundle">' + picks[0] + '</div><div class="bundle-rest"><div class="bundle">' + picks[1] + '</div></div></div>';
+    return '<div class="lib-search">' +
+      '<div class="lib-search-box">' + magSvg() +
+        '<input id="lib-q" aria-label="Search exercises" placeholder="exercise" autocomplete="off" value="' + esc(d.libQuery || '') + '">' +
+      '</div>' +
+      '<button type="button" class="lib-filter-btn' + (open ? ' is-open' : '') + '" data-a="libfilter" aria-expanded="' + (open ? 'true' : 'false') + '" aria-controls="lib-sheet">' +
+        filterSvg() + 'Filter<span class="lib-chev" aria-hidden="true"></span></button></div>' +
+      chips +
+      '<div id="lib-results">' + resultsHtml(d) + '</div>' +
+      '<div class="pv-sheet" id="lib-sheet"' + (open ? '' : ' hidden') + '>' +
+        '<div class="pv-sheet-card lib-filters" role="dialog" aria-modal="true" aria-label="Filters">' +
+          filterSelect('lib-equip', 'Equipment used', d.libEquip, libFilters.equipment) +
+          filterSelect('lib-target', 'Target muscle', d.libTarget, libFilters.targets) +
+          '<button type="button" class="pri" data-a="libdone">Done</button>' +
+        '</div></div>';
+  }
   function renderEditor(w, exId) {
     closeLibStill();
     var isNew = exId === 'new', ex = isNew ? null : w.items.filter(function (x) { return x.id === exId; })[0];
     if (!isNew && !ex) return go('#/w/' + w.id);
     if (!isNew && ex.mode === 'stopwatch') return go('#/w/' + w.id);
-    if (!draft) draft = makeDraft(ex || M.newExercise());
+    if (!draft) {
+      draft = makeDraft(ex || M.newExercise());
+      if (isNew) draft.source = 'library';
+    }
     var d = draft, c = d.cfg[d.mode];
     var ssBlock = d.groupId ? M.blocks(M.withoutStopwatch(w)).filter(function (b) { return b.groupId === d.groupId; })[0] : null;
     var ssNonFinal = !!(ssBlock && ssBlock.items[ssBlock.items.length - 1].id !== d.id);
     titleEl.textContent = isNew ? 'New exercise' : 'Edit exercise'; backBtn.hidden = false;
     var h = '<div class="ex-form">' + (ssBlock && d.mode !== 'cardio' ? '<div class="warn" role="status">Only the final rest period will function in each set of a superset</div>' : '') +
-      seg('source', [['custom', 'Enter manually'], ['library', 'Exercise library']], d.source || 'custom') +
-      (d.source === 'library'
-        ? '<input id="lib-q" aria-label="Search exercises" placeholder="Search exercises" autocomplete="off" value="' + esc(d.libQuery || '') + '">' +
-          '<div class="lib-filters">' +
-            filterSelect('lib-equip', 'Equipment used', d.libEquip, libFilters.equipment) +
-            filterSelect('lib-target', 'Target muscle', d.libTarget, libFilters.targets) +
-          '</div><div id="lib-results">' + resultsHtml(d) + '</div>'
-        : '') +
+      seg('source', [['custom', 'Enter manually'], ['library', 'Exercise library']], d.source || 'custom', 'sq') +
+      (d.source === 'library' ? libraryBar(d) : '') +
       '<label>Exercise name</label><input data-b="name" value="' + esc(d.name) + '" placeholder="e.g. Goblet squat" autocomplete="off"' +
       (d.source === 'library' ? '' : ' role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="name-suggest"') + '>' +
       (d.source === 'library' ? '' : '<div id="name-suggest" class="name-suggest" role="listbox" aria-label="Saved exercise names" hidden></div>') +
       (d.source === 'library' && d.libraryId ? '<p class="mute">Library demo is attached.</p>' : '') +
-      '<label>Mode</label>' + seg('mode', [['reps', 'Reps'], ['intervals', 'Intervals'], ['timer', 'Timer'], ['cardio', 'Cardio']], d.mode);
-    function weightFields() {
-      return '<label>Weight</label>' + seg('unit', [['lb', 'lb'], ['kg', 'kg'], ['bodyweight', 'Bodyweight']], d.unit) +
-        (d.unit !== 'bodyweight' ? '<div style="margin-top:8px">' + numIn('wval', d.wval, 'Weight in ' + d.unit + ' (optional)', 'any') + '</div>' : '');
+      '<label>Mode</label>' + seg('mode', [['reps', 'Reps'], ['intervals', 'Intervals'], ['timer', 'Timer'], ['cardio', 'Cardio']], d.mode, 'sq');
+    function col(label, control) {
+      return '<div class="ex-col"><label>' + label + '</label>' + control + '</div>';
     }
-    function setsField(label, hint) {
-      return '<label>' + label + '</label>' + numIn('sets', d.sets, hint, null, true);
+    function bundleLine(parts) {
+      if (!parts.length) return '';
+      if (parts.length === 1) return '<div class="bundle-line"><div class="bundle">' + parts[0] + '</div></div>';
+      var rest = '';
+      for (var i = 1; i < parts.length; i++) rest += '<div class="bundle">' + parts[i] + '</div>';
+      return '<div class="bundle-line"><div class="bundle">' + parts[0] + '</div><div class="bundle-rest">' + rest + '</div></div>';
     }
-    function repsFields(allowStatic) {
-      var o = [['number', 'Number'], ['range', 'Range']]; if (allowStatic) o.push(['static', 'Static hold']);
-      var x = '<label>Reps type' + (allowStatic ? ' <span class="mute" style="font-weight:400">(optional — tap again to clear)</span>' : '') + '</label>' + seg('repsType', o, c.repsType);
-      if (c.repsType === 'number') x += '<label>Reps</label>' + numIn('cfg.count', c.count, 'e.g. 10', null, true);
-      if (c.repsType === 'range') x += '<label>Rep range (min – max)</label><div class="row"><div class="grow">' + numIn('cfg.min', c.min, 'min', null, true) + '</div><span>–</span><div class="grow">' + numIn('cfg.max', c.max, 'max', null, true) + '</div></div>';
-      if (c.repsType === 'static') x += '<p class="mute">Static hold — time only, no rep count.</p>';
-      return x;
+    function rangePair() {
+      return '<div class="pair">' + numIn('cfg.min', c.min, 'min', null, true) + '<span class="pair-dash">–</span>' + numIn('cfg.max', c.max, 'max', null, true) + '</div>';
     }
-    function repsColumn() {
-      if (c.repsType === 'range') return '<label>Rep range</label><div class="row"><div class="grow">' + numIn('cfg.min', c.min, 'min', null, true) + '</div><span>–</span><div class="grow">' + numIn('cfg.max', c.max, 'max', null, true) + '</div></div>';
-      if (c.repsType === 'static') return '<label>Reps</label><p class="mute">Static hold — time only, no rep count.</p>';
-      return '<label>Reps</label>' + numIn('cfg.count', c.count, 'e.g. 10', null, true);
+    function repsCluster(optional) {
+      var o = [['number', 'Number'], ['range', 'Range']];
+      if (optional) o.push(['static', 'Static hold']);
+      var bits = col(optional ? 'Reps type (optional)' : 'Reps type', seg('repsType', o, c.repsType, 'sq seg-fit'));
+      if (c.repsType === 'number') bits += col('Reps', numIn('cfg.count', c.count, 'e.g. 10', null, true));
+      if (c.repsType === 'range') bits += col('Rep range', rangePair());
+      return '<div class="h16">' + bits + '</div>';
+    }
+    function weightCluster() {
+      var bits = '';
+      if (d.unit !== 'bodyweight') bits += col('Weight', numIn('wval', d.wval, 'Weight in ' + d.unit + ' (optional)', 'any'));
+      bits += col('Weight type', seg('unit', [['lb', 'lb'], ['kg', 'kg'], ['bodyweight', 'Bodyweight']], d.unit, 'sq seg-fit'));
+      return '<div class="h16">' + bits + '</div>';
+    }
+    function countCol(label, hint) {
+      return col(label, numIn('sets', d.sets, hint, null, true));
     }
     if (d.mode === 'reps') {
-      h += '<label>Reps type</label>' + seg('repsType', [['number', 'Number'], ['range', 'Range']], c.repsType);
-      h += '<div class="field-row"><div>' + setsField('Sets', 'e.g. 3') + '</div><div>' + repsColumn() + '</div></div>';
-      h += weightFields();
-      h += '<label>Rest time between sets (optional)</label>' + (ssNonFinal ? '<p class="mute">Disabled — not final in a superset</p>' : '') + timeIn('cfg', c, 'rm', 'rs', ssNonFinal);
+      h += bundleLine([countCol('Sets', 'e.g. 3'), repsCluster(false)]);
+      h += bundleLine([weightCluster()]);
+      h += '<label>Rest / set (optional)</label>' + timeIn('cfg', c, 'rm', 'rs', ssNonFinal) + (ssNonFinal ? '<p class="mute">Disabled — not final in a superset</p>' : '');
     } else if (d.mode === 'intervals') {
-      h += setsField('# of intervals', 'e.g. 8') + weightFields();
-      h += '<label>Interval time</label>' + timeIn('cfg', c, 'wm', 'ws', false, true) + repsFields(true);
+      h += bundleLine([
+        countCol('# of intervals', 'e.g. 8'),
+        col('Interval time', timeIn('cfg', c, 'wm', 'ws', false, true))
+      ]);
+      h += bundleLine([weightCluster()]);
+      h += bundleLine([repsCluster(true)]);
     } else if (d.mode === 'timer') {
-      h += setsField('Sets', 'e.g. 3') + weightFields();
-      h += '<label>Work time</label>' + timeIn('cfg', c, 'wm', 'ws', false, true) + '<label>Rest time</label>' + (ssNonFinal ? '<p class="mute">Disabled — not final in a superset</p>' : '') + timeIn('cfg', c, 'rm', 'rs', ssNonFinal, true) + repsFields(true);
+      h += bundleLine([
+        countCol('Sets', 'e.g. 3'),
+        col('Work', timeIn('cfg', c, 'wm', 'ws', false, true, false)),
+        col('Rest', timeIn('cfg', c, 'rm', 'rs', ssNonFinal, true, false) + (ssNonFinal ? '<p class="mute">Disabled — not final in a superset</p>' : ''))
+      ]);
+      h += bundleLine([weightCluster()]);
+      h += bundleLine([repsCluster(true)]);
     } else if (d.mode === 'cardio') {
       h += '<label>Time</label>' + timeIn('cfg', c, 'tm', 'ts', false, true, 'mm:ss · max 99:59');
-      h += '<label>Pace (optional)</label><div class="cd-opt">' + deciIn('cfg.pace', c.pace, 'Pace') + seg('paceUnit', [['mph', 'mph'], ['kph', 'kph']], c.paceUnit) + '</div>';
-      h += '<label>Level (optional)</label><div class="cd-opt">' + deciIn('cfg.level', c.level, 'Level') + seg('levelKind', [['level', 'Level'], ['incline', 'Incline'], ['resistance', 'Resistance']], c.levelKind) + '</div>';
-      h += '<label>RPE (optional · 1–10)</label><div class="cd-opt"><input class="rpe" type="text" inputmode="numeric" data-clear="1" data-b="cfg.rpe" value="' + esc(c.rpe) + '" aria-label="RPE" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><span class="mute">of 10 · how hard it feels</span></div>';
+      h += bundleLine([
+        col('Pace (optional)', '<div class="h8">' + deciIn('cfg.pace', c.pace, 'Pace') + seg('paceUnit', [['mph', 'mph'], ['kph', 'kph']], c.paceUnit, 'sq seg-fit') + '</div>'),
+        col('RPE (optional · 1–10)', '<input class="rpe" type="text" inputmode="numeric" data-clear="1" data-b="cfg.rpe" value="' + esc(c.rpe) + '" aria-label="RPE" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">')
+      ]);
+      h += bundleLine([
+        col('Level (optional)', '<div class="h8">' + deciIn('cfg.level', c.level, 'Level') + seg('levelKind', [['level', 'Level'], ['incline', 'Incline'], ['resistance', 'Resistance']], c.levelKind, 'sq seg-fit') + '</div>')
+      ]);
       h += '<p class="mute">Leave Pace, Level or RPE empty if this machine or workout doesn’t use it. You can change all of them live during the workout.</p>';
     }
     h += '<label>Notes</label><textarea data-b="notes" placeholder="Cues, tempo, equipment…">' + esc(d.notes) + '</textarea>' +
@@ -9082,6 +9138,7 @@
     };
     app.onclick = function (e) {
       if (e.target && e.target.id === 'lib-q') reopenLibResults();
+      if (e.target && e.target.id === 'lib-sheet') { d.libSheet = false; return renderEditor(w, exId); }
       var s = e.target.closest('[data-seg]');
       if (s) {
         var k = s.dataset.seg;
@@ -9101,6 +9158,14 @@
       var b = e.target.closest('[data-a]'); if (!b) return;
       if (b.dataset.a === 'suggest-name') { chooseSuggestedName(b.getAttribute('data-name') || ''); return; }
       if (b.dataset.a === 'suggest-event') { chooseSuggestedEvent(b.getAttribute('data-lap'), b.getAttribute('data-name') || ''); return; }
+      if (b.dataset.a === 'libfilter') { d.libSheet = !d.libSheet; return renderEditor(w, exId); }
+      if (b.dataset.a === 'libdone') { d.libSheet = false; return renderEditor(w, exId); }
+      if (b.dataset.a === 'clearfilter') {
+        if (b.dataset.k === 'equip') d.libEquip = '';
+        else if (b.dataset.k === 'target') d.libTarget = '';
+        scheduleLibSearch(false);
+        return renderEditor(w, exId);
+      }
       if (b.dataset.a === 'cancel') { releasePendingImage(); return go('#/w/' + w.id); }
       if (b.dataset.a === 'libzoom') {
         openLibStill(b.getAttribute('data-src') || '', b.getAttribute('data-name') || '');
@@ -9285,6 +9350,13 @@
         });
         if (evs.length) ex.modeConfig.events = evs;
       }
+    }
+    if (d.mode !== 'cardio' && d.unit !== 'bodyweight') {
+      var wv = String(d.wval == null ? '' : d.wval).trim();
+      var dot = wv.indexOf('.');
+      var weightDigits = dot < 0 ? 0 : wv.length - dot - 1;
+      var weightNum = wv === '' || wv === '.' ? NaN : Number(wv);
+      if (wv && wv.charAt(0) !== '-' && (wv === '.' || !/^\d*\.?\d*$/.test(wv) || weightDigits > 1 || !isFinite(weightNum) || weightNum > 999.9 || Math.abs(weightNum * 10 - Math.round(weightNum * 10)) > 1e-6)) errs.push('Weight must be a whole number or one decimal from 0 to 999.9.');
     }
     if (raw.some(function (v) { var n = M.num(v); return n !== null && n < 0; })) errs.push('Numbers cannot be negative.');
     if (d.mode === 'cardio') {

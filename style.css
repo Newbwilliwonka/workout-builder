@@ -135,6 +135,46 @@ input.is-empty,select.is-empty,textarea.is-empty{border-color:var(--danger);box-
 .lib-filters{display:flex;flex-direction:row;gap:8px;margin-top:8px}
 .lib-filters select{flex:1;min-width:0;appearance:none;background:#fff url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path fill='%236b7280' d='M1 1l5 5 5-5'/></svg>") right 12px center no-repeat;padding-right:28px}
 #lib-q{margin-top:10px}
+.ex-form > label{margin:15px 0 5px;margin-left:0;padding-left:0;text-indent:0}
+.ex-form label{margin-left:0;padding-left:0;text-indent:0}
+.ex-form .seg.sq{border-radius:0;overflow:visible;box-shadow:0 1px 0 rgba(255,255,255,.65) inset,0 1px 2px rgba(17,24,39,.16),0 3px 6px rgba(17,24,39,.10)}
+.ex-form .seg.sq button{border-radius:0}
+.ex-form .seg.sq.seg-fit{width:auto;flex:none}
+.ex-form .seg.sq.seg-fit button{flex:none;padding:0 8px;white-space:nowrap}
+.ex-form .bundle-line{display:flex;align-items:flex-start;margin-top:15px}
+.ex-form .bundle{display:flex;align-items:flex-start;flex:none;min-width:0}
+.ex-form .bundle-rest{flex:1;display:flex;justify-content:space-evenly;align-items:flex-start;min-width:0}
+.ex-form .ex-col{display:flex;flex-direction:column;align-items:flex-start;min-width:0}
+.ex-form .ex-col > label{margin:0 0 5px}
+.ex-form .h8,.ex-form .h16{display:flex;align-items:flex-start}
+.ex-form .h8{gap:8px}
+.ex-form .h16{gap:16px}
+.ex-form .pair{display:flex;align-items:center;gap:4px}
+.ex-form .pair-dash{font-weight:700;line-height:1}
+.ex-form input.nbox,.ex-form input.wbox{height:36px;min-height:36px;text-align:center;font-variant-numeric:tabular-nums}
+.ex-form input.nbox{width:4.5ch;max-width:4.5ch;min-width:4.5ch;padding:0 2px}
+.ex-form input.wbox{width:7ch;max-width:7ch;min-width:7ch;padding:0 4px}
+.ex-form .time{width:auto}
+.ex-form .time input{height:36px;min-height:36px;font-variant-numeric:tabular-nums}
+.ex-form .time-hint{font-size:14px;font-weight:400}
+.ex-form .lib-search{display:flex;align-items:center;gap:8px;margin-top:10px}
+.ex-form .lib-search-box{position:relative;flex:1;min-width:0}
+.ex-form .lib-mag{position:absolute;left:12px;top:50%;width:18px;height:18px;transform:translateY(-50%);color:var(--mute);pointer-events:none;display:block}
+.ex-form #lib-q{margin-top:0;padding-left:38px;border-radius:12px}
+.ex-form .lib-filter-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;width:auto;height:44px;min-height:44px;padding:0 12px;border:1px solid #d1d5db;border-radius:0;background:#fff;color:var(--ink);font-size:15px;font-weight:600;box-shadow:0 1px 0 rgba(255,255,255,.65) inset,0 1px 2px rgba(17,24,39,.16),0 3px 6px rgba(17,24,39,.10)}
+.ex-form .lib-filter-btn.is-open{border-color:var(--pri)}
+.ex-form .lib-filter-ico{width:18px;height:18px;flex:none;display:block}
+.ex-form .lib-chev{width:7px;height:7px;margin-top:-3px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);flex:none}
+.ex-form .lib-picks{display:flex;align-items:flex-start;margin:8px 0 0}
+.ex-form .lib-picks .bundle-rest{flex:1;display:flex;justify-content:space-evenly;align-items:flex-start;min-width:0}
+.ex-form .lib-chip{color:var(--ink);font-size:15px;font-weight:400;line-height:1.2;white-space:nowrap}
+.ex-form button.lib-x{display:inline;width:auto;height:auto;min-height:0;margin:0;padding:0 0 0 4px;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--mute);font-size:15px;font-weight:400;line-height:1}
+#lib-sheet[hidden]{display:none !important}
+#lib-sheet .pv-sheet-card{align-items:flex-start;gap:0}
+#lib-sheet label{margin:12px 0 5px;margin-left:0;padding-left:0;text-indent:0}
+#lib-sheet select{width:100%;align-self:stretch}
+#lib-sheet button.pri{align-self:stretch;width:100%;height:48px;min-height:48px;margin-top:12px}
+body:has(#lib-sheet:not([hidden])) .bar{z-index:45}
 #lib-results, #name-suggest, .event-suggest{margin-top:8px}
 #lib-results:empty, #name-suggest:empty, #name-suggest[hidden], .event-suggest:empty, .event-suggest[hidden]{display:none}
 .lib-hit, .name-hit{display:flex;flex-direction:column;align-items:flex-start;width:100%;text-align:left;background:#fff;border:1px solid #d1d5db;margin-top:6px;padding:10px 12px}
@@ -1190,8 +1230,8 @@ html.legal-page main.legal-main{max-width:720px;margin:0 auto;padding:28px 20px 
 .cd-opt{display:flex;align-items:center;gap:8px}
 .cd-opt .seg{flex:1;min-width:0}
 .cd-opt .seg button{font-size:12px;padding:0 4px}
-.ex-form input.deci{width:8ch;max-width:8ch;flex:0 0 8ch;padding:0 4px;text-align:center;font-variant-numeric:tabular-nums}
-.ex-form input.rpe{width:4.5ch;max-width:4.5ch;flex:0 0 4.5ch;padding:0 2px;text-align:center;font-variant-numeric:tabular-nums}
+.ex-form input.deci{width:8ch;max-width:8ch;flex:0 0 8ch;padding:0 4px;height:36px;min-height:36px;text-align:center;font-variant-numeric:tabular-nums}
+.ex-form input.rpe{width:4.5ch;max-width:4.5ch;min-width:4.5ch;padding:0 2px;height:36px;min-height:36px;text-align:center;font-variant-numeric:tabular-nums}
 .cd-clock{position:relative;border-radius:20px;overflow:hidden;background:radial-gradient(120% 90% at 30% 20%,#1e293b 0%,#0f172a 55%,#020617 100%);box-shadow:inset 0 0 0 1px #1f2937;min-height:220px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:48px 16px 28px}
 .cd .pl-top{position:absolute;top:12px;left:12px;right:12px}
 .cd .pl-ro{position:static;transform:none;font-size:64px;line-height:1}

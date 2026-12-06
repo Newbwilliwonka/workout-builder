@@ -160,6 +160,7 @@ const URL = process.argv[2] || 'http://127.0.0.1:8787/';
   await p.waitForSelector('[data-a=add]');
   await p.click('[data-a=add]');
   await p.waitForSelector('[data-b=name]');
+  await p.click('[data-seg=source][data-v=custom]');
   await p.$eval('[data-b=name]', el => { el.value = ''; });
   await p.type('[data-b=name]', 'Curl');
   await p.click('[data-a=save]');

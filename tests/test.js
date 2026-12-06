@@ -38,9 +38,20 @@ M.save(mem, d); const r = M.load(mem); assert.deepStrictEqual(r, JSON.parse(JSON
 const q = M.buildPlayQueue(r.workouts[0]).slice(0, 6).map(s => r.workouts[0].items.find(x => x.id === s.exerciseId).name + s.set);
 assert.deepStrictEqual(q, ['Squat1', 'Burpee1', 'Squat2', 'Burpee2', 'Squat3', 'Burpee3']);
 // validation
+assert.deepStrictEqual(M.validateExercise(mk({ name: 'x', sets: 99, mode: 'reps', modeConfig: { repsType: 'number', count: 99 } })), []);
+assert.ok(M.validateExercise(mk({ name: 'x', sets: 100 })).some(m => /more than 99/.test(m)));
+assert.ok(M.validateExercise(mk({ name: 'x', mode: 'reps', modeConfig: { repsType: 'number', count: 100 } })).some(m => /more than 99/.test(m)));
+assert.ok(M.validateExercise(mk({ name: 'x', mode: 'reps', modeConfig: { repsType: 'range', min: 8, max: 100 } })).some(m => /more than 99/.test(m)));
 assert.ok(M.validateExercise(mk({ name: 'x', mode: 'reps', modeConfig: { repsType: 'range', min: 12, max: 8 } })).some(m => /less than/.test(m)));
 assert.ok(M.validateExercise(mk({ name: 'x', sets: -1 })).length);
 assert.ok(M.validateExercise(mk({ name: 'x', weight: { unit: 'kg', value: -5 } })).length);
+assert.deepStrictEqual(M.validateExercise(mk({ name: 'x', weight: { unit: 'lb', value: 0.5 } })), []);
+assert.deepStrictEqual(M.validateExercise(mk({ name: 'x', weight: { unit: 'lb', value: 125.5 } })), []);
+assert.deepStrictEqual(M.validateExercise(mk({ name: 'x', weight: { unit: 'lb', value: 125 } })), []);
+assert.deepStrictEqual(M.validateExercise(mk({ name: 'x', weight: { unit: 'lb', value: 999.9 } })), []);
+assert.ok(M.validateExercise(mk({ name: 'x', weight: { unit: 'lb', value: 1000 } })).some(m => /999\.9/.test(m)));
+assert.ok(M.validateExercise(mk({ name: 'x', weight: { unit: 'kg', value: 12.55 } })).some(m => /one decimal/.test(m)));
+assert.ok(M.validateExercise(mk({ name: 'x', weight: { unit: 'kg', value: 22.55 } })).some(m => /one decimal/.test(m)));
 // reorder: move standalone 'Row' up jumps over whole superset
 M.moveExercise(w, w.items[2].id, -1); assert.deepStrictEqual(w.items.map(x => x.name).slice(0, 3), ['Row', 'Squat', 'Burpee']);
 // delete one superset member -> group dissolves
@@ -145,8 +156,29 @@ console.log('MODEL OK');
   await p.goto((process.argv[2] || 'http://127.0.0.1:8787/') + '#/workouts');
   const click = async sel => { await p.click(sel); await new Promise(r => setTimeout(r, 60)); };
   const type = async (b, v) => { await p.$eval(`[data-b="${b}"]`, el => el.value = ''); await p.type(`[data-b="${b}"]`, v); };
+  const weightDraft = await p.evaluate(function () {
+    function run(wval) {
+      var d = WB_makeDraft(WB.newExercise({ name: 'Curl', sets: 3, weight: { unit: 'lb', value: null }, mode: 'reps', modeConfig: { repsType: 'number', count: 8, restSec: 0 } }));
+      d.wval = wval;
+      d.unit = 'lb';
+      d.source = 'custom';
+      var res = WB_buildFromDraft(d);
+      return { errors: res.errors, value: res.ex.weight.value };
+    }
+    return { ok: run('125.5'), whole: run('125'), lead: run('.5'), trail: run('135.'), big: run('1000'), fine: run('12.55') };
+  });
+  assert.deepStrictEqual(weightDraft.ok.errors, []);
+  assert.strictEqual(weightDraft.ok.value, 125.5);
+  assert.deepStrictEqual(weightDraft.whole.errors, []);
+  assert.strictEqual(weightDraft.whole.value, 125);
+  assert.deepStrictEqual(weightDraft.lead.errors, []);
+  assert.strictEqual(weightDraft.lead.value, 0.5);
+  assert.deepStrictEqual(weightDraft.trail.errors, []);
+  assert.strictEqual(weightDraft.trail.value, 135);
+  assert.ok(weightDraft.big.errors.some(function (m) { return /999\.9/.test(m); }), weightDraft.big.errors.join(' | '));
+  assert.ok(weightDraft.fine.errors.some(function (m) { return /one decimal/.test(m); }), weightDraft.fine.errors.join(' | '));
   await click('[data-a=new]');
-  const add = async (fn) => { await click('[data-a=add]'); await fn(); await click('[data-a=save]'); };
+  const add = async (fn) => { await click('[data-a=add]'); await click('[data-seg=source][data-v=custom]'); await fn(); await click('[data-a=save]'); };
   await add(async () => { await type('name', 'Squat'); await type('wval', '135'); await type('cfg.count', '10'); await type('cfg.rm', '1'); await type('cfg.rs', '30'); });
   await add(async () => { await type('name', 'Row'); await click('[data-v=kg]'); await type('wval', '40'); await click('[data-v=range]'); await type('cfg.min', '8'); await type('cfg.max', '12'); });
   await add(async () => { await type('name', 'Plank'); await click('[data-v=bodyweight]'); await click('[data-v=timer]'); await type('cfg.rm', '0'); await type('cfg.rs', '0'); });
@@ -165,7 +197,7 @@ console.log('MODEL OK');
     await type('name', 'Easy run'); await click('[data-v=cardio]'); await type('cfg.tm', '20'); await type('cfg.ts', '0');
   });
   // validation: range min > max should block save
-  await click('[data-a=add]'); await type('name', 'Bad'); await click('[data-v=range]'); await type('cfg.min', '12'); await type('cfg.max', '8'); await click('[data-a=save]');
+  await click('[data-a=add]'); await click('[data-seg=source][data-v=custom]'); await type('name', 'Bad'); await click('[data-v=range]'); await type('cfg.min', '12'); await type('cfg.max', '8'); await click('[data-a=save]');
   const e1 = await p.$eval('#errs', el => el.textContent); assert.ok(/less than or equal/.test(e1), e1);
   await type('cfg.min', '-3'); await click('[data-a=save]'); assert.ok(/negative/.test(await p.$eval('#errs', el => el.textContent)));
   await click('[data-a=cancel]');
