@@ -22,6 +22,7 @@
   var layoutTries = 0;
   var tool = 'cone';
   var startMark = null;
+  var lastRoute = [];
   var CONE = '#ea580c';
   var PATH = '#2563eb';
   var INK = '#111827';
@@ -222,32 +223,9 @@
     if (draft.segments.length) return coneByN(draft.segments[0].to);
     return draft.cones.length > 1 ? draft.cones[1] : null;
   }
-  function unit2(x, y) {
-    var l = Math.hypot(x, y) || 1;
-    return { x: x / l, y: y / l };
-  }
-  function add2(a, b, s) {
-    return { x: a.x + b.x * s, y: a.y + b.y * s };
-  }
-  // Screen y grows downward. For a left turn the cone stays on the athlete's
-  // left, so the path sits on the athlete's right of the direction of travel.
-  function pathSide(dir, side) {
-    if (side === 'right') return { x: dir.y, y: -dir.x };
-    return { x: -dir.y, y: dir.x };
-  }
   function startScreen() {
     if (startMark) return startMark;
-    if (!draft || !draft.cones.length || !cam) return null;
-    var c1 = draft.cones[0];
-    var base = yardToScreen(c1.x, c1.y);
-    var c2 = secondCone();
-    var dir = { x: 1, y: 0 };
-    if (c2) {
-      var next = yardToScreen(c2.x, c2.y);
-      dir = unit2(next.x - base.x, next.y - base.y);
-    }
-    var off = pathSide(dir, draft.start === 'right' ? 'right' : 'left');
-    return { x: base.x - dir.x * 14 + off.x * 14, y: base.y - dir.y * 14 + off.y * 14 };
+    return placeFlag();
   }
   function sideFromPoint(sx, sy) {
     if (!draft || !draft.cones.length) return draft ? draft.start : 'left';
@@ -272,7 +250,7 @@
     var bestD = 22;
     (draft.cones || []).forEach(function (cone) {
       var p = yardToScreen(cone.x, cone.y);
-      var d = Math.hypot(p.x - sx, p.y - sy);
+      var d = Math.max(Math.abs(p.x - sx), Math.abs(p.y - sy));
       if (d <= bestD) {
         best = cone;
         bestD = d;
@@ -329,41 +307,6 @@
     ctx2.lineWidth = 1;
     ctx2.strokeRect(left + 0.5, top + 0.5, Math.max(0, gw - 1), Math.max(0, gh - 1));
   }
-  function externalTangent(c1, r1, c2, r2, hint) {
-    var dx = c2.x - c1.x;
-    var dy = c2.y - c1.y;
-    var dist = Math.hypot(dx, dy) || 1;
-    var ang = Math.atan2(dy, dx);
-    var hx = hint ? hint.x : 0;
-    var hy = hint ? hint.y : 1;
-    var cosB = (r1 - r2) / dist;
-    if (cosB > 1 || cosB < -1) {
-      var n0 = unit2(hx, hy);
-      return {
-        a: { x: c1.x + n0.x * r1, y: c1.y + n0.y * r1 },
-        b: { x: c2.x + n0.x * r2, y: c2.y + n0.y * r2 },
-        n: n0
-      };
-    }
-    var beta = Math.acos(cosB);
-    var nA = { x: Math.cos(ang + beta), y: Math.sin(ang + beta) };
-    var nB = { x: Math.cos(ang - beta), y: Math.sin(ang - beta) };
-    var n = (nA.x * hx + nA.y * hy) >= (nB.x * hx + nB.y * hy) ? nA : nB;
-    return {
-      a: { x: c1.x + n.x * r1, y: c1.y + n.y * r1 },
-      b: { x: c2.x + n.x * r2, y: c2.y + n.y * r2 },
-      n: n
-    };
-  }
-  function sweepArc(a0, a1, left) {
-    var d = a1 - a0;
-    if (left) {
-      while (d >= 0) d -= Math.PI * 2;
-    } else {
-      while (d <= 0) d += Math.PI * 2;
-    }
-    return d;
-  }
   function drawArrow(ctx2, a, b) {
     var dx = b.x - a.x;
     var dy = b.y - a.y;
@@ -381,35 +324,39 @@
     ctx2.closePath();
     ctx2.fill();
   }
-  function drawStartFlag(ctx2, x, y) {
+  function drawStartFlag(ctx2, x, y, pennant) {
+    var mark = math().markShape();
+    var dir = pennant < 0 ? -1 : 1;
+    var top = y - mark.pole;
     ctx2.save();
     ctx2.strokeStyle = '#15803d';
     ctx2.fillStyle = '#15803d';
-    ctx2.lineWidth = 1.7;
+    ctx2.lineWidth = 1.4;
     ctx2.lineCap = 'round';
     ctx2.lineJoin = 'round';
     ctx2.beginPath();
     ctx2.moveTo(x, y);
-    ctx2.lineTo(x, y - 16);
+    ctx2.lineTo(x, top);
     ctx2.stroke();
     ctx2.beginPath();
-    ctx2.moveTo(x, y - 16);
-    ctx2.lineTo(x + 11, y - 11.5);
-    ctx2.lineTo(x, y - 7);
+    ctx2.moveTo(x, top);
+    ctx2.lineTo(x + dir * mark.pennant, top + mark.pennantDrop * 0.5);
+    ctx2.lineTo(x, top + mark.pennantDrop);
     ctx2.closePath();
     ctx2.fill();
     ctx2.restore();
   }
   function drawFinishFlag(ctx2, x, y) {
+    var mark = math().markShape();
     ctx2.save();
     ctx2.strokeStyle = INK;
-    ctx2.lineWidth = 1.6;
+    ctx2.lineWidth = 1.4;
     ctx2.lineCap = 'round';
     ctx2.beginPath();
     ctx2.moveTo(x, y);
-    ctx2.lineTo(x, y - 18);
+    ctx2.lineTo(x, y - mark.finishPole);
     ctx2.stroke();
-    var s = 3.1;
+    var s = mark.finishCell;
     var cols = 4;
     var rows = 3;
     var r;
@@ -417,11 +364,11 @@
     for (r = 0; r < rows; r++) {
       for (c = 0; c < cols; c++) {
         ctx2.fillStyle = (r + c) % 2 ? '#fff' : INK;
-        ctx2.fillRect(x + c * s, y - 18 + r * s, s, s);
+        ctx2.fillRect(x + c * s, y - mark.finishPole + r * s, s, s);
       }
     }
-    ctx2.lineWidth = 0.8;
-    ctx2.strokeRect(x, y - 18, cols * s, rows * s);
+    ctx2.lineWidth = 0.7;
+    ctx2.strokeRect(x, y - mark.finishPole, cols * s, rows * s);
     ctx2.restore();
   }
   function drawFieldChrome(ctx2, w, h) {
@@ -452,8 +399,9 @@
     ctx2.restore();
   }
   function drawCone(ctx2, cone, floatIt) {
+    var shape = math().coneShape();
     var p = yardToScreen(cone.x, cone.y);
-    var y = floatIt ? p.y - 40 : p.y;
+    var y = floatIt ? p.y - 28 : p.y;
     if (floatIt) {
       ctx2.beginPath();
       ctx2.arc(p.x, p.y, 3, 0, Math.PI * 2);
@@ -461,9 +409,9 @@
       ctx2.fill();
     }
     ctx2.beginPath();
-    ctx2.moveTo(p.x, y - 12);
-    ctx2.lineTo(p.x - 9, y + 8);
-    ctx2.lineTo(p.x + 9, y + 8);
+    ctx2.moveTo(p.x, y - shape.tip);
+    ctx2.lineTo(p.x - shape.half, y + shape.base);
+    ctx2.lineTo(p.x + shape.half, y + shape.base);
     ctx2.closePath();
     ctx2.fillStyle = CONE;
     ctx2.fill();
@@ -471,7 +419,7 @@
     ctx2.font = '700 13px system-ui, sans-serif';
     ctx2.textAlign = 'left';
     ctx2.textBaseline = 'middle';
-    ctx2.fillText(String(cone.n), p.x + 12, y + 2);
+    ctx2.fillText(String(cone.n), p.x + shape.half + 3, y - 1);
   }
   function draw() {
     var canvas = canvasEl();
@@ -490,12 +438,9 @@
     ctx2.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawGrid(ctx2, w, h);
     startMark = null;
+    lastRoute = [];
     var pts = pathPoints();
     if (pts && pts.length >= 2) drawRoute(ctx2, pts);
-    else if (draft.cones.length) {
-      startMark = startScreen();
-      if (startMark) drawStartFlag(ctx2, startMark.x, startMark.y);
-    }
     (draft.cones || []).forEach(function (cone) {
       if (cone.n !== dragging) drawCone(ctx2, cone, false);
     });
@@ -503,98 +448,51 @@
       var held = coneByN(dragging);
       if (held) drawCone(ctx2, held, true);
     }
+    if (draft.cones.length) startMark = placeFlag();
+    if (startMark) drawStartFlag(ctx2, startMark.x, startMark.y, startMark.pennant);
     drawFieldChrome(ctx2, w, h);
+  }
+  function placeFlag() {
+    if (!draft || !draft.cones.length || !cam) return null;
+    var base = yardToScreen(draft.cones[0].x, draft.cones[0].y);
+    var c2 = secondCone();
+    var next = c2 ? yardToScreen(c2.x, c2.y) : null;
+    return math().startFlagAt(base, next, draft.start);
   }
   function drawRoute(ctx2, pts) {
     var turns = currentTurns();
-    var S = [];
+    var sides = [];
+    var screen = [];
     var i;
-    for (i = 0; i < pts.length; i++) S.push(yardToScreen(pts[i].x, pts[i].y));
-    var n = S.length;
-    var dirs = [];
-    for (i = 0; i < n - 1; i++) dirs.push(unit2(S[i + 1].x - S[i].x, S[i + 1].y - S[i].y));
-    var seen = {};
-    var corners = [];
-    for (i = 0; i < n; i++) corners.push(null);
-    for (i = 1; i < n - 1; i++) {
+    for (i = 0; i < pts.length; i++) {
       var turn = turns[i] || {};
-      var deg = turn.degrees || 0;
-      if (!(deg > 0)) {
-        corners[i] = { kind: 'straight', R: 0, pass: 0, side: null };
-      } else if (deg === 180) {
-        corners[i] = { kind: 'plant', R: 6, pass: 0, side: turn.side === 'right' ? 'right' : 'left' };
-      } else {
-        var pass = seen[pts[i].n] || 0;
-        seen[pts[i].n] = pass + 1;
-        corners[i] = {
-          kind: 'wrap',
-          R: pass === 0 ? 12 : 23,
-          pass: pass,
-          side: turn.side === 'right' ? 'right' : 'left'
-        };
-      }
+      sides.push(turn.side === 'right' ? 'right' : (turn.side === 'left' ? 'left' : null));
+      var p = yardToScreen(pts[i].x, pts[i].y);
+      screen.push({ n: pts[i].n, x: p.x, y: p.y });
     }
-    function hintFor(seg) {
-      if (seg === 0) return pathSide(dirs[0], draft.start === 'right' ? 'right' : 'left');
-      var leftBehind = corners[seg];
-      if (leftBehind && leftBehind.kind === 'plant') {
-        var approach = pathSide(dirs[seg - 1], leftBehind.side);
-        return { x: -approach.x, y: -approach.y };
-      }
-      if (leftBehind && leftBehind.side) return pathSide(dirs[seg], leftBehind.side);
-      return pathSide(dirs[seg], draft.start === 'right' ? 'right' : 'left');
-    }
-    var legs = [];
-    for (i = 0; i < n - 1; i++) {
-      var rArr = (i < n - 2 && corners[i + 1]) ? corners[i + 1].R : 0;
-      var rDep = (i > 0 && corners[i]) ? corners[i].R : 0;
-      if (i === 0) rDep = rArr || 10;
-      if (i === n - 2) rArr = rDep || 10;
-      legs.push(externalTangent(S[i], rDep, S[i + 1], rArr, hintFor(i)));
-    }
+    var built = math().routeLines(screen, draft.start, sides);
+    lastRoute = built.segments || [];
     ctx2.save();
-    ctx2.strokeStyle = PATH;
-    ctx2.lineWidth = 2.25;
     ctx2.lineJoin = 'round';
     ctx2.lineCap = 'round';
-    for (i = 0; i < legs.length; i++) {
+    for (i = 0; i < lastRoute.length; i++) {
+      var seg = lastRoute[i];
       ctx2.beginPath();
-      ctx2.moveTo(legs[i].a.x, legs[i].a.y);
-      ctx2.lineTo(legs[i].b.x, legs[i].b.y);
+      if (seg.finish) {
+        ctx2.setLineDash([3, 3]);
+        ctx2.strokeStyle = INK;
+        ctx2.lineWidth = 1.25;
+      } else {
+        ctx2.setLineDash([]);
+        ctx2.strokeStyle = PATH;
+        ctx2.lineWidth = 2.25;
+      }
+      ctx2.moveTo(seg.a.x, seg.a.y);
+      ctx2.lineTo(seg.b.x, seg.b.y);
       ctx2.stroke();
-      drawArrow(ctx2, legs[i].a, legs[i].b);
+      if (seg.arrow) drawArrow(ctx2, seg.a, seg.b);
     }
-    for (i = 1; i < n - 1; i++) {
-      var corner = corners[i];
-      if (!corner || corner.kind === 'straight' || !corner.R) continue;
-      var incoming = legs[i - 1].b;
-      var outgoing = legs[i].a;
-      var a0 = Math.atan2(incoming.y - S[i].y, incoming.x - S[i].x);
-      var a1 = Math.atan2(outgoing.y - S[i].y, outgoing.x - S[i].x);
-      var left = corner.side !== 'right';
-      var delta = sweepArc(a0, a1, left);
-      ctx2.beginPath();
-      ctx2.strokeStyle = PATH;
-      ctx2.lineWidth = 2.25;
-      ctx2.arc(S[i].x, S[i].y, corner.R, a0, a0 + delta, delta < 0);
-      ctx2.stroke();
-    }
-    var start = legs[0].a;
-    startMark = { x: start.x, y: start.y };
-    drawStartFlag(ctx2, startMark.x, startMark.y);
-    var end = legs[legs.length - 1].b;
-    var dL = dirs[dirs.length - 1];
-    var across = { x: -dL.y, y: dL.x };
-    ctx2.save();
-    ctx2.setLineDash([3, 3]);
-    ctx2.strokeStyle = INK;
-    ctx2.lineWidth = 1.25;
-    ctx2.beginPath();
-    ctx2.moveTo(end.x - across.x * 10, end.y - across.y * 10);
-    ctx2.lineTo(end.x + across.x * 10, end.y + across.y * 10);
-    ctx2.stroke();
-    ctx2.restore();
-    drawFinishFlag(ctx2, end.x, end.y);
+    if (built.finish) drawFinishFlag(ctx2, built.finish.x, built.finish.y);
     ctx2.restore();
   }
   function paintAngles() {
@@ -653,7 +551,7 @@
         h += '<div class="drill-lap-group">';
         h += '<div class="drill-lap">';
         h += '<span class="drill-lap-name">' + esc(seg.from) + ' → ' + esc(seg.to) + '</span>';
-        h += '<span class="drill-lap-dist"><input class="' + distCls + '" id="drill-dist-' + i + '" data-dist="' + i + '" inputmode="decimal" autocomplete="off" placeholder="e.g. 20" aria-label="Distance from cone ' + esc(seg.from) + ' to cone ' + esc(seg.to) + '" value="' + esc(seg.distanceText) + '">';
+        h += '<span class="drill-lap-dist"><input class="' + distCls + '" id="drill-dist-' + i + '" data-dist="' + i + '" inputmode="numeric" autocomplete="off" placeholder="e.g. 20" aria-label="Distance from cone ' + esc(seg.from) + ' to cone ' + esc(seg.to) + '" value="' + esc(seg.distanceText) + '">';
         h += unitSwitch(i, unit) + '</span>';
         h += '<span class="drill-angle" id="drill-angle-' + i + '" aria-label="Turn angle">' + esc(angleText(i, turns[i])) + '</span>';
         h += '</div>';
@@ -746,13 +644,21 @@
     var mark = startScreen();
     var kind = 'empty';
     var coneN = 0;
-    if (mark && Math.hypot(mark.x - p.x, mark.y - p.y) <= 22) kind = 'start';
-    else {
-      var hit = hitCone(p.x, p.y);
-      if (hit) {
-        kind = 'cone';
-        coneN = hit.n;
-      }
+    var hit = hitCone(p.x, p.y);
+    var flagD = mark ? Math.hypot(mark.x - p.x, mark.y - p.y) : 99;
+    var coneD = 99;
+    if (hit) {
+      var cp = yardToScreen(hit.x, hit.y);
+      coneD = Math.hypot(cp.x - p.x, cp.y - p.y);
+    }
+    if (hit && flagD > coneD) {
+      kind = 'cone';
+      coneN = hit.n;
+    } else if (mark && flagD <= 22) {
+      kind = 'start';
+    } else if (hit) {
+      kind = 'cone';
+      coneN = hit.n;
     }
     active = { id: e.pointerId, x: p.x, y: p.y, kind: kind, moved: false, coneN: coneN };
   }
@@ -942,12 +848,41 @@
     if (t.dataset.unit) return setUnit(t.dataset.unit);
     if (t.dataset.du != null) return setSegmentUnit(Number(t.dataset.du), t.dataset.v);
   }
+  function shownDistance(raw, previous) {
+    var text = String(raw == null ? '' : raw);
+    var prev = String(previous == null ? '' : previous);
+    if (text === prev && !/^\d{0,3}$/.test(text)) return text;
+    var digits = text.replace(/\D/g, '').slice(0, 3);
+    return digits.replace(/^0+(?=\d)/, '');
+  }
+  function onBeforeInput(e) {
+    var t = e.target;
+    if (!t || !t.dataset || t.dataset.dist == null) return;
+    if (!e.inputType || e.inputType.indexOf('delete') === 0) return;
+    if (e.inputType !== 'insertText') return;
+    var data = e.data == null ? '' : String(e.data);
+    if (!/^\d{0,3}$/.test(String(t.value))) return;
+    if (/\D/.test(data)) {
+      e.preventDefault();
+      return;
+    }
+    var start = t.selectionStart == null ? String(t.value).length : t.selectionStart;
+    var end = t.selectionEnd == null ? String(t.value).length : t.selectionEnd;
+    var next = String(t.value).slice(0, start) + data + String(t.value).slice(end);
+    if (next.replace(/\D/g, '').length > 3) e.preventDefault();
+  }
   function onInput(e) {
     if (busy || !draft) return;
     var t = e.target;
     if (t.id === 'drill-name') draft.name = t.value;
     if (t.dataset && t.dataset.dist != null) {
-      draft.segments[Number(t.dataset.dist)].distanceText = t.value;
+      var i = Number(t.dataset.dist);
+      var seg = draft.segments[i];
+      if (seg) {
+        var next = shownDistance(t.value, seg.distanceText);
+        if (next !== t.value) t.value = next;
+        seg.distanceText = t.value;
+      }
       t.classList.remove('is-empty');
     }
     if (t.dataset && t.dataset.event != null) draft.segments[Number(t.dataset.event)].event = t.value;
@@ -1042,6 +977,7 @@
     ctx.app.innerHTML = '<div id="drill-setup" class="ex-form" data-drill-mode="setup" data-drill-id="' + esc(editingId) + '"></div>';
     var rootEl = document.getElementById('drill-setup');
     rootEl.addEventListener('click', onClick);
+    rootEl.addEventListener('beforeinput', onBeforeInput);
     rootEl.addEventListener('input', onInput);
     paint();
   }
@@ -1103,7 +1039,15 @@
           side: turn.side
         };
       }),
-      zoom: cam ? cam.pxPerYard : 0
+      zoom: cam ? cam.pxPerYard : 0,
+      startFlag: startMark ? { x: startMark.x, y: startMark.y, pennant: startMark.pennant } : null,
+      anchors: (draft.cones || []).map(function (cone) {
+        var at = cam ? yardToScreen(cone.x, cone.y) : { x: 0, y: 0 };
+        return { n: cone.n, x: at.x, y: at.y };
+      }),
+      route: (lastRoute || []).map(function (seg) {
+        return { a: { x: seg.a.x, y: seg.a.y }, b: { x: seg.b.x, y: seg.b.y } };
+      })
     };
   }
   function yardToClient(x, y) {

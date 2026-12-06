@@ -8238,12 +8238,12 @@
     var d = '';
     if (segs.length && byN[segs[0].from]) {
       var p0 = px(byN[segs[0].from]);
-      d = 'M' + p0.x.toFixed(1) + ' ' + p0.y.toFixed(1);
+      d = 'M' + p0.x.toFixed(1) + ' ' + (p0.y - 4).toFixed(1);
       segs.forEach(function (seg) {
         var cone = byN[seg.to];
         if (!cone) return;
         var p = px(cone);
-        d += 'L' + p.x.toFixed(1) + ' ' + p.y.toFixed(1);
+        d += 'L' + p.x.toFixed(1) + ' ' + (p.y - 4).toFixed(1);
       });
     }
     var marks = '';

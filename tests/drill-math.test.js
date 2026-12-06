@@ -203,3 +203,83 @@ const huge = G.layoutDrill([
 assert.strictEqual(huge.scaled, true);
 assert.ok(huge.cones.every(function (cone) { return G.inside(cone.x, cone.y); }));
 assert.ok(G.yardsBetween(huge.cones[0], huge.cones[1]) < 120.01);
+
+const shape = G.coneShape();
+assert.strictEqual(shape.oldWidth, 18);
+assert.strictEqual(shape.oldHeight, 20);
+assert.strictEqual(shape.width, 11.25);
+assert.strictEqual(shape.height, 12.5);
+
+// A -> B -> A comes straight back. A -> B -> C weaves around B.
+assert.strictEqual(G.routeCorner({ n: 1, x: 0, y: 0 }, { n: 2, x: 10, y: 0 }, { n: 1, x: 0, y: 0 }), 'back');
+assert.strictEqual(G.routeCorner({ n: 2, x: 0, y: 0 }, { n: 3, x: 10, y: 0 }, { n: 2, x: 0, y: 0 }), 'back');
+assert.strictEqual(G.routeCorner({ n: 1, x: 0, y: 0 }, { n: 2, x: 10, y: 0 }, { n: 3, x: 10, y: 10 }), 'around');
+assert.strictEqual(G.routeCorner({ n: 3, x: 10, y: 10 }, { n: 2, x: 10, y: 0 }, { n: 4, x: 20, y: 0 }), 'around');
+assert.strictEqual(G.routeCorner({ n: 1, x: 0, y: 0 }, { n: 2, x: 10, y: 0 }, { n: 3, x: 20, y: 0 }), 'straight');
+const shuttlePts = [
+  { n: 1, x: 0, y: 0 },
+  { n: 2, x: 10, y: 0 },
+  { n: 3, x: 5, y: 8 },
+  { n: 2, x: 10, y: 0 },
+  { n: 4, x: 16, y: 4 }
+];
+assert.strictEqual(G.routeCorner(shuttlePts[0], shuttlePts[1], shuttlePts[2]), 'around');
+assert.strictEqual(G.routeCorner(shuttlePts[1], shuttlePts[2], shuttlePts[3]), 'back');
+assert.strictEqual(G.routeCorner(shuttlePts[2], shuttlePts[3], shuttlePts[4]), 'around');
+const teePts = [
+  { n: 1, x: 0, y: 0 },
+  { n: 2, x: -10, y: 0 },
+  { n: 1, x: 0, y: 0 },
+  { n: 3, x: 10, y: 0 },
+  { n: 1, x: 0, y: 0 }
+];
+assert.strictEqual(G.routeCorner(teePts[0], teePts[1], teePts[2]), 'back');
+assert.strictEqual(G.routeCorner(teePts[1], teePts[2], teePts[3]), 'straight');
+assert.strictEqual(G.routeCorner(teePts[2], teePts[3], teePts[4]), 'back');
+
+function assertRouteClear(points, start) {
+  ['left', 'right'].forEach(function (side) {
+    const built = G.routeLines(points, side || start);
+    assert.ok(built.segments.length > 0, 'route has a line');
+    built.segments.forEach(function (seg) {
+      points.forEach(function (cone) {
+        assert.strictEqual(G.segmentHitsLowerHalf(seg.a, seg.b, cone), false);
+      });
+    });
+  });
+}
+// Screen space, y down. Separated enough that the triangles do not overlap.
+assertRouteClear([
+  { n: 1, x: 70, y: 150 },
+  { n: 2, x: 190, y: 150 },
+  { n: 3, x: 130, y: 70 },
+  { n: 2, x: 190, y: 150 },
+  { n: 4, x: 250, y: 110 }
+], 'left');
+assertRouteClear([
+  { n: 1, x: 150, y: 120 },
+  { n: 2, x: 60, y: 120 },
+  { n: 1, x: 150, y: 120 },
+  { n: 3, x: 240, y: 120 },
+  { n: 1, x: 150, y: 120 }
+], 'left');
+assertRouteClear([{ n: 1, x: 140, y: 190 }, { n: 2, x: 140, y: 70 }], 'left');
+assertRouteClear([{ n: 1, x: 220, y: 180 }, { n: 2, x: 80, y: 60 }], 'left');
+assertRouteClear([{ n: 1, x: 230, y: 120 }, { n: 2, x: 70, y: 120 }], 'left');
+assertRouteClear([{ n: 1, x: 70, y: 120 }, { n: 2, x: 230, y: 120 }], 'left');
+assertRouteClear([{ n: 1, x: 140, y: 70 }, { n: 2, x: 140, y: 190 }], 'left');
+
+function assertFlagClear(cone, next, side) {
+  const flag = G.startFlagAt(cone, next, side);
+  assert.strictEqual(G.flagHitsCone(flag, cone), false);
+  const placed = { x: flag.x - cone.x, y: flag.y - cone.y };
+  const dot = placed.x * (next.x - cone.x) + placed.y * (next.y - cone.y);
+  assert.ok(dot < 0, 'flag sits behind cone 1');
+}
+assertFlagClear({ x: 140, y: 180 }, { x: 140, y: 60 }, 'left');
+assertFlagClear({ x: 140, y: 180 }, { x: 140, y: 60 }, 'right');
+assertFlagClear({ x: 210, y: 180 }, { x: 80, y: 70 }, 'left');
+assertFlagClear({ x: 210, y: 180 }, { x: 80, y: 70 }, 'right');
+assertFlagClear({ x: 230, y: 120 }, { x: 70, y: 120 }, 'left');
+assertFlagClear({ x: 230, y: 120 }, { x: 70, y: 120 }, 'right');
+assertFlagClear({ x: 70, y: 120 }, { x: 230, y: 120 }, 'left');

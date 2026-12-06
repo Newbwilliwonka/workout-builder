@@ -42,6 +42,7 @@ async function openTier(browser, membership, extra) {
         prev(value);
         if (!value) return;
         var source = [];
+        window.__drillRows = source;
         value.drills = function () {
           return Promise.resolve(JSON.parse(JSON.stringify(source)));
         };
@@ -267,7 +268,9 @@ async function tapYard(page, x, y) {
       tools: tools,
       plant: document.body.innerText.indexOf('Plant and cut'),
       example: document.body.innerText.indexOf('e.g.'),
-      dist: dist ? dist.getBoundingClientRect().width : 0
+      dist: dist ? dist.getBoundingClientRect().width : 0,
+      distAlign: dist ? getComputedStyle(dist).textAlign : '',
+      distH: dist ? dist.getBoundingClientRect().height : 0
     };
   });
   assert.strictEqual(lapUi.heads, 1);
@@ -282,7 +285,27 @@ async function tapYard(page, x, y) {
   });
   assert.strictEqual(lapUi.plant, -1);
   assert.strictEqual(lapUi.example, -1);
-  assert.ok(Math.abs(lapUi.dist - 88) <= 2, 'distance box is 88px, was ' + lapUi.dist);
+  assert.ok(Math.abs(lapUi.dist - 56) <= 2, 'distance box is 56px, was ' + lapUi.dist);
+  assert.strictEqual(lapUi.distAlign, 'center');
+  assert.ok(Math.abs(lapUi.distH - 44) <= 2, 'distance box is 44px tall');
+  const routeClear = await page.evaluate(function () {
+    var snap = WBDrills.snapshot();
+    var bad = 0;
+    (snap.route || []).forEach(function (seg) {
+      (snap.anchors || []).forEach(function (cone) {
+        if (WBDrillMath.segmentHitsLowerHalf(seg.a, seg.b, cone)) bad += 1;
+      });
+    });
+    var cone1 = (snap.anchors || []).filter(function (cone) { return cone.n === 1; })[0];
+    return {
+      bad: bad,
+      segments: (snap.route || []).length,
+      flagHit: !!(snap.startFlag && cone1 && WBDrillMath.flagHitsCone(snap.startFlag, cone1))
+    };
+  });
+  assert.ok(routeClear.segments > 0, 'shuttle route is drawn');
+  assert.strictEqual(routeClear.bad, 0);
+  assert.strictEqual(routeClear.flagHit, false);
 
   await page.tap('#drill-name');
   await page.type('#drill-name', 'Shuttle');
@@ -331,8 +354,40 @@ async function tapYard(page, x, y) {
     var toast = document.getElementById('toast');
     if (toast) toast.classList.remove('show');
   });
+  const lapGap = await page.evaluate(function () {
+    var tools = document.querySelector('.drill-tools');
+    var head = document.querySelector('.drill-lap-head');
+    var row = document.querySelector('.drill-lap');
+    var chat = document.getElementById('feedback-open');
+    var angle = document.getElementById('drill-angle-1');
+    var eventBox = document.getElementById('drill-event-1');
+    var dist = document.getElementById('drill-dist-1');
+    function box(el) { var r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; }
+    function hit(a, b) { return !(a.right < b.left || a.left > b.right || a.bottom < b.top || a.top > b.bottom); }
+    return {
+      above: head.getBoundingClientRect().top - tools.getBoundingClientRect().bottom,
+      below: row.getBoundingClientRect().top - head.getBoundingClientRect().bottom,
+      chatCoversAngle: !!(chat && angle && hit(box(chat), box(angle))),
+      chatCoversEvent: !!(chat && eventBox && hit(box(chat), box(eventBox))),
+      chatCoversDist: !!(chat && dist && hit(box(chat), box(dist))),
+      angleTop: angle ? angle.getBoundingClientRect().top : -1,
+      angleBottom: angle ? angle.getBoundingClientRect().bottom : -1,
+      view: window.innerHeight
+    };
+  });
+  assert.ok(Math.abs(lapGap.above - 24) <= 3, 'header space above was ' + lapGap.above);
+  assert.ok(Math.abs(lapGap.below - 6) <= 3, 'header space below was ' + lapGap.below);
+  assert.strictEqual(lapGap.chatCoversAngle, false);
+  assert.strictEqual(lapGap.chatCoversEvent, false);
+  assert.strictEqual(lapGap.chatCoversDist, false);
+  assert.ok(lapGap.angleTop >= 0 && lapGap.angleBottom <= lapGap.view, '2 to 3 angle is on the first screen');
+  await page.screenshot({ path: path.join(OUT, 'setup-shuttle-first.png') });
   await page.screenshot({ path: path.join(OUT, 'setup-shuttle-390.png') });
+  await page.screenshot({ path: path.join(OUT, 'setup-shuttle-full.png'), fullPage: true });
   await page.screenshot({ path: path.join(OUT, 'setup-full-390.png'), fullPage: true });
+  await page.$eval('#drill-canvas', function (el) { el.scrollIntoView({ block: 'center' }); });
+  await page.screenshot({ path: path.join(OUT, 'route-shuttle.png') });
+  await page.evaluate(function () { window.scrollTo(0, 0); });
   await page.screenshot({ path: path.join(OUT, 'setup-saved-390.png') });
 
   await page.tap('#back');
@@ -363,6 +418,156 @@ async function tapYard(page, x, y) {
     return nodes.map(function (el) { return el.textContent.trim(); }).indexOf('Duplicate');
   }), -1);
   await page.screenshot({ path: path.join(OUT, 'setup-both-drills-390.png') });
+
+  async function freshDrill() {
+    await page.evaluate(function () { location.hash = '#/workouts'; });
+    await page.waitForSelector('#speed-skills-open');
+    await page.evaluate(function () { location.hash = '#/drills/new'; });
+    await page.waitForFunction(function () {
+      var snap = window.WBDrills && WBDrills.snapshot && WBDrills.snapshot();
+      return snap && snap.cones.length === 0 && snap.zoom > 0;
+    });
+  }
+  async function place(x, y) {
+    const before = await page.evaluate(function () { return WBDrills.snapshot().cones.length; });
+    await tapYard(page, x, y);
+    await page.waitForFunction(function (n) {
+      return WBDrills.snapshot().cones.length === n;
+    }, {}, before + 1);
+  }
+  function routeOk(label) {
+    return page.evaluate(function (label) {
+      var snap = WBDrills.snapshot();
+      var bad = [];
+      (snap.route || []).forEach(function (seg, index) {
+        (snap.anchors || []).forEach(function (cone) {
+          if (WBDrillMath.segmentHitsLowerHalf(seg.a, seg.b, cone)) bad.push(label + ' seg ' + index + ' cone ' + cone.n);
+        });
+      });
+      var cone1 = (snap.anchors || []).filter(function (cone) { return cone.n === 1; })[0];
+      var cone2 = (snap.anchors || []).filter(function (cone) { return cone.n === 2; })[0];
+      var behind = false;
+      if (snap.startFlag && cone1 && cone2) {
+        var dx = cone2.x - cone1.x;
+        var dy = cone2.y - cone1.y;
+        var fx = snap.startFlag.x - cone1.x;
+        var fy = snap.startFlag.y - cone1.y;
+        behind = fx * dx + fy * dy < 0;
+      }
+      return {
+        bad: bad,
+        flagHit: !!(snap.startFlag && cone1 && WBDrillMath.flagHitsCone(snap.startFlag, cone1)),
+        behind: behind,
+        kinds: (snap.segments || []).map(function (seg) { return seg.from + '>' + seg.to; }).join(' ')
+      };
+    }, label);
+  }
+  async function showMap(file) {
+    await page.evaluate(function () {
+      var toast = document.getElementById('toast');
+      if (toast) toast.classList.remove('show');
+      var canvas = document.getElementById('drill-canvas');
+      var y = canvas.getBoundingClientRect().top + window.scrollY - 90;
+      window.scrollTo(0, Math.max(0, y));
+    });
+    await page.screenshot({ path: path.join(OUT, file) });
+  }
+
+  await freshDrill();
+  await place(40, 14);
+  await place(40, 34);
+  await place(24, 34);
+  await place(56, 34);
+  await page.evaluate(function () {
+    var cone = WBDrills.snapshot().anchors.filter(function (item) { return item.n === 2; })[0];
+    var canvas = document.getElementById('drill-canvas').getBoundingClientRect();
+    return { x: canvas.left + cone.x, y: canvas.top + cone.y };
+  }).then(function (point) { return page.touchscreen.tap(point.x, point.y); });
+  await page.waitForFunction(function () { return WBDrills.snapshot().segments.length === 4; });
+  var upFlag = await routeOk('up');
+  assert.deepStrictEqual(upFlag.bad, []);
+  assert.strictEqual(upFlag.flagHit, false);
+  assert.strictEqual(upFlag.behind, true);
+  await showMap('flag-tdrill.png');
+
+  await freshDrill();
+  await place(58, 16);
+  await place(36, 36);
+  var diag = await routeOk('diagonal');
+  assert.deepStrictEqual(diag.bad, []);
+  assert.strictEqual(diag.flagHit, false);
+  assert.strictEqual(diag.behind, true);
+  await showMap('flag-diagonal.png');
+
+  await freshDrill();
+  await place(70, 28);
+  await place(36, 28);
+  var rtl = await routeOk('right-to-left');
+  assert.deepStrictEqual(rtl.bad, []);
+  assert.strictEqual(rtl.flagHit, false);
+  assert.strictEqual(rtl.behind, true);
+  await showMap('flag-right-to-left.png');
+
+  await freshDrill();
+  await place(46, 28);
+  await place(24, 28);
+  const backToCenter = await page.evaluate(function () {
+    var cone = WBDrills.snapshot().anchors.filter(function (item) { return item.n === 1; })[0];
+    var canvas = document.getElementById('drill-canvas').getBoundingClientRect();
+    return { x: canvas.left + cone.x, y: canvas.top + cone.y };
+  });
+  await page.touchscreen.tap(backToCenter.x, backToCenter.y);
+  await page.waitForFunction(function () { return WBDrills.snapshot().segments.length === 2; });
+  await place(68, 28);
+  const backAgain = await page.evaluate(function () {
+    var cone = WBDrills.snapshot().anchors.filter(function (item) { return item.n === 1; })[0];
+    var canvas = document.getElementById('drill-canvas').getBoundingClientRect();
+    return { x: canvas.left + cone.x, y: canvas.top + cone.y };
+  });
+  await page.touchscreen.tap(backAgain.x, backAgain.y);
+  await page.waitForFunction(function () { return WBDrills.snapshot().segments.length === 4; });
+  var tee = await routeOk('t');
+  assert.deepStrictEqual(tee.bad, []);
+  assert.strictEqual(tee.kinds, '1>2 2>1 1>3 3>1');
+  await showMap('route-tdrill.png');
+
+  await freshDrill();
+  await place(30, 22);
+  await place(52, 22);
+  await page.evaluate(function () { document.getElementById('drill-dist-0').focus(); });
+  await page.keyboard.type('1234');
+  assert.strictEqual(await page.$eval('#drill-dist-0', function (el) { return el.value; }), '123');
+  await page.evaluate(function () { document.getElementById('drill-dist-0').scrollIntoView({ block: 'center' }); });
+  await page.screenshot({ path: path.join(OUT, 'distance-4digit.png') });
+  await page.evaluate(function () {
+    var el = document.getElementById('drill-dist-0');
+    el.focus();
+    el.value = '9999';
+    el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste', data: '9999' }));
+  });
+  assert.strictEqual(await page.$eval('#drill-dist-0', function (el) { return el.value; }), '999');
+
+  await page.evaluate(function () {
+    window.__drillRows.push({
+      id: 'dddddddd-dddd-4ddd-8ddd-000000000099',
+      name: 'Legacy distance',
+      unit: 'imperial',
+      sort_order: 9,
+      created_at: '2026-12-06T00:00:09Z',
+      updated_at: '2026-12-06T01:00:00Z',
+      data: {
+        start: 'left',
+        cones: [{ n: 1, x: 20, y: 20 }, { n: 2, x: 40, y: 20 }],
+        segments: [{ from: 1, to: 2, distance: 1500, distanceUnit: 'yd', event: '', angle: 0, side: null }]
+      }
+    });
+    location.hash = '#/drills/dddddddd-dddd-4ddd-8ddd-000000000099/setup';
+  });
+  await page.waitForFunction(function () {
+    var el = document.getElementById('drill-dist-0');
+    var err = document.getElementById('drill-error');
+    return el && el.value === '1500' && (!err || err.hidden || !err.textContent);
+  });
   assert.strictEqual(page.__errors.length, 0, page.__errors.join('\n'));
   await browser.close();
   console.log('drill setup ui ok');
