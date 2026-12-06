@@ -9761,7 +9761,8 @@
     var tag = el.tagName;
     if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') return false;
     var type = String(el.type || '').toLowerCase();
-    if (type === 'hidden' || type === 'button' || type === 'submit' || type === 'reset' || type === 'file' || type === 'image') return false;
+    if (type === 'hidden' || type === 'button' || type === 'submit' || type === 'reset') return false;
+    if (type === 'file' || type === 'image') return String(el.value || '') !== '';
     if (type === 'checkbox' || type === 'radio') return el.checked !== el.defaultChecked;
     if (tag === 'SELECT') {
       var opts = el.options || [];
@@ -9812,6 +9813,20 @@
         try { return sessionStorage.getItem('wb.swReloadFor') || ''; }
         catch (e) { return ''; }
       }
+      function swWorkerVersion(worker) {
+        return new Promise(function (resolve) {
+          var timer = setTimeout(function () { resolve(''); }, 1500);
+          var channel;
+          try { channel = new MessageChannel(); }
+          catch (e) { clearTimeout(timer); resolve(''); return; }
+          channel.port1.onmessage = function (event) {
+            clearTimeout(timer);
+            resolve(event.data ? String(event.data) : '');
+          };
+          try { worker.postMessage({ type: 'GET_VERSION' }, [channel.port2]); }
+          catch (e2) { clearTimeout(timer); resolve(''); }
+        });
+      }
       function swRememberVersion(version) {
         try { if (version) sessionStorage.setItem('wb.swReloadFor', version); }
         catch (e) {}
@@ -9855,19 +9870,18 @@
             return;
           }
           if (swPosted || swReloading || swArming) return;
-          swArming = fetch('/sw.js', { cache: 'no-store' }).then(function (res) {
-            return res.text();
-          }).then(function (text) {
-            var match = /WB_SHELL_VERSION = '([^']*)'/.exec(text || '');
-            return match ? match[1] : '';
-          }, function () { return ''; }).then(function (version) {
+          // Ask the waiting worker for its own version. The network copy of
+          // sw.js can already be a newer deploy, and storing that would skip
+          // the worker that is actually waiting.
+          swArming = swWorkerVersion(worker).then(function (version) {
             swArming = null;
-            if (shellUpdateBlocked() || !reg.waiting || swPosted || swReloading) return;
+            if (shellUpdateBlocked() || swPosted || swReloading) return;
+            if (reg.waiting !== worker) return armUpdate();
             var token = version || 'unknown';
             if (swSeenVersion() === token) return;
             window.__wbSwPendingVersion = token;
             swPosted = true;
-            try { reg.waiting.postMessage({ type: 'SKIP_WAITING' }); } catch (e) {}
+            try { worker.postMessage({ type: 'SKIP_WAITING' }); } catch (e) {}
           });
         }
         swPoke = armUpdate;

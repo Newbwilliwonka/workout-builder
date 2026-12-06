@@ -3,7 +3,7 @@
    WB_SHELL_VERSION is a content hash of the static app files.
    node scripts/sw-version.js --write updates it. CI rejects a mismatch. */
 'use strict';
-var WB_SHELL_VERSION = '8e70385e6a3b';
+var WB_SHELL_VERSION = '32e498d8c13c';
 var CACHE_PREFIX = 'wb-shell-';
 var CACHE = CACHE_PREFIX + WB_SHELL_VERSION;
 var PRECACHE = [
@@ -110,7 +110,7 @@ function networkFirst(request) {
     });
   });
 }
-function staleWhileRevalidate(request) {
+function staleWhileRevalidate(event, request) {
   return caches.open(CACHE).then(function (cache) {
     return cache.match(request).then(function (cached) {
       var fresh = fetch(request).then(function (response) {
@@ -119,6 +119,9 @@ function staleWhileRevalidate(request) {
       }).catch(function () {
         return cached || Response.error();
       });
+      // A cached reply settles respondWith immediately. Keep the worker alive
+      // until the refresh is stored, or the browser can cancel it.
+      if (cached && event && event.waitUntil) event.waitUntil(fresh.then(function () {}, function () {}));
       return cached || fresh;
     });
   });
@@ -138,13 +141,15 @@ self.addEventListener('activate', function (event) {
 });
 self.addEventListener('message', function (event) {
   var data = event.data;
-  if (data && data.type === 'SKIP_WAITING') self.skipWaiting();
+  if (!data) return;
+  if (data.type === 'SKIP_WAITING') self.skipWaiting();
+  if (data.type === 'GET_VERSION' && event.ports && event.ports[0]) event.ports[0].postMessage(WB_SHELL_VERSION);
 });
 self.addEventListener('fetch', function (event) {
   var request = event.request;
   if (!shouldHandle(request)) return;
   if (isShellDocument(request, new URL(request.url))) event.respondWith(networkFirst(request));
-  else event.respondWith(staleWhileRevalidate(request));
+  else event.respondWith(staleWhileRevalidate(event, request));
 });
 
 self.WBShell = {

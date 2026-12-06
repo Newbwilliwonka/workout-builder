@@ -106,6 +106,9 @@ function fire(worker, name, event) {
   assert.ok(app.indexOf('WBShellBlocked') !== -1);
   assert.ok(app.indexOf('shellUpdateBlocked') !== -1);
   assert.ok(app.indexOf("updateViaCache: 'none'") !== -1);
+  assert.ok(app.indexOf("type: 'GET_VERSION'") !== -1);
+  assert.strictEqual(app.indexOf('WB_SHELL_VERSION'), -1, 'the reload guard must not read the network worker script');
+  assert.ok(app.indexOf("type === 'file' || type === 'image'") !== -1);
   assert.ok(fs.readFileSync(path.join(root, 'circuits.js'), 'utf8').indexOf('unsaved: unsaved') !== -1);
 
   const foreign = [
@@ -169,13 +172,21 @@ function fire(worker, name, event) {
   fire(worker, 'message', { data: { type: 'OTHER' } });
   fire(worker, 'message', { data: null });
   assert.strictEqual(messageSkips, 1);
+  let reported = '';
+  fire(worker, 'message', {
+    data: { type: 'GET_VERSION' },
+    ports: [{ postMessage: function (value) { reported = value; } }]
+  });
+  assert.strictEqual(reported, shell.version);
 
+  let lastWaits = [];
   function respond(request) {
     let promise = null;
+    lastWaits = [];
     fire(worker, 'fetch', {
       request: request,
       respondWith: function (p) { promise = p; },
-      waitUntil: function () {}
+      waitUntil: function (p) { lastWaits.push(p); }
     });
     return promise;
   }
@@ -200,8 +211,11 @@ function fire(worker, name, event) {
   const hitsAfterFirst = networkHits;
   const secondJs = await respond(requestFor(ORIGIN + '/player.js'));
   assert.strictEqual(await secondJs.text(), 'gen1:' + ORIGIN + '/player.js', 'return visit serves the cached script');
+  assert.strictEqual(lastWaits.length, 1, 'the refresh stays alive after the cached reply');
+  await lastWaits[0];
   assert.ok(networkHits > hitsAfterFirst, 'a cached script still revalidates');
-  assert.ok(caches.stores[shell.cache].has(ORIGIN + '/player.js'));
+  const refreshed = caches.stores[shell.cache].get(ORIGIN + '/player.js');
+  assert.strictEqual(await refreshed.text(), 'gen2:' + ORIGIN + '/player.js');
 
   const url = process.argv[2];
   if (!url) {
@@ -408,6 +422,22 @@ async function checkTier(browser, url, membership, data, errors, art, swPath, or
   const page = await preparePage(browser, url, tierProfile(membership), 'wb.data.v1', JSON.stringify(data));
   try {
     await page.waitForSelector('#acct-email', { timeout: 15000 });
+    if (membership === 'free_client') {
+      const fileBlocks = await page.evaluate(function () {
+        var input = document.createElement('input');
+        input.type = 'file';
+        document.body.appendChild(input);
+        var empty = window.WBShellBlocked();
+        var transfer = new DataTransfer();
+        transfer.items.add(new File(['x'], 'photo.png', { type: 'image/png' }));
+        input.files = transfer.files;
+        var chosen = window.WBShellBlocked();
+        input.remove();
+        return { empty: empty, chosen: chosen, value: input.value };
+      });
+      assert.strictEqual(fileBlocks.empty, false, 'empty file input');
+      assert.strictEqual(fileBlocks.chosen, true, 'a chosen photo blocks the shell reload');
+    }
     await page.screenshot({ path: path.join(art, 'shell-' + membership + '-signin.png') });
     await page.type('#acct-email', 'ada@example.com');
     await page.type('#acct-pass', 'secret12');
