@@ -17,7 +17,8 @@ assert.strictEqual(H.validateReply('  See you  ').body, 'See you');
 
 assert.strictEqual(H.publicName('ada@example.com', 'Free Client'), 'Client');
 assert.strictEqual(H.publicName('Coach Kim', 'Trainer'), 'Coach Kim');
-assert.strictEqual(H.publicName('', 'Master Trainer'), 'Trainer');
+assert.strictEqual(H.publicName('', 'Master Trainer'), 'Master Trainer');
+assert.strictEqual(H.publicName('kim@example.com', 'Master Trainer'), 'Master Trainer');
 assert.strictEqual(H.roleOf('Nope'), 'Member');
 
 const posts = H.sortPosts([
@@ -157,7 +158,9 @@ assert.ok(found.indexOf('Master Trainer') !== -1);
 assert.strictEqual(H.distanceLabel({ distanceMiles: 0 }), 'About 1 mi');
 assert.strictEqual(H.distanceLabel({ distanceMiles: 2.4 }), 'About 2 mi');
 assert.strictEqual(H.distanceLabel({}), '');
-assert.strictEqual(H.placeLabel({ city: ' Austin ', state: 'Texas' }), 'Austin, Texas');
+assert.strictEqual(H.placeLabel({ city: ' Austin ', state: 'Texas' }), 'Austin, TX');
+assert.strictEqual(H.placeLabel({ city: 'Austin', state: 'TX' }), 'Austin, TX');
+assert.strictEqual(H.placeLabel({ city: 'Toronto', state: 'Ontario' }), 'Toronto, Ontario');
 const near = H.findResultsHtml({
   mode: 'near',
   searched: true,
@@ -176,7 +179,7 @@ const near = H.findResultsHtml({
   }]
 });
 assert.ok(near.indexOf('About 2 mi') !== -1);
-assert.ok(near.indexOf('&lt;script&gt;Austin&lt;/script&gt;, Texas · About 2 mi') !== -1);
+assert.ok(near.indexOf('&lt;script&gt;Austin&lt;/script&gt;, TX · About 2 mi') !== -1);
 assert.ok(near.indexOf('<script>') === -1);
 assert.ok(near.indexOf('30.2672') === -1);
 assert.ok(near.indexOf('Your location is used only for this search and is not saved.') !== -1);
@@ -194,7 +197,7 @@ const onlineCard = H.findResultsHtml({
     request: 'none'
   }]
 });
-assert.ok(onlineCard.indexOf('>Online<') !== -1);
+assert.ok(onlineCard.indexOf('>Online only</p>') !== -1);
 assert.ok(onlineCard.indexOf('Dallas') === -1);
 const bothCard = H.findResultsHtml({
   trainers: [{
@@ -208,7 +211,7 @@ const bothCard = H.findResultsHtml({
   }]
 });
 assert.ok(bothCard.indexOf('In Person and Online') !== -1);
-assert.ok(bothCard.indexOf('Austin, Texas') !== -1);
+assert.ok(bothCard.indexOf('Austin, TX') !== -1);
 const onlineRequest = H.requestFormHtml({
   id: 't4',
   name: 'Bea',
@@ -243,7 +246,7 @@ assert.ok(linkedOnly.indexOf('Request to message') === -1);
 assert.ok(linkedOnly.indexOf('No trainers are available online right now.') === -1);
 assert.ok(linkedOnly.indexOf('@') === -1);
 assert.ok(linkedOnly.indexOf('Zara Coach') !== -1);
-assert.ok(linkedOnly.indexOf('Austin, Texas') !== -1);
+assert.ok(linkedOnly.indexOf('Austin, TX') !== -1);
 assert.ok(linkedOnly.indexOf('data-trainer="zara"') === -1);
 
 const linkedFirst = H.findResultsHtml({
@@ -311,6 +314,29 @@ assert.ok(nearPrompt.indexOf('Your trainer') === -1);
 assert.ok(nearPrompt.indexOf('id="find-list"') === -1);
 assert.ok(nearPrompt.indexOf('No other trainers are listed yet.') === -1);
 assert.ok(nearPrompt.indexOf('Using your saved pin.') === -1);
+const noPin = H.findResultsHtml({
+  mode: 'near',
+  searched: false,
+  noPin: true,
+  trainers: [
+    { id: 'amy', name: 'Amy', role: 'Master Trainer', serviceType: 'both', city: 'Austin', state: 'Texas', distanceMiles: 3, request: 'none' },
+    { id: 'bea', name: 'Bea', role: 'Trainer', serviceType: 'online', city: 'Dallas', state: 'Texas', request: 'none' },
+    { id: 'cara', name: 'Cara', role: 'Trainer', serviceType: 'in_person', city: 'Waco', state: 'Texas', distanceMiles: 80, request: 'none' }
+  ]
+});
+assert.ok(noPin.indexOf('Set a pin in your profile to see trainers near you.') !== -1);
+assert.ok(noPin.indexOf('id="find-locate"') !== -1);
+assert.ok(noPin.indexOf('id="find-city"') !== -1);
+assert.ok(noPin.indexOf('Amy') !== -1);
+assert.ok(noPin.indexOf('Austin, TX') !== -1);
+assert.ok(noPin.indexOf('In Person and Online') !== -1);
+assert.ok(noPin.indexOf('About 3 mi') === -1);
+assert.ok(noPin.indexOf('Bea') !== -1);
+assert.ok(noPin.indexOf('>Online only</p>') !== -1);
+assert.ok(noPin.indexOf('Dallas') === -1);
+assert.ok(noPin.indexOf('Cara') === -1);
+assert.ok(noPin.indexOf('Waco') === -1);
+assert.ok(noPin.indexOf('No trainers are near that place') === -1);
 const savedNear = H.findResultsHtml({
   mode: 'near',
   searched: true,

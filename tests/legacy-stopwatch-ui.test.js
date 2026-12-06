@@ -193,15 +193,17 @@ function profile(membership) {
     if (id === 'free_client' || id === 'enthusiast') {
       assert.strictEqual(row.send, null, id);
       assert.strictEqual(row.circuits, null, id);
-      assert.deepStrictEqual(row.tiles, ['calendar-open'], id);
+      assert.deepStrictEqual(row.tiles, [], id);
+      assert.deepStrictEqual(row.actions, ['new-workout', 'calendar-open'], id);
     } else {
       assert.ok(row.send, id);
       assert.ok(row.send.left > row.neu.left + row.neu.width, id);
       assert.strictEqual(row.send.color, row.neu.color, id);
       assert.ok(row.send.height >= 44, id);
-      assert.deepStrictEqual(row.tiles, ['circuits-open', 'speed-skills-open', 'calendar-open'], id);
+      assert.deepStrictEqual(row.tiles, ['circuits-open', 'speed-skills-open'], id);
       assert.ok(row.circuits.text.indexOf('Circuits') >= 0, id);
-      assert.ok(row.actions.indexOf('send-nav') === 1, id);
+      assert.ok(row.circuits.text.indexOf('Master Trainer') >= 0, id);
+      assert.deepStrictEqual(row.actions, ['new-workout', 'calendar-open', 'send-nav'], id);
       if (row.circuits) assert.strictEqual(row.circuits.color, row.neu.color, id);
     }
     if (id === 'free_client') {

@@ -236,7 +236,9 @@ const ADA = '12121212-1212-4121-8121-121212121212';
   await p.click('#find-near');
   await p.waitForSelector('#find-locate');
   await p.click('#find-locate');
-  await p.waitForSelector('[data-trainer="' + JORDAN + '"]');
+  await p.waitForFunction(function (id) {
+    return window.__search && window.__search.mode === 'near' && document.querySelector('[data-trainer="' + id + '"]');
+  }, {}, JORDAN);
   const near = await p.evaluate(function (ids) {
     var cards = Array.prototype.map.call(document.querySelectorAll('#find-list > *'), function (el) {
       return el.getAttribute('data-message') || el.getAttribute('data-trainer');
@@ -255,7 +257,7 @@ const ADA = '12121212-1212-4121-8121-121212121212';
   assert.ok(near.text.indexOf('Your trainer') !== -1);
   assert.ok(near.text.indexOf('Request to message') === -1);
   assert.ok(near.text.indexOf('Austin') === -1);
-  assert.ok(near.page.indexOf('Round Rock, Texas') !== -1);
+  assert.ok(near.page.indexOf('Round Rock, TX') !== -1);
   assert.ok(near.page.indexOf('About 12 mi') !== -1);
   assert.ok(near.page.indexOf('No other trainers are listed yet.') === -1);
   assert.ok(near.html.indexOf('30.5083') === -1);

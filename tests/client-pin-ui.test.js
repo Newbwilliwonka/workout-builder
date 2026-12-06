@@ -339,7 +339,7 @@ const CLIENT_NOTE = 'Your exact pin is private. It is only used to find trainers
   assert.ok(near.text.indexOf('Using your saved pin.') !== -1);
   assert.ok(near.text.indexOf('Your location is used only for this search and is not saved.') !== -1);
   assert.ok(near.text.indexOf('Riley Coach') !== -1);
-  assert.ok(near.text.indexOf('Round Rock, Texas') !== -1);
+  assert.ok(near.text.indexOf('Round Rock, TX') !== -1);
   assert.ok(near.text.indexOf('About 12 mi') !== -1);
   assert.ok(near.text.indexOf('Hidden Harbor') === -1);
   assert.ok(near.text.indexOf('@') === -1);

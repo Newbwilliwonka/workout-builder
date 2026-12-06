@@ -109,6 +109,13 @@ assert.strictEqual(P.label({ email: 'fan@example.com', plan: 'Enthusiast' }), 'E
 assert.strictEqual(P.label({ name: 'fan', email: 'fan@example.com', plan: 'Enthusiast' }), 'fan');
 assert.strictEqual(P.label({ trainerName: 'Sam', trainerEmail: 's@example.com' }), 'Sam');
 assert.strictEqual(P.label({ trainerEmail: 's@example.com', plan: 'Trainer' }), 'Trainer');
+assert.strictEqual(P.label({ plan: 'Master Trainer' }), 'Master Trainer');
+assert.strictEqual(P.label({ membership: 'master_trainer' }), 'Master Trainer');
+assert.strictEqual(P.label({ name: 'Kim', plan: 'Master Trainer' }), 'Kim');
+assert.strictEqual(P.label({ membership: 'free_client', intended_plan: 'master_trainer' }), 'Client');
+assert.strictEqual(P.label({ membership: 'trainer', intended_plan: 'master_trainer' }), 'Trainer');
+assert.strictEqual(P.label({ membership: 'master_trainer', intended_plan: 'enthusiast' }), 'Master Trainer');
+assert.strictEqual(P.label({ intended_plan: 'master_trainer' }), 'Master Trainer');
 assert.strictEqual(P.fromTrainer({ name: 'Friday', sourceTrainerName: 'Sam', sourceTrainerEmail: 's@example.com' }), 'Sam');
 assert.strictEqual(P.fromTrainer({ name: 'Friday', sourceTrainerEmail: 's@example.com' }), '');
 assert.strictEqual(P.fromTrainer({ sourceTrainerName: 'coach@example.com', sourceTrainerEmail: 'coach@example.com' }), '');

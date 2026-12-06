@@ -8366,19 +8366,21 @@
     var sendIco = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M3 11.5 21 3l-7.2 18-2.3-7.2z"/></svg>';
     var plusIco = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7z"/></svg>';
     var calIco = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" d="M8 3.5v4M16 3.5v4M4 10h16"/></svg>';
-    function homeLink(id, action, ico, label) {
-      return '<button type="button" class="home-link" id="' + id + '" data-a="' + action + '">' + ico + '<span class="home-tile-label">' + label + '</span></button>';
+    function homeLink(id, action, ico, label, caption) {
+      var text = '<span class="home-tile-label">' + label + '</span>';
+      if (caption) text = '<span class="home-tile-copy">' + text + '<span class="home-tile-tier">' + caption + '</span></span>';
+      return '<button type="button" class="home-link' + (caption ? ' has-tier' : '') + '" id="' + id + '" data-a="' + action + '">' + ico + text + '</button>';
     }
     var h = (levelNoteOn ? levelNoteHtml(cachedProfile) : '') +
       (note ? '<div class="' + (note.isError ? 'errs' : 'card') + '">' + esc(note.text) + '</div>' : '') +
       '<div class="home-tiles" id="home-tiles">' +
-      (trainerHome ? homeLink('circuits-open', 'circuits', tileIco, 'Circuits') : '') +
-      (trainerHome ? homeLink('speed-skills-open', 'speed-skills', runIco, 'Speed Skills') : '') +
-      homeLink('calendar-open', 'programs', calIco, 'Calendar') +
+      (trainerHome ? homeLink('circuits-open', 'circuits', tileIco, 'Circuits', 'Master Trainer') : '') +
+      (trainerHome ? homeLink('speed-skills-open', 'speed-skills', runIco, 'Speed Skills', 'Master Trainer') : '') +
       '</div>' +
       '<div class="home-links" id="home-actions">' +
       homeLink('new-workout', 'new', plusIco, 'New workout') +
-      (trainerHome ? homeLink('send-nav', 'send', sendIco, 'Send workout') : '') +
+      homeLink('calendar-open', 'programs', calIco, 'Calendar') +
+      (trainerHome ? homeLink('send-nav', 'send', sendIco, 'Send workouts') : '') +
       '</div>';
     var statusLine = libraryStatusHtml();
     if (statusLine) h += statusLine;
