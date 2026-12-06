@@ -130,7 +130,7 @@
     if (!name || isEmailAddress(name)) return '';
     return name;
   }
-  // Client, Trainer, or Enthusiast. Used only when there is no display name.
+  // Client, Trainer, Master Trainer, or Enthusiast. Used only when there is no display name.
   function roleLabel(row) {
     if (!row || typeof row !== 'object') return '';
     var blob = [
@@ -140,6 +140,7 @@
       row.intendedPlan
     ].map(function (part) { return clean(part).toLowerCase(); }).join(' ');
     if (blob.indexOf('enthusiast') !== -1) return 'Enthusiast';
+    if (blob.indexOf('master') !== -1 && blob.indexOf('trainer') !== -1) return 'Master Trainer';
     if (blob.indexOf('trainer') !== -1) return 'Trainer';
     if (blob.indexOf('client') !== -1) return 'Client';
     return '';

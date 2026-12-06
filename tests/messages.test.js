@@ -39,10 +39,20 @@ assert.deepStrictEqual(freshOnly.map(function (m) { return m.id; }), ['1', '2'])
 
 assert.strictEqual(M.initials('fan@example.com'), '?');
 assert.deepStrictEqual(M.threadHeading({ plan: 'Enthusiast' }), {
-  sub: 'Enthusiast · linked client',
+  sub: 'Enthusiast · Linked',
+  life: ''
+});
+assert.deepStrictEqual(M.threadHeading({ plan: 'Master Trainer' }), {
+  sub: 'Master Trainer · Linked',
   life: ''
 });
 assert.deepStrictEqual(M.threadHeading({ plan: 'Trainer' }), { sub: 'Trainer', life: '' });
+assert.strictEqual(M.personTitle({ plan: 'Master Trainer' }), 'Master Trainer');
+assert.strictEqual(M.personTitle({ membership: 'master_trainer' }), 'Master Trainer');
+assert.strictEqual(M.personTitle({ name: 'Coach Kim', plan: 'Master Trainer' }), 'Coach Kim');
+assert.strictEqual(M.personTitle({ name: 'kim@example.com', plan: 'Master Trainer' }), 'Master Trainer');
+assert.strictEqual(M.personTitle({ plan: 'Trainer' }), 'Trainer');
+assert.strictEqual(M.personTitle({ plan: 'Free Client' }), 'Client');
 assert.deepStrictEqual(M.threadHeading({
   temporary: true, plan: 'Free Client', canSend: true, daysLeft: 6
 }), { sub: 'Free Client', life: '6 days left' });

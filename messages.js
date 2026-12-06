@@ -89,20 +89,24 @@
       };
     }
     return {
-      sub: plan ? plan + (plan !== 'Trainer' ? ' · linked client' : '') : '',
+      sub: plan ? plan + (plan !== 'Trainer' ? ' · Linked' : '') : '',
       life: ''
     };
   }
   function personTitle(p) {
     p = p || {};
+    var raw = String(p.display_name || p.name || '').replace(/^\s+|\s+$/g, '');
+    var plan = String(p.plan || p.membership || '');
+    // Check Master Trainer before the generic trainer fallback. "Master Trainer"
+    // contains "trainer", and the profile label helper used to collapse it too.
+    if ((!raw || raw.indexOf('@') !== -1) && /master[\s_-]*trainer/i.test(plan)) return 'Master Trainer';
     if (root.WBProfile && root.WBProfile.label) {
       var labeled = root.WBProfile.label(p);
       if (labeled) return labeled;
     }
-    var raw = String(p.display_name || p.name || '').replace(/^\s+|\s+$/g, '');
     if (raw && raw.indexOf('@') === -1) return raw;
-    var plan = String(p.plan || p.membership || '');
     if (/enthusiast/i.test(plan)) return 'Enthusiast';
+    if (/master[\s_-]*trainer/i.test(plan)) return 'Master Trainer';
     if (/trainer/i.test(plan)) return 'Trainer';
     return 'Client';
   }
@@ -517,6 +521,7 @@
     initials: initials,
     daysLabel: daysLabel,
     threadHeading: threadHeading,
+    personTitle: personTitle,
     mount: mount,
     stop: stop,
     refresh: refresh

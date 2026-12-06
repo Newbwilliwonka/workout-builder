@@ -276,7 +276,7 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
   assert.ok(results.text.toUpperCase().indexOf('MASTER TRAINER') !== -1);
   assert.ok(results.text.indexOf('In Person and Online') !== -1);
   assert.ok(results.text.indexOf('Both') === -1);
-  assert.ok(results.text.indexOf('Austin, Texas') !== -1);
+  assert.ok(results.text.indexOf('Austin, TX') !== -1);
   assert.ok(results.text.indexOf('Bea Coach') !== -1);
   assert.ok(results.text.indexOf('Dallas, Texas') === -1);
   assert.ok(results.text.indexOf('Online') !== -1);
@@ -350,7 +350,9 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
     if (toast) { toast.className = ''; toast.textContent = ''; }
   });
   await p.click('#find-locate');
-  await p.waitForSelector('#find-list .find-place');
+  await p.waitForFunction(function () {
+    return window.__search && window.__search.mode === 'near' && document.body.innerText.indexOf('About 2 mi') !== -1;
+  });
   const near = await p.evaluate(function () {
     return {
       text: document.getElementById('app').innerText,
@@ -363,8 +365,8 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
   assert.strictEqual(near.search.mode, 'near');
   assert.ok(Math.abs(near.search.lat - 30.2672) < 0.001);
   assert.ok(near.text.indexOf('Your location is used only for this search and is not saved.') !== -1);
-  assert.ok(near.text.indexOf('Austin, Texas') !== -1);
-  assert.ok(near.text.indexOf('Round Rock, Texas') !== -1);
+  assert.ok(near.text.indexOf('Austin, TX') !== -1);
+  assert.ok(near.text.indexOf('Round Rock, TX') !== -1);
   assert.ok(near.text.indexOf('About 2 mi') !== -1);
   assert.ok(near.text.indexOf('About 17 mi') !== -1);
   assert.ok(near.text.indexOf('In person') !== -1);
@@ -386,7 +388,7 @@ const QUINN = '66666666-6666-4666-8666-666666666666';
   assert.strictEqual(nearForm.title, 'Request to message');
   assert.ok(nearForm.text.indexOf('Bea Coach') !== -1);
   assert.ok(nearForm.text.indexOf('In person') !== -1);
-  assert.ok(nearForm.text.indexOf('Round Rock, Texas') !== -1);
+  assert.ok(nearForm.text.indexOf('Round Rock, TX') !== -1);
   assert.ok(nearForm.text.indexOf('not available') === -1);
   await p.click('#back');
   await p.waitForSelector('#find-near');

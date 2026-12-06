@@ -25,7 +25,6 @@
     var label = roleOf(role);
     if (!text || text.indexOf('@') !== -1) {
       if (label === 'Free Client') return 'Client';
-      if (label === 'Master Trainer') return 'Trainer';
       return label;
     }
     return text;
@@ -66,6 +65,16 @@
     if (value === 'in_person') return 'In person';
     if (value === 'both') return 'In Person and Online';
     return '';
+  }
+  // Search result cards only. The profile picker and the request form stay "Online".
+  function searchServiceLabel(value) {
+    var label = serviceLabel(value);
+    if (label === 'Online') return 'Online only';
+    return label;
+  }
+  function offeredOnline(row) {
+    var service = row && (row.serviceType || row.service_type);
+    return service === 'online' || service === 'both';
   }
   function viewerOf(profile) {
     var P = root.WBProfile;
@@ -275,9 +284,28 @@
     if (miles < 1) miles = 1;
     return miles === 1 ? 'About 1 mi' : ('About ' + miles + ' mi');
   }
+  var STATE_ABBR = {
+    alabama: 'AL', alaska: 'AK', arizona: 'AZ', arkansas: 'AR', california: 'CA',
+    colorado: 'CO', connecticut: 'CT', delaware: 'DE', 'district of columbia': 'DC',
+    florida: 'FL', georgia: 'GA', hawaii: 'HI', idaho: 'ID', illinois: 'IL',
+    indiana: 'IN', iowa: 'IA', kansas: 'KS', kentucky: 'KY', louisiana: 'LA',
+    maine: 'ME', maryland: 'MD', massachusetts: 'MA', michigan: 'MI', minnesota: 'MN',
+    mississippi: 'MS', missouri: 'MO', montana: 'MT', nebraska: 'NE', nevada: 'NV',
+    'new hampshire': 'NH', 'new jersey': 'NJ', 'new mexico': 'NM', 'new york': 'NY',
+    'north carolina': 'NC', 'north dakota': 'ND', ohio: 'OH', oklahoma: 'OK',
+    oregon: 'OR', pennsylvania: 'PA', 'rhode island': 'RI', 'south carolina': 'SC',
+    'south dakota': 'SD', tennessee: 'TN', texas: 'TX', utah: 'UT', vermont: 'VT',
+    virginia: 'VA', washington: 'WA', 'west virginia': 'WV', wisconsin: 'WI',
+    wyoming: 'WY'
+  };
+  function stateAbbrev(state) {
+    var text = clean(state);
+    if (!text) return '';
+    return STATE_ABBR[text.toLowerCase()] || text;
+  }
   function placeLabel(row) {
     var city = clean(row && row.city);
-    var state = clean(row && (row.state != null ? row.state : row.region));
+    var state = stateAbbrev(row && (row.state != null ? row.state : row.region));
     if (city && state) return city + ', ' + state;
     return city || state;
   }
@@ -297,7 +325,7 @@
     return '<p class="mute find-place">' + esc(text) + '</p>';
   }
   function metaLine(row, near) {
-    var service = serviceLabel(row && (row.serviceType || row.service_type));
+    var service = searchServiceLabel(row && (row.serviceType || row.service_type));
     var place = placeText(row, near);
     var parts = [];
     if (service) parts.push(service);
@@ -350,6 +378,9 @@
   function findResultsHtml(result) {
     result = result || {};
     var near = result.mode === 'near';
+    var noPin = !!(near && result.noPin);
+    var trainers = result.trainers || [];
+    if (noPin) trainers = trainers.filter(offeredOnline);
     var h = '<div class="seg" id="find-modes" role="group" aria-label="Search">';
     h += '<button type="button" id="find-online"' + (near ? '' : ' class="on"') + ' aria-pressed="' + (near ? 'false' : 'true') + '">Online only</button>';
     h += '<button type="button" id="find-near"' + (near ? ' class="on"' : '') + ' aria-pressed="' + (near ? 'true' : 'false') + '">Near me</button></div>';
@@ -365,19 +396,21 @@
       if (result.unavailable) h += '<p class="mute" id="find-near-wait">' + esc(result.unavailable) + '</p>';
       h += '</form>';
     }
-    var trainers = result.trainers || [];
-    if (near && !result.searched) return h;
+    if (noPin) h += '<p class="mute" id="find-near-pin">Set a pin in your profile to see trainers near you.</p>';
+    if (near && !result.searched && !noPin) return h;
     var arranged = arrangeTrainers(trainers);
     if (!arranged.linked && !arranged.others.length) {
+      if (noPin) return h;
       h += '<div class="empty" id="find-empty">' + (near
         ? 'No trainers are near that place right now.'
         : 'No trainers are available online right now.') + '</div>';
       return h;
     }
+    var showDistance = near && !noPin;
     h += '<div id="find-list">';
-    if (arranged.linked) h += trainerCardHtml(arranged.linked, near, true);
+    if (arranged.linked) h += trainerCardHtml(arranged.linked, showDistance, true);
     arranged.others.forEach(function (row) {
-      h += trainerCardHtml(row, near, false);
+      h += trainerCardHtml(row, showDistance, false);
     });
     h += '</div>';
     if (arranged.linked && !arranged.others.length) {
@@ -667,13 +700,44 @@
     if (!ctx || !onFindList()) return;
     paintFind({ mode: 'near', trainers: [], searched: false });
     var auth = root.WBAuth;
-    if (!auth || typeof auth.myClientLocation !== 'function') return;
+    function stillHere() {
+      return !!(ctx && myGen === gen && seq === findSeq && pins === pinSeq && onFindList());
+    }
+    function browse() {
+      if (!stillHere()) return;
+      if (!auth || !auth.trainerSearch) {
+        paintFind({ mode: 'near', trainers: [], searched: false, noPin: true });
+        return;
+      }
+      // A locate or city search bumps the sequence. Do not start the fallback
+      // list after that, or it would replace the search the person just asked for.
+      Promise.resolve().then(function () {
+        if (!stillHere()) return null;
+        return auth.trainerSearch('online');
+      }).then(function (result) {
+        if (result == null || !stillHere()) return;
+        var city = document.getElementById('find-city');
+        if (city && (document.activeElement === city || String(city.value || '').length)) return;
+        paintFind({
+          mode: 'near',
+          trainers: (result && result.trainers) || [],
+          searched: false,
+          noPin: true
+        });
+      }, function () {
+        if (!stillHere()) return;
+        paintFind({ mode: 'near', trainers: [], searched: false, noPin: true });
+      });
+    }
+    if (!auth || typeof auth.myClientLocation !== 'function') return browse();
     Promise.resolve().then(function () { return auth.myClientLocation(); }).then(function (pin) {
       if (!ctx || myGen !== gen || seq !== findSeq || pins !== pinSeq || !onFindList()) return;
       var point = nearPoint(pin);
-      if (!point) return;
+      if (!point) return browse();
       runNear(point.latitude, point.longitude, 'pin');
-    }, function () {});
+    }, function () {
+      browse();
+    });
   }
   function runNear(lat, lng, source) {
     var auth = root.WBAuth;

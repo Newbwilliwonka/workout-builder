@@ -213,10 +213,18 @@ async function shot(page, name) {
   await page.goto(URL + '#/workouts');
   await page.waitForSelector('#circuits-open');
   const home = await page.$eval('#circuits-open', function (el) {
-    return { text: el.textContent, action: el.getAttribute('data-a'), type: el.type };
+    var label = el.querySelector('.home-tile-label');
+    var tier = el.querySelector('.home-tile-tier');
+    return {
+      text: label ? label.textContent : '',
+      tier: tier ? tier.textContent : '',
+      action: el.getAttribute('data-a'),
+      type: el.type
+    };
   });
-  assert.deepStrictEqual(home, { text: 'Circuits', action: 'circuits', type: 'button' });
-  assert.deepStrictEqual(await page.$$eval('#home-tiles button', function (nodes) { return nodes.map(function (el) { return el.id; }); }), ['circuits-open', 'speed-skills-open', 'calendar-open']);
+  assert.deepStrictEqual(home, { text: 'Circuits', tier: 'Master Trainer', action: 'circuits', type: 'button' });
+  assert.deepStrictEqual(await page.$$eval('#home-tiles button', function (nodes) { return nodes.map(function (el) { return el.id; }); }), ['circuits-open', 'speed-skills-open']);
+  assert.strictEqual(await page.$eval('#calendar-open', function (el) { return el.parentElement.id; }), 'home-actions');
   assert.strictEqual(await page.$eval('#send-nav', function (el) { return el.parentElement.id; }), 'home-actions');
   const tileTouch = await page.evaluate(function () { return getComputedStyle(document.body).touchAction; });
   assert.notStrictEqual(tileTouch, 'none');

@@ -109,7 +109,7 @@ async function stub(page, extra) {
   }), {
     text: 'Calendar',
     action: 'programs',
-    row: 'home-tiles'
+    row: 'home-actions'
   });
   assert.strictEqual(await enthusiast.$('#send-nav'), null);
   assert.ok((await enthusiast.$eval('#app', function (el) { return el.innerText; })).indexOf('(preview)') === -1);

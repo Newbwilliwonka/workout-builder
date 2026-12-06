@@ -113,7 +113,9 @@ async function layout(page) {
 
   const free = await openTier(browser, 'free_client');
   const freeBox = await layout(free);
-  assert.deepStrictEqual(freeBox.ids, ['calendar-open']);
+  assert.deepStrictEqual(freeBox.ids, []);
+  assert.ok(freeBox.calendar);
+  assert.ok(Math.abs(freeBox.calendar.top - freeBox.neu.top) < 2);
   assert.strictEqual(freeBox.speed, null);
   assert.strictEqual(freeBox.send, null);
   assert.strictEqual(freeBox.circuits, null);
@@ -134,7 +136,9 @@ async function layout(page) {
 
   const enthusiast = await openTier(browser, 'enthusiast');
   const fan = await layout(enthusiast);
-  assert.deepStrictEqual(fan.ids, ['calendar-open']);
+  assert.deepStrictEqual(fan.ids, []);
+  assert.ok(fan.calendar);
+  assert.ok(Math.abs(fan.calendar.top - fan.neu.top) < 2);
   assert.strictEqual(fan.speed, null);
   assert.strictEqual(fan.send, null);
   assert.strictEqual(fan.drills, '');
@@ -147,10 +151,13 @@ async function layout(page) {
 
   const trainer = await openTier(browser, 'trainer');
   const coach = await layout(trainer);
-  assert.deepStrictEqual(coach.ids, ['circuits-open', 'speed-skills-open', 'calendar-open']);
-  assert.strictEqual(coach.circuits.text, 'Circuits');
-  assert.strictEqual(coach.speed.text, 'Speed Skills');
+  assert.deepStrictEqual(coach.ids, ['circuits-open', 'speed-skills-open']);
+  assert.strictEqual(coach.circuits.text, 'Circuits Master Trainer');
+  assert.strictEqual(coach.speed.text, 'Speed Skills Master Trainer');
   assert.strictEqual(coach.calendar.text, 'Calendar');
+  assert.ok(Math.abs(coach.calendar.top - coach.neu.top) < 2, 'Calendar sits on row 2');
+  assert.ok(coach.calendar.left >= coach.neu.right - 1);
+  assert.ok(coach.send.left >= coach.calendar.right - 1);
   assert.strictEqual(coach.runFill, 'currentColor');
   assert.strictEqual(coach.clock, clock);
   assert.strictEqual(coach.calendarMark, calendar);
@@ -174,6 +181,9 @@ async function layout(page) {
   const narrow = await layout(trainer);
   assert.ok(narrow.tileScroll <= 1, 'nav row overflows at 360');
   assert.ok(narrow.actionScroll <= 1, 'action row overflows at 360');
+  assert.ok(Math.abs(narrow.send.top - narrow.neu.top) < 2, 'row 2 wraps at 360');
+  assert.ok(Math.abs(narrow.calendar.top - narrow.neu.top) < 2, 'calendar leaves row 2 at 360');
+  assert.ok(narrow.send.text.indexOf('Send workouts') !== -1);
   await trainer.setViewport({ width: 412, height: 1180, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
   await trainer.click('#speed-skills-open');
   await trainer.waitForSelector('#level-note');
@@ -193,8 +203,9 @@ async function layout(page) {
 
   const master = await openTier(browser, 'master_trainer');
   const lead = await layout(master);
-  assert.deepStrictEqual(lead.ids, ['circuits-open', 'speed-skills-open', 'calendar-open']);
-  assert.strictEqual(lead.speed.text, 'Speed Skills');
+  assert.deepStrictEqual(lead.ids, ['circuits-open', 'speed-skills-open']);
+  assert.strictEqual(lead.speed.text, 'Speed Skills Master Trainer');
+  assert.strictEqual(lead.circuits.text, 'Circuits Master Trainer');
   assert.strictEqual(lead.runFill, 'currentColor');
   assert.strictEqual(lead.clock, clock);
   assert.strictEqual(lead.calendarMark, calendar);

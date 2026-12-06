@@ -216,7 +216,7 @@ function install(page, who) {
 
   await trainer.click('[data-thread="' + E + '"]');
   await trainer.waitForFunction(function () { return document.body.innerText.indexOf('Can we move Thursday to Friday morning?') !== -1 && document.getElementById('msg-send'); });
-  assert.strictEqual(await trainer.$eval('#with', function (el) { return el.textContent; }), 'Enthusiast · linked client');
+  assert.strictEqual(await trainer.$eval('#with', function (el) { return el.textContent; }), 'Enthusiast · Linked');
   assert.strictEqual(await trainer.$eval('#title', function (el) { return el.textContent; }), 'Enthusiast');
   await trainer.type('#msg-text', 'Friday at 8 works.');
   await trainer.click('#msg-send');
@@ -276,7 +276,7 @@ function install(page, who) {
   await client.waitForSelector('#thread-list');
 
   await trainer.evaluate(function (id) { location.hash = '#/messages/' + id; }, C);
-  await trainer.waitForFunction(function () { return document.getElementById('with') && document.getElementById('with').textContent === 'Free Client · linked client'; });
+  await trainer.waitForFunction(function () { return document.getElementById('with') && document.getElementById('with').textContent === 'Free Client · Linked'; });
   await trainer.evaluate(function () {
     var el = document.getElementById('msg-text');
     el.focus();
