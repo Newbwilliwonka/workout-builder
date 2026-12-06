@@ -543,13 +543,35 @@
     var box = document.getElementById('hub-body');
     if (box) box.oninput = function () { postAttempt = null; };
   }
+  function threadFacePaths(post, replies) {
+    var paths = [];
+    var author = authorOf(post);
+    if (author.avatarPath) paths.push(author.avatarPath);
+    (replies || []).forEach(function (reply) {
+      var who = authorOf(reply);
+      if (who.avatarPath) paths.push(who.avatarPath);
+    });
+    return paths;
+  }
+  function holdInitials(scope) {
+    if (!scope || !scope.querySelectorAll) return;
+    var nodes = scope.querySelectorAll('[data-avatar-fallback]');
+    Array.prototype.forEach.call(nodes, function (node) {
+      if (node.querySelector && node.querySelector('img')) return;
+      var letters = node.getAttribute('data-avatar-fallback') || '';
+      if (letters && !node.textContent) node.textContent = letters;
+    });
+  }
   function showThread(post, replies) {
-    if (!ctx) return;
+    if (!ctx || !post) return;
     openCache = { id: post.id, post: post, replies: replies || [] };
+    var myGen = gen;
+    var postId = post.id;
     ctx.titleEl.textContent = 'Trainer Hub';
     ctx.backBtn.hidden = false;
     ctx.app.innerHTML = postHtml(post, replies || [], editingReply);
     ctx.app.onclick = onClick;
+    holdInitials(ctx.app);
     var box = document.getElementById('hub-reply');
     if (box) {
       box.value = replyDrafts[post.id] || '';
@@ -558,6 +580,10 @@
         replyAttempt = null;
       };
     }
+    warmFaces(threadFacePaths(post, replies)).then(function () {
+      if (!ctx || myGen !== gen || !openCache || openCache.id !== postId) return;
+      if (root.WBProfile && WBProfile.fillAvatars) WBProfile.fillAvatars(ctx.app);
+    });
   }
   function paintThread() {
     if (!openCache) return;

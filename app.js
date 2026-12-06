@@ -1993,6 +1993,34 @@
     if (hashParam('checkout') === 'success' || pendingCheckoutSuccess) return '#/account?checkout=success';
     return '#/account';
   }
+  function circuitQueueWaiting(userId) {
+    var raw = '';
+    try { raw = localStorage.getItem('wb.circuitRuns.v1') || ''; } catch (e) { return false; }
+    if (!raw) return false;
+    var parsed;
+    try { parsed = JSON.parse(raw); } catch (e2) { return false; }
+    var rows = Array.isArray(parsed) ? parsed : [parsed];
+    var i;
+    for (i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      if (!row || !row.payload || !row.payload.runId) continue;
+      if (userId && String(row.ownerId) !== String(userId)) continue;
+      return true;
+    }
+    return false;
+  }
+  function flushQueuedCircuitRuns(session) {
+    if (!session || !session.user || !session.user.id) return;
+    var userId = session.user.id;
+    if (window.WBCircuitHistory) {
+      WBCircuitHistory.flush(userId);
+      return;
+    }
+    if (!circuitQueueWaiting(userId)) return;
+    loadFiles(['circuit-history.js']).then(function () {
+      if (window.WBCircuitHistory) WBCircuitHistory.flush(userId);
+    }, function () {});
+  }
   function openSignedIn(token, requested, page) {
     var sessionP = WBAuth.session ? WBAuth.session() : Promise.resolve(null);
     Promise.resolve().then(function () { return sessionP; }).then(function (session) {
@@ -2019,7 +2047,7 @@
         syncHeaderSignOut();
         levelNoteOn = false;
         noteNavSection();
-        if (window.WBCircuitHistory && session && session.user) WBCircuitHistory.flush(session.user.id);
+        flushQueuedCircuitRuns(session);
         if (programsRequested()) return openPrograms();
         if (page === 'tracking') return renderTracking(token);
         if (page === 'history') return renderHistory(token);
@@ -3018,10 +3046,12 @@
   }
   var profileBarTitle = '';
   var profileBarBackHidden = true;
+  var profileOpenGen = 0;
   function closeProfileSheet(force) {
     var el = document.getElementById('profile-sheet');
     if (!el) return;
     if (!force && el.getAttribute('data-required') === '1') return;
+    profileOpenGen++;
     if (titleEl && titleEl.textContent === 'Profile' && profileBarTitle) titleEl.textContent = profileBarTitle;
     if (backBtn) backBtn.hidden = profileBarBackHidden;
     syncTitleButton();
@@ -3062,9 +3092,12 @@
     opts = opts || {};
     if (!window.WBProfile) return;
     if (!scriptDone['places.js'] && !opts._mapSkipped) {
+      var ticket = profileOpenGen;
       loadStyles(PLACE_CSS).then(function () { return loadFiles(PLACE_FILES); }).then(function () {
+        if (ticket !== profileOpenGen) return;
         openProfileSheet(profile, opts);
       }, function () {
+        if (ticket !== profileOpenGen) return;
         var next = {};
         Object.keys(opts).forEach(function (k) { next[k] = opts[k]; });
         next._mapSkipped = true;
@@ -6746,35 +6779,54 @@
   function loadScript(src) {
     if (scriptDone[src]) return Promise.resolve();
     if (scriptJobs[src]) return scriptJobs[src];
-    scriptJobs[src] = new Promise(function (resolve) {
+    var job = new Promise(function (resolve, reject) {
       var settled = false;
-      function finish() {
+      var timer = 0;
+      var el = document.createElement('script');
+      function succeed() {
         if (settled) return;
         settled = true;
+        if (timer) clearTimeout(timer);
         scriptDone[src] = true;
         resolve();
       }
-      var el = document.createElement('script');
+      function fail() {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        delete scriptJobs[src];
+        if (el.parentNode) el.parentNode.removeChild(el);
+        reject(new Error('Could not load ' + src));
+      }
       el.src = src;
-      el.onload = finish;
-      el.onerror = finish;
-      setTimeout(finish, 8000);
+      el.onload = succeed;
+      el.onerror = fail;
+      timer = setTimeout(fail, 8000);
       document.body.appendChild(el);
     });
-    return scriptJobs[src];
+    scriptJobs[src] = job;
+    return job;
   }
   function loadStyle(href) {
     if (styleDone[href]) return Promise.resolve();
     if (styleJobs[href]) return styleJobs[href];
-    styleJobs[href] = new Promise(function (resolve) {
+    var job = new Promise(function (resolve, reject) {
       var link = document.createElement('link');
       link.rel = 'stylesheet';
       link.href = href;
-      link.onload = function () { styleDone[href] = true; resolve(); };
-      link.onerror = function () { styleDone[href] = true; resolve(); };
+      link.onload = function () {
+        styleDone[href] = true;
+        resolve();
+      };
+      link.onerror = function () {
+        delete styleJobs[href];
+        if (link.parentNode) link.parentNode.removeChild(link);
+        reject(new Error('Could not load ' + href));
+      };
       document.head.appendChild(link);
     });
-    return styleJobs[href];
+    styleJobs[href] = job;
+    return job;
   }
   function loadFiles(files) {
     return (files || []).reduce(function (chain, src) {
@@ -6837,6 +6889,7 @@
   window.WBEnsureScripts = function (files) { return loadFiles(files); };
   window.WBPageScripts = pageNeeds;
   function route() {
+    profileOpenGen++;
     closeAccountMenu();
     navGateReady = false;
     if (!accountClientId()) clientAccountView = false;
@@ -9618,17 +9671,17 @@
     try { workerSecure = window.isSecureContext; } catch (e) {}
     if (workerSecure) navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function () {});
   }
+  window.WBScriptReady = function (src) { if (src) scriptDone[src] = true; };
+  window.WBStyleReady = function (href) { if (href) styleDone[href] = true; };
   window.WBBoot = function () { route(); };
   var bootNeed = pageNeeds();
   if (!assetsReady(bootNeed) && document.readyState === 'loading') {
     var bootHtml = '';
     bootNeed.styles.forEach(function (href) {
-      styleDone[href] = true;
-      bootHtml += '<link rel="stylesheet" href="' + href + '">';
+      bootHtml += '<link rel="stylesheet" href="' + href + '" onload="WBStyleReady(\'' + href + '\')" onerror="this.setAttribute(\'data-wb-failed\',\'1\')">';
     });
     bootNeed.files.forEach(function (src) {
-      scriptDone[src] = true;
-      bootHtml += '<script src="' + src + '"><\/script>';
+      bootHtml += '<script src="' + src + '" onload="WBScriptReady(\'' + src + '\')" onerror="this.setAttribute(\'data-wb-failed\',\'1\')"><\/script>';
     });
     bootHtml += '<script>window.WBBoot()<\/script>';
     document.write(bootHtml);

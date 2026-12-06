@@ -379,7 +379,7 @@
     var nameHtml = (root.WBProfile && person.verified) ? WBProfile.nameHtml(title, true) : esc(title);
     var path = person.avatarPath || person.avatar_path || '';
     function paintTitle() {
-      if (!ctx || !ctx.titleEl) return;
+      if (!ctx || !ctx.titleEl || openId !== id || currentThread() !== id) return;
       var face = '';
       if (path && root.WBProfile && WBProfile.avatarMarkup) {
         var markup = personFace(title, path);
