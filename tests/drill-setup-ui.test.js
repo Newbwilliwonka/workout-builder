@@ -244,7 +244,45 @@ async function tapYard(page, x, y) {
   assert.strictEqual(built.segments[2].to, 2);
   assert.strictEqual(built.segments[2].degrees, 180);
   assert.strictEqual(built.segments[2].side, 'left');
+  await page.evaluate(function () { window.scrollTo(0, 0); });
   await page.screenshot({ path: path.join(OUT, 'setup-built-390.png') });
+  await page.screenshot({ path: path.join(OUT, 'setup-midbuild-390.png') });
+  const lapUi = await page.evaluate(function () {
+    var head = document.querySelector('.drill-lap-head');
+    var labels = Array.prototype.map.call(document.querySelectorAll('#drill-setup label'), function (el) {
+      return (el.textContent || '').replace(/\s+/g, ' ').trim();
+    });
+    var events = Array.prototype.map.call(document.querySelectorAll('#drill-setup [data-event]'), function (el) {
+      return { placeholder: el.getAttribute('placeholder'), value: el.value, label: el.getAttribute('aria-label') };
+    });
+    var tools = Array.prototype.map.call(document.querySelectorAll('.drill-tools button'), function (el) {
+      return (el.innerText || '').replace(/\s+/g, ' ').trim();
+    });
+    var dist = document.getElementById('drill-dist-0');
+    return {
+      heads: document.querySelectorAll('.drill-lap-head').length,
+      head: head ? Array.prototype.map.call(head.children, function (el) { return el.textContent.trim(); }).join(' ') : '',
+      labels: labels,
+      events: events,
+      tools: tools,
+      plant: document.body.innerText.indexOf('Plant and cut'),
+      example: document.body.innerText.indexOf('e.g.'),
+      dist: dist ? dist.getBoundingClientRect().width : 0
+    };
+  });
+  assert.strictEqual(lapUi.heads, 1);
+  assert.strictEqual(lapUi.head, 'Lap Distance Angle');
+  assert.deepStrictEqual(lapUi.labels, ['Drill name', 'Units']);
+  assert.deepStrictEqual(lapUi.tools, ['Cone', 'Hurdle', 'Start side']);
+  assert.ok(lapUi.events.length >= 1);
+  lapUi.events.forEach(function (event) {
+    assert.strictEqual(event.placeholder, 'Event (optional)');
+    assert.strictEqual(event.value, '');
+    assert.ok(event.label.indexOf('Event from cone ') === 0);
+  });
+  assert.strictEqual(lapUi.plant, -1);
+  assert.strictEqual(lapUi.example, -1);
+  assert.ok(Math.abs(lapUi.dist - 72) <= 2, 'distance box is 72px, was ' + lapUi.dist);
 
   await page.tap('#drill-name');
   await page.type('#drill-name', 'Shuttle');
@@ -284,7 +322,18 @@ async function tapYard(page, x, y) {
   const fitted = await page.evaluate(function () { return WBDrills.snapshot(); });
   assert.ok(fitted.zoom > 0);
   assert.strictEqual(fitted.segments[0].distanceText, '20');
-  await page.screenshot({ path: path.join(OUT, 'setup-saved-390.png'), fullPage: true });
+  const savedEvents = await page.$$eval('#drill-setup [data-event]', function (nodes) {
+    return nodes.map(function (el) { return el.value + '|' + el.getAttribute('placeholder'); });
+  });
+  savedEvents.forEach(function (row) { assert.strictEqual(row, '|Event (optional)'); });
+  assert.strictEqual(await page.evaluate(function () { return document.body.innerText.indexOf('Plant and cut'); }), -1);
+  await page.evaluate(function () {
+    window.scrollTo(0, 0);
+    var toast = document.getElementById('toast');
+    if (toast) toast.classList.remove('show');
+  });
+  await page.screenshot({ path: path.join(OUT, 'setup-saved-390.png') });
+  await page.screenshot({ path: path.join(OUT, 'setup-shuttle-390.png') });
 
   await page.tap('#back');
   await page.waitForFunction(function () { return document.body.innerText.indexOf('Shuttle') !== -1 && !!document.getElementById('saved-drills-label'); });
@@ -305,7 +354,7 @@ async function tapYard(page, x, y) {
     var text = document.body.innerText;
     return text.indexOf('Shuttle (edited)') !== -1 && !!document.getElementById('saved-drills-label');
   });
-  const names = await page.$$eval('#saved-drills .card .name', function (nodes) {
+  const names = await page.$$eval('#saved-drills .drill-row .name', function (nodes) {
     return nodes.map(function (el) { return el.textContent; });
   });
   assert.ok(names.indexOf('Shuttle') !== -1);

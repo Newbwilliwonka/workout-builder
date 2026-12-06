@@ -1288,3 +1288,125 @@ html.legal-page main.legal-main{max-width:720px;margin:0 auto;padding:28px 20px 
 .db-break-top span:last-child{color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
 .db-break-track{height:8px;border-radius:999px;background:#e5e7eb;margin-top:4px;overflow:hidden}
 .db-break-fill{display:block;height:100%;border-radius:999px;background:#0f766e}
+
+/* Photo background for Workouts and the Speed Skills setup screen only.
+   The landing plate, washed, with the top half flipped and anchored at
+   the bottom. Absolute, not fixed. No filter. The flipped half fades
+   out so a short page does not end in a hard edge. */
+html.wb-app:has(body.field-page){background:#c5d4e6}
+html.wb-app:has(body.playing),
+html.wb-app body.playing.field-page{background:#0b0f17}
+html.wb-app body.field-page{position:relative;background:transparent}
+html.wb-app body.field-page::before,
+html.wb-app body.field-page::after{
+  content:"";position:absolute;z-index:-1;left:0;right:0;pointer-events:none;
+  background-color:#c5d4e6;
+  background-image:
+    linear-gradient(180deg,rgba(197,212,230,.25) 0%,rgba(197,212,230,.12) 48%,#c5d4e6 100%),
+    image-set(url("assets/bg/app-bg-phone.webp") type("image/webp"),url("assets/bg/app-bg-phone.jpg") type("image/jpeg"));
+  background-repeat:no-repeat;
+  background-size:100% 1120px,135% auto;
+  background-position:center top,center top
+}
+html.wb-app body.field-page::before{
+  top:0;bottom:0;height:auto;
+  -webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 800px,transparent 1120px);
+  mask-image:linear-gradient(to bottom,#000 0%,#000 800px,transparent 1120px)
+}
+html.wb-app body.field-page::after{
+  top:auto;bottom:0;height:560px;transform:scaleY(-1);
+  -webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 35%,transparent 100%);
+  mask-image:linear-gradient(to bottom,#000 0%,#000 35%,transparent 100%)
+}
+@media (min-width:900px){
+  html.wb-app body.field-page::before,
+  html.wb-app body.field-page::after{
+    background-image:
+      linear-gradient(180deg,rgba(197,212,230,.25) 0%,rgba(197,212,230,.12) 42%,rgba(197,212,230,.2) 100%),
+      image-set(url("assets/bg/app-bg-wide.webp") type("image/webp"),url("assets/bg/app-bg-wide.jpg") type("image/jpeg"));
+    background-size:100% 100%,cover;
+    background-position:center top,center top
+  }
+  html.wb-app body.field-page::before{
+    top:0;right:0;bottom:50%;left:0;height:auto;
+    -webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 70%,transparent 100%);
+    mask-image:linear-gradient(to bottom,#000 0%,#000 70%,transparent 100%)
+  }
+  html.wb-app body.field-page::after{
+    top:50%;right:0;bottom:0;left:0;height:auto;
+    -webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 55%,transparent 100%);
+    mask-image:linear-gradient(to bottom,#000 0%,#000 55%,transparent 100%)
+  }
+}
+body.playing.field-page::before,
+html.wb-app body.playing.field-page::before{background:#0b0f17;background-image:none;-webkit-mask-image:none;mask-image:none}
+body.playing.field-page::after,
+html.wb-app body.playing.field-page::after{content:none;transform:none}
+
+body.field-page main{padding-left:16px;padding-right:16px}
+body.field-page label,
+body.field-page .sec,
+body.field-page .drill-lap-head{color:#1f2937}
+body.field-page .empty{color:#1f2937}
+body.field-page .home-tile-tier{font-size:13px;font-weight:600;color:#374151}
+body.field-page #home-tiles{justify-content:space-between}
+body.field-page #home-actions{display:flex;align-items:center;justify-content:flex-start;gap:0;margin:0 0 12px}
+body.field-page #home-actions .home-bundle{flex:none;display:flex;align-items:center}
+body.field-page #home-actions .home-bundle-rest{
+  flex:1;display:flex;justify-content:space-evenly;align-items:center;min-width:0
+}
+body.field-page #home-actions .home-link{gap:4px;padding:0;font-size:13px;font-weight:700;letter-spacing:0}
+body.field-page #home-actions .home-tile-label{font-size:13px;font-weight:700;letter-spacing:0}
+body.field-page #home-actions svg{width:18px;height:18px}
+
+body.field-page .seg.sq{
+  border:1px solid #6b7280;border-radius:0;overflow:visible;background:#fff;height:44px;
+  box-shadow:0 1px 0 rgba(255,255,255,.65) inset,0 1px 2px rgba(17,24,39,.16),0 3px 6px rgba(17,24,39,.10)
+}
+body.field-page .seg.sq button{
+  height:42px;border-radius:0;background:#fff;color:#111827;font-weight:700
+}
+body.field-page .seg.sq button.on{
+  background:#2563eb;color:#fff;border-color:#2563eb;position:relative;z-index:1;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -3px 0 rgba(0,0,0,.28),0 2px 4px rgba(17,24,39,.35)
+}
+body.field-page .seg.sq.seg-fit{height:36px}
+body.field-page .seg.sq.seg-fit button{height:34px;font-size:13px;font-weight:700}
+
+body.field-page #level-note .plan-note-title{
+  margin:0 0 6px;font-size:20px;font-weight:800;letter-spacing:0;text-transform:none;color:#111827
+}
+body.field-page #level-note .plan-note-copy{margin:0;font-size:15px;line-height:1.45;color:#1f2937}
+body.field-page .plan-note-actions{
+  display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px
+}
+body.field-page .plan-note-actions button{
+  width:auto;flex:none;height:48px;min-height:48px;padding:0 18px;border-radius:4px;border:1px solid #6b7280;
+  background:#fff;color:#111827;font-size:16px;font-weight:700;
+  box-shadow:0 1px 0 rgba(255,255,255,.65) inset,0 1px 2px rgba(17,24,39,.16),0 3px 6px rgba(17,24,39,.10)
+}
+body.field-page .plan-note-actions button.pri{
+  background:#2563eb;color:#fff;border-color:#1d4ed8;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -3px 0 rgba(0,0,0,.28),0 2px 4px rgba(17,24,39,.35)
+}
+
+#saved-drills .drill-row{padding:16px 0 18px;border-top:1px solid rgba(31,41,55,.28)}
+#saved-drills .drill-row-main{display:flex;align-items:flex-start;gap:10px}
+#saved-drills .drill-thumb{flex:none;width:76px;height:48px;display:block;border-radius:4px;background:#1e2937}
+#saved-drills .drill-row-copy{flex:1;min-width:0;padding-top:2px}
+#saved-drills .drill-row .name{font-size:17px;font-weight:700;color:#111827;line-height:1.25}
+#saved-drills .drill-meta{margin-top:2px;font-size:13px;font-weight:600;color:#374151;line-height:1.3}
+#saved-drills .drill-move{flex:none;display:flex;align-items:center}
+#saved-drills .drill-move button{
+  width:44px;min-width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:0;
+  background:transparent;box-shadow:none;color:#111827
+}
+#saved-drills .drill-move button:disabled{color:#9ca3af}
+#saved-drills .drill-move svg{display:block;margin:0 auto}
+#saved-drills .drill-row-actions{display:flex;align-items:stretch;gap:12px;margin-top:18px}
+#saved-drills .drill-seg{flex:1;min-width:0}
+#saved-drills .drill-del{
+  flex:none;height:44px;min-height:44px;padding:0 14px;border-radius:0;border:1px solid #6b7280;
+  background:#fff;color:#b91c1c;font-weight:700;
+  box-shadow:0 1px 0 rgba(255,255,255,.65) inset,0 1px 2px rgba(17,24,39,.16),0 3px 6px rgba(17,24,39,.10)
+}

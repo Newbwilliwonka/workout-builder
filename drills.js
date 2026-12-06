@@ -20,6 +20,8 @@
   var pinched = false;
   var dragging = 0;
   var layoutTries = 0;
+  var tool = 'cone';
+  var startMark = null;
   var CONE = '#ea580c';
   var PATH = '#2563eb';
   var INK = '#111827';
@@ -218,31 +220,32 @@
     if (draft.segments.length) return coneByN(draft.segments[0].to);
     return draft.cones.length > 1 ? draft.cones[1] : null;
   }
+  function unit2(x, y) {
+    var l = Math.hypot(x, y) || 1;
+    return { x: x / l, y: y / l };
+  }
+  function add2(a, b, s) {
+    return { x: a.x + b.x * s, y: a.y + b.y * s };
+  }
+  // Screen y grows downward. For a left turn the cone stays on the athlete's
+  // left, so the path sits on the athlete's right of the direction of travel.
+  function pathSide(dir, side) {
+    if (side === 'right') return { x: dir.y, y: -dir.x };
+    return { x: -dir.y, y: dir.x };
+  }
   function startScreen() {
+    if (startMark) return startMark;
     if (!draft || !draft.cones.length || !cam) return null;
     var c1 = draft.cones[0];
-    var c2 = secondCone();
-    var ydx = 1;
-    var ydy = 0;
-    if (c2) {
-      ydx = c2.x - c1.x;
-      ydy = c2.y - c1.y;
-    }
-    var len = Math.hypot(ydx, ydy) || 1;
-    ydx /= len;
-    ydy /= len;
-    var px = -ydy;
-    var py = ydx;
-    if (draft.start === 'right') {
-      px = -px;
-      py = -py;
-    }
     var base = yardToScreen(c1.x, c1.y);
-    var tip = yardToScreen(c1.x + px, c1.y + py);
-    var vx = tip.x - base.x;
-    var vy = tip.y - base.y;
-    var vlen = Math.hypot(vx, vy) || 1;
-    return { x: base.x + (vx / vlen) * 28, y: base.y + (vy / vlen) * 28 };
+    var c2 = secondCone();
+    var dir = { x: 1, y: 0 };
+    if (c2) {
+      var next = yardToScreen(c2.x, c2.y);
+      dir = unit2(next.x - base.x, next.y - base.y);
+    }
+    var off = pathSide(dir, draft.start === 'right' ? 'right' : 'left');
+    return { x: base.x - dir.x * 14 + off.x * 14, y: base.y - dir.y * 14 + off.y * 14 };
   }
   function sideFromPoint(sx, sy) {
     if (!draft || !draft.cones.length) return draft ? draft.start : 'left';
@@ -256,9 +259,11 @@
       dirx = next.x - base.x;
       diry = next.y - base.y;
     }
+    // Screen y grows downward. A point below an eastbound leg is the
+    // athlete's side when the cone stays on the left.
     var cross = dirx * (sy - base.y) - diry * (sx - base.x);
     if (cross === 0) return draft.start;
-    return cross < 0 ? 'left' : 'right';
+    return cross > 0 ? 'left' : 'right';
   }
   function hitCone(sx, sy) {
     var best = null;
@@ -288,66 +293,161 @@
     ctx2.beginPath();
     ctx2.rect(left, top, gw, gh);
     ctx2.clip();
-    var step = cam.pxPerYard >= 8 ? 1 : (cam.pxPerYard >= 4 ? 5 : 10);
-    ctx2.beginPath();
-    ctx2.strokeStyle = '#d5dee8';
-    ctx2.lineWidth = 1;
+    var fine = cam.pxPerYard >= 4;
     var x;
     var y;
-    for (x = 0; x <= math().GRID_LENGTH_YD; x += step) {
-      var p = yardToScreen(x, 0);
-      var q = yardToScreen(x, math().GRID_WIDTH_YD);
+    function vline(at, style, width) {
+      var p = yardToScreen(at, 0);
+      var q = yardToScreen(at, math().GRID_WIDTH_YD);
+      ctx2.beginPath();
+      ctx2.strokeStyle = style;
+      ctx2.lineWidth = width;
       ctx2.moveTo(p.x + 0.5, p.y);
       ctx2.lineTo(q.x + 0.5, q.y);
+      ctx2.stroke();
     }
-    for (y = 0; y <= math().GRID_WIDTH_YD; y += step) {
-      var p2 = yardToScreen(0, y);
-      var q2 = yardToScreen(math().GRID_LENGTH_YD, y);
+    function hline(at, style, width) {
+      var p2 = yardToScreen(0, at);
+      var q2 = yardToScreen(math().GRID_LENGTH_YD, at);
+      ctx2.beginPath();
+      ctx2.strokeStyle = style;
+      ctx2.lineWidth = width;
       ctx2.moveTo(p2.x, p2.y + 0.5);
       ctx2.lineTo(q2.x, q2.y + 0.5);
+      ctx2.stroke();
     }
-    ctx2.stroke();
+    if (fine) {
+      for (x = 0; x <= math().GRID_LENGTH_YD; x += 1) vline(x, '#e7eef5', 1);
+      for (y = 0; y <= math().GRID_WIDTH_YD; y += 1) hline(y, '#e7eef5', 1);
+    }
+    for (x = 0; x <= math().GRID_LENGTH_YD; x += 5) vline(x, '#d5dee8', 1);
+    for (y = 0; y <= math().GRID_WIDTH_YD; y += 5) hline(y, '#d5dee8', 1);
     ctx2.restore();
     ctx2.strokeStyle = '#334155';
-    ctx2.lineWidth = 2;
-    ctx2.strokeRect(left + 1, top + 1, Math.max(0, gw - 2), Math.max(0, gh - 2));
+    ctx2.lineWidth = 1;
+    ctx2.strokeRect(left + 0.5, top + 0.5, Math.max(0, gw - 1), Math.max(0, gh - 1));
   }
-  function drawCorner(ctx2, a, b, c, turn, lift) {
-    if (!turn || !turn.degrees) return;
-    var A = yardToScreen(a.x, a.y);
-    var B = yardToScreen(b.x, b.y);
-    var C = yardToScreen(c.x, c.y);
-    var ix = B.x - A.x;
-    var iy = B.y - A.y;
-    var il = Math.hypot(ix, iy) || 1;
+  function externalTangent(c1, r1, c2, r2, hint) {
+    var dx = c2.x - c1.x;
+    var dy = c2.y - c1.y;
+    var dist = Math.hypot(dx, dy) || 1;
+    var ang = Math.atan2(dy, dx);
+    var hx = hint ? hint.x : 0;
+    var hy = hint ? hint.y : 1;
+    var cosB = (r1 - r2) / dist;
+    if (cosB > 1 || cosB < -1) {
+      var n0 = unit2(hx, hy);
+      return {
+        a: { x: c1.x + n0.x * r1, y: c1.y + n0.y * r1 },
+        b: { x: c2.x + n0.x * r2, y: c2.y + n0.y * r2 },
+        n: n0
+      };
+    }
+    var beta = Math.acos(cosB);
+    var nA = { x: Math.cos(ang + beta), y: Math.sin(ang + beta) };
+    var nB = { x: Math.cos(ang - beta), y: Math.sin(ang - beta) };
+    var n = (nA.x * hx + nA.y * hy) >= (nB.x * hx + nB.y * hy) ? nA : nB;
+    return {
+      a: { x: c1.x + n.x * r1, y: c1.y + n.y * r1 },
+      b: { x: c2.x + n.x * r2, y: c2.y + n.y * r2 },
+      n: n
+    };
+  }
+  function sweepArc(a0, a1, left) {
+    var d = a1 - a0;
+    if (left) {
+      while (d >= 0) d -= Math.PI * 2;
+    } else {
+      while (d <= 0) d += Math.PI * 2;
+    }
+    return d;
+  }
+  function drawArrow(ctx2, a, b) {
+    var dx = b.x - a.x;
+    var dy = b.y - a.y;
+    var len = Math.hypot(dx, dy);
+    if (len < 28) return;
+    var ux = dx / len;
+    var uy = dy / len;
+    var x = a.x + dx * 0.78;
+    var y = a.y + dy * 0.78;
+    ctx2.beginPath();
+    ctx2.fillStyle = PATH;
+    ctx2.moveTo(x + ux * 7, y + uy * 7);
+    ctx2.lineTo(x - ux * 5 + uy * 4.5, y - uy * 5 - ux * 4.5);
+    ctx2.lineTo(x - ux * 5 - uy * 4.5, y - uy * 5 + ux * 4.5);
+    ctx2.closePath();
+    ctx2.fill();
+  }
+  function drawStartFlag(ctx2, x, y) {
     ctx2.save();
-    ctx2.setLineDash([3, 3]);
-    ctx2.strokeStyle = '#64748b';
-    ctx2.lineWidth = 1.25;
+    ctx2.strokeStyle = '#15803d';
+    ctx2.fillStyle = '#15803d';
+    ctx2.lineWidth = 1.7;
+    ctx2.lineCap = 'round';
+    ctx2.lineJoin = 'round';
     ctx2.beginPath();
-    ctx2.moveTo(B.x, B.y);
-    ctx2.lineTo(B.x + (ix / il) * 26, B.y + (iy / il) * 26);
+    ctx2.moveTo(x, y);
+    ctx2.lineTo(x, y - 16);
     ctx2.stroke();
-    ctx2.restore();
-    var inAng = Math.atan2(iy, ix);
-    var outAng = Math.atan2(C.y - B.y, C.x - B.x);
-    var delta = outAng - inAng;
-    while (delta <= -Math.PI) delta += Math.PI * 2;
-    while (delta > Math.PI) delta -= Math.PI * 2;
-    if (turn.degrees === 180) delta = turn.side === 'right' ? Math.PI : -Math.PI;
-    else if (turn.side === 'left' && delta > 0) delta -= Math.PI * 2;
-    else if (turn.side === 'right' && delta < 0) delta += Math.PI * 2;
-    var radius = 16;
     ctx2.beginPath();
+    ctx2.moveTo(x, y - 16);
+    ctx2.lineTo(x + 11, y - 11.5);
+    ctx2.lineTo(x, y - 7);
+    ctx2.closePath();
+    ctx2.fill();
+    ctx2.restore();
+  }
+  function drawFinishFlag(ctx2, x, y) {
+    ctx2.save();
     ctx2.strokeStyle = INK;
     ctx2.lineWidth = 1.6;
-    ctx2.arc(B.x, B.y, radius, inAng, inAng + delta, delta < 0);
+    ctx2.lineCap = 'round';
+    ctx2.beginPath();
+    ctx2.moveTo(x, y);
+    ctx2.lineTo(x, y - 18);
     ctx2.stroke();
-    ctx2.fillStyle = INK;
-    ctx2.font = '700 12px system-ui, sans-serif';
+    var s = 3.1;
+    var cols = 4;
+    var rows = 3;
+    var r;
+    var c;
+    for (r = 0; r < rows; r++) {
+      for (c = 0; c < cols; c++) {
+        ctx2.fillStyle = (r + c) % 2 ? '#fff' : INK;
+        ctx2.fillRect(x + c * s, y - 18 + r * s, s, s);
+      }
+    }
+    ctx2.lineWidth = 0.8;
+    ctx2.strokeRect(x, y - 18, cols * s, rows * s);
+    ctx2.restore();
+  }
+  function drawFieldChrome(ctx2, w, h) {
+    var px = cam.pxPerYard * (draft && draft.unit === 'metric' ? (5 / 0.9144) : 5);
+    var label = draft && draft.unit === 'metric' ? '5 m' : '5 yd';
+    ctx2.save();
+    ctx2.fillStyle = '#1f2937';
+    ctx2.strokeStyle = '#1f2937';
+    ctx2.lineWidth = 1.5;
+    ctx2.lineCap = 'butt';
+    ctx2.font = '600 12px system-ui, sans-serif';
+    if (px >= 16 && px <= w * 0.42) {
+      ctx2.beginPath();
+      ctx2.moveTo(10, 16);
+      ctx2.lineTo(10 + px, 16);
+      ctx2.moveTo(10, 12);
+      ctx2.lineTo(10, 20);
+      ctx2.moveTo(10 + px, 12);
+      ctx2.lineTo(10 + px, 20);
+      ctx2.stroke();
+      ctx2.textAlign = 'left';
+      ctx2.textBaseline = 'middle';
+      ctx2.fillText(label, 18 + px, 16);
+    }
     ctx2.textAlign = 'right';
-    ctx2.textBaseline = 'middle';
-    ctx2.fillText(degreeLabel(turn.degrees), B.x - 12, B.y - 18 - lift);
+    ctx2.textBaseline = 'bottom';
+    ctx2.fillText(gridCaption(), w - 8, h - 6);
+    ctx2.restore();
   }
   function drawCone(ctx2, cone, floatIt) {
     var p = yardToScreen(cone.x, cone.y);
@@ -387,40 +487,12 @@
     }
     ctx2.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawGrid(ctx2, w, h);
+    startMark = null;
     var pts = pathPoints();
-    if (pts && pts.length >= 2) {
-      ctx2.beginPath();
-      ctx2.strokeStyle = PATH;
-      ctx2.lineWidth = 2.25;
-      ctx2.lineJoin = 'round';
-      ctx2.lineCap = 'round';
-      var i;
-      for (i = 0; i < pts.length; i++) {
-        var p = yardToScreen(pts[i].x, pts[i].y);
-        if (i === 0) ctx2.moveTo(p.x, p.y);
-        else ctx2.lineTo(p.x, p.y);
-      }
-      ctx2.stroke();
-      var turns = currentTurns();
-      var seen = {};
-      for (i = 1; i < pts.length - 1; i++) {
-        var key = pts[i].n;
-        var lift = seen[key] ? seen[key] * 14 : 0;
-        seen[key] = (seen[key] || 0) + 1;
-        drawCorner(ctx2, pts[i - 1], pts[i], pts[i + 1], turns[i], lift);
-      }
-    }
-    var mark = startScreen();
-    if (mark) {
-      ctx2.beginPath();
-      ctx2.arc(mark.x, mark.y, 11, 0, Math.PI * 2);
-      ctx2.fillStyle = INK;
-      ctx2.fill();
-      ctx2.fillStyle = '#fff';
-      ctx2.font = '700 11px system-ui, sans-serif';
-      ctx2.textAlign = 'center';
-      ctx2.textBaseline = 'middle';
-      ctx2.fillText('S', mark.x, mark.y + 0.5);
+    if (pts && pts.length >= 2) drawRoute(ctx2, pts);
+    else if (draft.cones.length) {
+      startMark = startScreen();
+      if (startMark) drawStartFlag(ctx2, startMark.x, startMark.y);
     }
     (draft.cones || []).forEach(function (cone) {
       if (cone.n !== dragging) drawCone(ctx2, cone, false);
@@ -429,6 +501,124 @@
       var held = coneByN(dragging);
       if (held) drawCone(ctx2, held, true);
     }
+    drawFieldChrome(ctx2, w, h);
+  }
+  function drawRoute(ctx2, pts) {
+    var turns = currentTurns();
+    var S = [];
+    var i;
+    for (i = 0; i < pts.length; i++) S.push(yardToScreen(pts[i].x, pts[i].y));
+    var n = S.length;
+    var dirs = [];
+    for (i = 0; i < n - 1; i++) dirs.push(unit2(S[i + 1].x - S[i].x, S[i + 1].y - S[i].y));
+    var seen = {};
+    var corners = [];
+    for (i = 0; i < n; i++) corners.push(null);
+    for (i = 1; i < n - 1; i++) {
+      var turn = turns[i] || {};
+      var deg = turn.degrees || 0;
+      if (!(deg > 0)) {
+        corners[i] = { kind: 'straight', R: 0, pass: 0, side: null };
+      } else if (deg === 180) {
+        corners[i] = { kind: 'plant', R: 6, pass: 0, side: turn.side === 'right' ? 'right' : 'left' };
+      } else {
+        var pass = seen[pts[i].n] || 0;
+        seen[pts[i].n] = pass + 1;
+        corners[i] = {
+          kind: 'wrap',
+          R: pass === 0 ? 12 : 23,
+          pass: pass,
+          side: turn.side === 'right' ? 'right' : 'left'
+        };
+      }
+    }
+    function hintFor(seg) {
+      if (seg === 0) return pathSide(dirs[0], draft.start === 'right' ? 'right' : 'left');
+      var leftBehind = corners[seg];
+      if (leftBehind && leftBehind.kind === 'plant') {
+        var approach = pathSide(dirs[seg - 1], leftBehind.side);
+        return { x: -approach.x, y: -approach.y };
+      }
+      if (leftBehind && leftBehind.side) return pathSide(dirs[seg], leftBehind.side);
+      return pathSide(dirs[seg], draft.start === 'right' ? 'right' : 'left');
+    }
+    var legs = [];
+    for (i = 0; i < n - 1; i++) {
+      var rArr = (i < n - 2 && corners[i + 1]) ? corners[i + 1].R : 0;
+      var rDep = (i > 0 && corners[i]) ? corners[i].R : 0;
+      if (i === 0) rDep = rArr || 10;
+      if (i === n - 2) rArr = rDep || 10;
+      legs.push(externalTangent(S[i], rDep, S[i + 1], rArr, hintFor(i)));
+    }
+    ctx2.save();
+    ctx2.strokeStyle = PATH;
+    ctx2.lineWidth = 2.25;
+    ctx2.lineJoin = 'round';
+    ctx2.lineCap = 'round';
+    for (i = 0; i < legs.length; i++) {
+      ctx2.beginPath();
+      ctx2.moveTo(legs[i].a.x, legs[i].a.y);
+      ctx2.lineTo(legs[i].b.x, legs[i].b.y);
+      ctx2.stroke();
+      drawArrow(ctx2, legs[i].a, legs[i].b);
+    }
+    for (i = 1; i < n - 1; i++) {
+      var corner = corners[i];
+      if (!corner || corner.kind === 'straight' || !corner.R) continue;
+      var incoming = legs[i - 1].b;
+      var outgoing = legs[i].a;
+      var a0 = Math.atan2(incoming.y - S[i].y, incoming.x - S[i].x);
+      var a1 = Math.atan2(outgoing.y - S[i].y, outgoing.x - S[i].x);
+      var left = corner.side !== 'right';
+      var delta = sweepArc(a0, a1, left);
+      ctx2.beginPath();
+      ctx2.strokeStyle = PATH;
+      ctx2.lineWidth = 2.25;
+      ctx2.arc(S[i].x, S[i].y, corner.R, a0, a0 + delta, delta < 0);
+      ctx2.stroke();
+      ctx2.strokeStyle = '#c2410c';
+      ctx2.lineWidth = 2;
+      ctx2.lineCap = 'round';
+      if (corner.kind === 'plant') {
+        var back = add2(S[i], dirs[i - 1], -18);
+        var approach = pathSide(dirs[i - 1], corner.side);
+        var p1 = add2(back, approach, 6);
+        var p2 = add2(back, approach, -6);
+        var oa0 = Math.atan2(p1.y - back.y, p1.x - back.x);
+        var oa1 = Math.atan2(p2.y - back.y, p2.x - back.x);
+        var od = sweepArc(oa0, oa1, !left);
+        ctx2.beginPath();
+        ctx2.arc(back.x, back.y, 6, oa0, oa0 + od, od < 0);
+        ctx2.stroke();
+      } else {
+        var radius = corner.pass > 0 ? 17.5 : 18.2;
+        var span = corner.pass > 0 ? (68 * Math.PI / 180) : (2 * Math.acos(Math.max(-1, Math.min(1, 1 - 5.5 / 18.2))));
+        var mid = a0 + delta / 2 + Math.PI;
+        ctx2.beginPath();
+        ctx2.arc(S[i].x, S[i].y, radius, mid - span / 2, mid + span / 2, false);
+        ctx2.stroke();
+      }
+    }
+    var d0 = dirs[0];
+    var n0 = legs[0].n;
+    startMark = add2(add2(S[0], d0, -14), n0, 12);
+    drawStartFlag(ctx2, startMark.x, startMark.y);
+    var last = legs[legs.length - 1];
+    var dL = dirs[dirs.length - 1];
+    var tip = add2(S[n - 1], dL, 22);
+    var across = { x: -dL.y, y: dL.x };
+    ctx2.save();
+    ctx2.setLineDash([3, 3]);
+    ctx2.strokeStyle = INK;
+    ctx2.lineWidth = 1.25;
+    ctx2.beginPath();
+    ctx2.moveTo(tip.x - across.x * 12, tip.y - across.y * 12);
+    ctx2.lineTo(tip.x + across.x * 12, tip.y + across.y * 12);
+    ctx2.stroke();
+    ctx2.restore();
+    var flagAt = add2(tip, last.n, 16);
+    drawFinishFlag(ctx2, flagAt.x, flagAt.y);
+    ctx2.restore();
   }
   function paintAngles() {
     var turns = currentTurns();
@@ -443,9 +633,14 @@
       return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M12 4.5 19.5 19H4.5z"/></svg>';
     }
     if (kind === 'hurdle') {
-      return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M4 18h16M7 18V8M17 18V8M7 8h10M7 12.5h10"/></svg>';
+      // Tweaked option B. Bar x=3 to 21. Posts inset 2.0 and 1.6.
+      // Feet on the near (left) approach side only, 3.5 and 3.1 units.
+      return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M3 11 21 5M5 10.3v7.7M1.5 18H5M19.4 5.5v7.5M16.3 13h3.1"/></svg>';
     }
-    return '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="2.5" fill="currentColor"/><path fill="currentColor" d="M6.8 18.2c.7-3.1 2.6-4.6 5.2-4.6s4.5 1.5 5.2 4.6c.1.6-.3 1.1-.9 1.1H7.7c-.6 0-1-.5-.9-1.1z"/></svg>';
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M7 20.5V4.2M7 4.8h8.2L12.8 8.4 15.2 12H7"/></svg>';
+  }
+  function fitIcon() {
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M9 4.5H5.2V8.2M15 4.5h3.8V8.2M18.8 15.8V19.5H15M9 19.5H5.2v-3.7"/></svg>';
   }
   function unitSwitch(i, unit) {
     if (draft.unit === 'metric') {
@@ -466,30 +661,32 @@
     h += '<button type="button" data-unit="metric"' + (draft.unit === 'metric' ? ' class="on"' : '') + '>Metric (meters)</button></div>';
     h += '<div class="drill-canvas-wrap">';
     h += '<canvas id="drill-canvas" aria-label="Drill grid"></canvas>';
-    h += '<button type="button" id="drill-fit">Fit</button></div>';
-    h += '<div id="drill-caption">' + esc(gridCaption()) + '</div>';
-    h += '<div class="drill-tools">';
-    h += '<span class="drill-tool" aria-hidden="true">' + toolIcon('cone') + '</span>';
-    h += '<span class="drill-tool" aria-hidden="true">' + toolIcon('hurdle') + '</span>';
-    h += '<button type="button" class="drill-tool" id="drill-start-side" aria-label="Start side">' + toolIcon('person') + '</button>';
+    h += '<button type="button" id="drill-fit">' + fitIcon() + 'Fit</button></div>';
+    h += '<div class="seg sq drill-tools" role="group" aria-label="Tools">';
+    h += '<button type="button" id="drill-tool-cone"' + (tool === 'cone' ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>' + toolIcon('cone') + '<span>Cone</span></button>';
+    h += '<button type="button" id="drill-tool-hurdle"' + (tool === 'hurdle' ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>' + toolIcon('hurdle') + '<span>Hurdle</span></button>';
+    h += '<button type="button" id="drill-start-side">' + toolIcon('flag') + '<span>Start side</span></button>';
     h += '</div>';
-    draft.segments.forEach(function (seg, i) {
-      var unit = seg.distanceUnit === 'ft' ? 'ft' : (draft.unit === 'metric' ? 'm' : 'yd');
-      var distCls = 'deci' + (seg.bad ? ' is-empty' : '');
-      h += '<label>Cone ' + esc(seg.from) + ' → Cone ' + esc(seg.to) + '</label>';
-      h += '<div class="bundle-line"><div class="bundle"><div class="ex-col"><label for="drill-dist-' + i + '">Distance</label>';
-      h += '<div class="h8"><input class="' + distCls + '" id="drill-dist-' + i + '" data-dist="' + i + '" inputmode="decimal" autocomplete="off" aria-label="Distance from cone ' + esc(seg.from) + ' to cone ' + esc(seg.to) + '" value="' + esc(seg.distanceText) + '">';
-      h += unitSwitch(i, unit) + '</div></div></div>';
-      h += '<div class="bundle-rest"><div class="bundle"><div class="ex-col"><label>Angle</label>';
-      h += '<div class="drill-angle" id="drill-angle-' + i + '" aria-label="Turn angle">' + esc(angleText(i, turns[i])) + '</div>';
-      h += '</div></div></div></div>';
-      h += '<label for="drill-event-' + i + '">Event (optional)</label>';
-      h += '<input id="drill-event-' + i + '" data-event="' + i + '" maxlength="80" autocomplete="off" placeholder="e.g. Plant and cut" aria-label="Event from cone ' + esc(seg.from) + ' to cone ' + esc(seg.to) + '" value="' + esc(seg.event) + '">';
-    });
+    if (draft.segments.length) {
+      h += '<div class="drill-laps">';
+      h += '<div class="drill-lap-head"><span>Lap</span><span>Distance</span><span>Angle</span></div>';
+      draft.segments.forEach(function (seg, i) {
+        var unit = seg.distanceUnit === 'ft' ? 'ft' : (draft.unit === 'metric' ? 'm' : 'yd');
+        var distCls = 'deci drill-dist' + (seg.bad ? ' is-empty' : '');
+        h += '<div class="drill-lap">';
+        h += '<span class="drill-lap-name">' + esc(seg.from) + ' → ' + esc(seg.to) + '</span>';
+        h += '<span class="drill-lap-dist"><input class="' + distCls + '" id="drill-dist-' + i + '" data-dist="' + i + '" inputmode="decimal" autocomplete="off" aria-label="Distance from cone ' + esc(seg.from) + ' to cone ' + esc(seg.to) + '" value="' + esc(seg.distanceText) + '">';
+        h += unitSwitch(i, unit) + '</span>';
+        h += '<span class="drill-angle" id="drill-angle-' + i + '" aria-label="Turn angle">' + esc(angleText(i, turns[i])) + '</span>';
+        h += '</div>';
+        h += '<input class="drill-event" id="drill-event-' + i + '" data-event="' + i + '" maxlength="80" autocomplete="off" placeholder="Event (optional)" aria-label="Event from cone ' + esc(seg.from) + ' to cone ' + esc(seg.to) + '" value="' + esc(seg.event) + '">';
+      });
+      h += '</div>';
+    }
     h += '<p class="errs" id="drill-error"' + (draft.error ? '' : ' hidden') + '>' + esc(draft.error || '') + '</p>';
-    h += '<div class="actions">';
+    h += '<div class="drill-savebar">';
     if (editingId) h += '<button type="button" id="drill-save-new">Save as new</button>';
-    h += '<button type="button" class="pri grow" id="drill-save">Save</button></div>';
+    h += '<button type="button" class="pri" id="drill-save">Save</button></div>';
     if (busy) h += '<div class="drill-wait" id="drill-wait">' + spin('Saving') + '</div>';
     return h;
   }
@@ -633,6 +830,7 @@
     }
   }
   function placeCone(yard) {
+    if (tool !== 'cone') return;
     if (draft.cones.length >= 40) {
       draft.error = 'Too many cones.';
       paint();
@@ -751,6 +949,11 @@
     }
     if (t.id === 'drill-save') return save(false);
     if (t.id === 'drill-save-new') return save(true);
+    if (t.id === 'drill-tool-cone' || t.id === 'drill-tool-hurdle') {
+      tool = t.id === 'drill-tool-hurdle' ? 'hurdle' : 'cone';
+      paint();
+      return;
+    }
     if (t.id === 'drill-start-side') {
       draft.start = draft.start === 'left' ? 'right' : 'left';
       draw();
@@ -844,6 +1047,8 @@
     dragging = 0;
     cam = null;
     busy = false;
+    tool = 'cone';
+    startMark = null;
   }
   function begin(row, token) {
     if (token !== life || !math()) return;
@@ -852,7 +1057,9 @@
     originalName = row && row.name ? trim(row.name) : '';
     editingId = row && row.id ? String(row.id) : '';
     preferCones = !!(row && draft.cones.length);
+    tool = 'cone';
     if (ctx.titleEl) ctx.titleEl.textContent = editingId ? (draft.name || 'Drill') : 'New drill';
+    document.body.classList.add('field-page');
     ctx.app.innerHTML = '<div id="drill-setup" class="ex-form" data-drill-mode="setup" data-drill-id="' + esc(editingId) + '"></div>';
     var rootEl = document.getElementById('drill-setup');
     rootEl.addEventListener('click', onClick);

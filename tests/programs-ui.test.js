@@ -104,7 +104,7 @@ async function stub(page, extra) {
     return {
       text: label ? label.textContent : '',
       action: el.getAttribute('data-a'),
-      row: el.parentElement && el.parentElement.id
+      row: el.closest('#home-actions') && el.closest('#home-actions').id
     };
   }), {
     text: 'Calendar',
