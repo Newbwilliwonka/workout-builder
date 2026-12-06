@@ -32,7 +32,12 @@ function pngSize(buf) {
 
   const sw = fs.readFileSync('sw.js', 'utf8');
   assert.ok(sw.indexOf("addEventListener('fetch'") !== -1);
-  assert.ok(!/caches|respondWith|cache\.put|cache\.add/i.test(sw));
+  assert.ok(sw.indexOf('WB_SHELL_VERSION') !== -1);
+  assert.ok(sw.indexOf("methodOf(request) !== 'GET'") !== -1);
+  assert.ok(/authorization/i.test(sw));
+  assert.ok(sw.indexOf('url.origin !== self.location.origin') !== -1);
+  assert.ok(sw.indexOf('clients.claim') !== -1);
+  assert.ok(sw.indexOf('SKIP_WAITING') !== -1);
 
   const html = fs.readFileSync('index.html', 'utf8');
   const head = html.slice(html.indexOf('<head>'), html.indexOf('</head>'));
