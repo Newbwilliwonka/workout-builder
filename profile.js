@@ -133,12 +133,14 @@
   // Client, Trainer, Master Trainer, or Enthusiast. Used only when there is no display name.
   function roleLabel(row) {
     if (!row || typeof row !== 'object') return '';
-    var blob = [
-      row.plan,
-      row.membership,
-      row.intended_plan,
-      row.intendedPlan
-    ].map(function (part) { return clean(part).toLowerCase(); }).join(' ');
+    // Use the real membership first. Fall back to the intended plan only
+    // when there is no membership, so a pending pick never outranks it.
+    var blob = [row.plan, row.membership]
+      .map(function (part) { return clean(part).toLowerCase(); }).join(' ').trim();
+    if (!blob) {
+      blob = [row.intended_plan, row.intendedPlan]
+        .map(function (part) { return clean(part).toLowerCase(); }).join(' ').trim();
+    }
     if (blob.indexOf('enthusiast') !== -1) return 'Enthusiast';
     if (blob.indexOf('master') !== -1 && blob.indexOf('trainer') !== -1) return 'Master Trainer';
     if (blob.indexOf('trainer') !== -1) return 'Trainer';

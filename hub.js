@@ -716,14 +716,28 @@
         return auth.trainerSearch('online');
       }).then(function (result) {
         if (result == null || !stillHere()) return;
-        var city = document.getElementById('find-city');
-        if (city && (document.activeElement === city || String(city.value || '').length)) return;
-        paintFind({
+        var list = {
           mode: 'near',
           trainers: (result && result.trainers) || [],
           searched: false,
           noPin: true
-        });
+        };
+        var city = document.getElementById('find-city');
+        if (city && (document.activeElement === city || String(city.value || '').length)) {
+          // Do not repaint while the person is typing a city. Show the note and
+          // list once they leave the field empty, unless a search started.
+          city.addEventListener('blur', function onBlur() {
+            city.removeEventListener('blur', onBlur);
+            setTimeout(function () {
+              if (!stillHere()) return;
+              var now = document.getElementById('find-city');
+              if (now !== city || String(city.value || '').length) return;
+              paintFind(list);
+            }, 0);
+          });
+          return;
+        }
+        paintFind(list);
       }, function () {
         if (!stillHere()) return;
         paintFind({ mode: 'near', trainers: [], searched: false, noPin: true });
