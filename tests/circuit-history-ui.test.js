@@ -16,7 +16,7 @@ const CHROME = process.env.CHROME || (fs.existsSync('/usr/bin/google-chrome') ? 
   const page = await browser.newPage();
   await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   await page.setCacheEnabled(false);
-  await page.goto(URL + '?shot=1', { waitUntil: 'domcontentloaded' });
+  await page.goto(URL + '?shot=1#/history', { waitUntil: 'load' });
   await page.waitForFunction(function () { return window.WBHistory && window.WBDashboard; });
   await page.evaluate(function () {
     var sets = [

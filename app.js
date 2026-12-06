@@ -1993,6 +1993,39 @@
     if (hashParam('checkout') === 'success' || pendingCheckoutSuccess) return '#/account?checkout=success';
     return '#/account';
   }
+  function circuitQueueWaiting(userId) {
+    var raw = '';
+    try { raw = localStorage.getItem('wb.circuitRuns.v1') || ''; } catch (e) { return false; }
+    if (!raw) return false;
+    var parsed;
+    try { parsed = JSON.parse(raw); } catch (e2) { return false; }
+    var rows = Array.isArray(parsed) ? parsed : [parsed];
+    var i;
+    for (i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      if (!row || !row.payload || !row.payload.runId) continue;
+      if (userId && String(row.ownerId) !== String(userId)) continue;
+      return true;
+    }
+    return false;
+  }
+  function flushQueuedCircuitRuns(session) {
+    if (!session || !session.user || !session.user.id) return;
+    var userId = session.user.id;
+    if (window.WBCircuitHistory) {
+      WBCircuitHistory.flush(userId);
+      return;
+    }
+    if (!circuitQueueWaiting(userId)) return;
+    loadFiles(['circuit-history.js']).then(function () {
+      var nowP = WBAuth.session ? WBAuth.session() : Promise.resolve(null);
+      return Promise.resolve(nowP).then(function (now) {
+        var nowId = now && now.user && now.user.id;
+        if (!nowId || String(nowId) !== String(userId)) return;
+        if (window.WBCircuitHistory) WBCircuitHistory.flush(userId);
+      });
+    }).then(null, function () {});
+  }
   function openSignedIn(token, requested, page) {
     var sessionP = WBAuth.session ? WBAuth.session() : Promise.resolve(null);
     Promise.resolve().then(function () { return sessionP; }).then(function (session) {
@@ -2019,7 +2052,7 @@
         syncHeaderSignOut();
         levelNoteOn = false;
         noteNavSection();
-        if (window.WBCircuitHistory && session && session.user) WBCircuitHistory.flush(session.user.id);
+        flushQueuedCircuitRuns(session);
         if (programsRequested()) return openPrograms();
         if (page === 'tracking') return renderTracking(token);
         if (page === 'history') return renderHistory(token);
@@ -2170,7 +2203,7 @@
       if (service) subBits.push(service);
       h += '<div class="name">Your trainer</div>';
       h += '<div class="account-id" id="trainer-id">';
-      h += '<button type="button" class="avatar av-lg" id="trainer-avatar" tabindex="-1" aria-hidden="true">' + esc(initialsOf(trainerName)) + '</button>';
+      h += trainerFaceHtml(trainerName, conn.avatarPath || conn.avatar_path || '');
       h += '<div class="grow"><div class="name" id="trainer-name">' + nameHtml + '</div>';
       if (subBits.length) h += '<p class="mute" id="trainer-meta">' + esc(subBits.join(' · ')) + '</p>';
       h += '</div></div>';
@@ -2205,6 +2238,10 @@
     }
     if (id) shareUser = id;
     if (profile) cachedProfile = profile;
+    if (profile && profile.avatar_path && window.WBProfile && WBProfile.warmAvatars) {
+      WBProfile.warmAvatars([profile.avatar_path]).then(function () { paintAccountMe(cachedProfile); });
+    }
+    paintAccountMe(profile);
   }
   function stopShareRetry() {
     if (shareRetryTimer) { clearTimeout(shareRetryTimer); shareRetryTimer = null; }
@@ -2463,7 +2500,10 @@
     roster.clients.forEach(function (c, i) {
       var label = personLabel(c) || 'Client';
       var tone = 'c' + ((i % 7) + 1);
-      h += '<div class="client-row"><span class="av ' + tone + '">' + esc(initialsOf(label)) + '</span>';
+      var face = window.WBProfile && WBProfile.avatarMarkup
+        ? WBProfile.avatarMarkup({ name: label, path: c.avatarPath || c.avatar_path || '', initials: initialsOf(label), className: 'av ' + tone, attrs: ' aria-hidden="true"' })
+        : '<span class="av ' + tone + '" aria-hidden="true">' + esc(initialsOf(label)) + '</span>';
+      h += '<div class="client-row">' + face;
       h += '<div class="grow"><b>' + esc(label) + '</b><div class="mute">' + esc(c.plan) + '</div></div>';
       h += '<button class="sm" type="button" data-client-view="' + esc(c.id) + '">View</button>';
       h += '<button class="sm danger" data-invite="end" data-client="' + esc(c.id) + '">End connection</button></div>';
@@ -2568,6 +2608,11 @@
       var parts = name.split(/\s+/).filter(Boolean);
       if (parts.length === 1) initials = parts[0].slice(0, 2).toUpperCase();
       else initials = (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
+    }
+    var path = (profile && (profile.avatar_path || profile.avatarPath)) || '';
+    if (window.WBProfile && WBProfile.paintAvatar) {
+      WBProfile.paintAvatar(el, { name: name, path: path, initials: initials });
+      return;
     }
     if (initials) el.textContent = initials;
     else el.innerHTML = window.WBProfile ? WBProfile.personIcon() : '';
@@ -2761,7 +2806,11 @@
     return !!(session && session.user && accountUserId(session) === userId);
   }
   function uploadDeviceData() {
-    return readSignOutSession().then(function (session) {
+    return loadFiles(['sends.js', 'circuit-history.js', 'media.js']).then(function () {
+      return readSignOutSession();
+    }, function () {
+      return readSignOutSession();
+    }).then(function (session) {
       if (!session || !session.user) throw new Error(SIGN_OUT_SAVE);
       if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error(SIGN_OUT_SAVE);
       var userId = accountUserId(session);
@@ -2947,28 +2996,52 @@
     closeAccountMenu();
     if (e.preventDefault) e.preventDefault();
   });
-  function paintAccountAvatar(profile) {
-    var el = document.getElementById('profile-open');
+  function cachedFace(path) {
+    path = String(path || '');
+    if (!path || !window.WBAuth || !WBAuth.avatarUrlSync) return '';
+    return WBAuth.avatarUrlSync(path) || '';
+  }
+  function faceButton(id, name, path, extra, tag) {
+    tag = tag || 'button';
+    var attrs = (tag === 'button' ? ' type="button"' : '') + ' id="' + esc(id) + '"' + (extra || '');
+    if (window.WBProfile && WBProfile.avatarMarkup) {
+      return WBProfile.avatarMarkup({
+        name: name,
+        path: path,
+        initials: initialsOf(name),
+        className: 'avatar av-lg',
+        attrs: attrs,
+        tag: tag
+      });
+    }
+    return '<' + tag + (tag === 'button' ? ' type="button"' : '') + ' class="avatar av-lg" id="' + esc(id) + '"' + (extra || '') + '>' + esc(initialsOf(name)) + '</' + tag + '>';
+  }
+  function trainerFaceHtml(name, path) {
+    return faceButton('trainer-avatar', name, path, ' tabindex="-1" aria-hidden="true"');
+  }
+  function accountFaceHtml(name, path) {
+    return faceButton('profile-open', name, path, ' aria-label="Profile"');
+  }
+  function paintFace(el, path, direct) {
     if (!el) return;
-    var direct = profile && profile.avatarUrl;
     if (direct) {
+      var have = el.querySelector('img');
+      if (have && have.getAttribute('src') === direct) return;
       el.innerHTML = '<img alt="" src="' + esc(direct) + '">';
       return;
     }
-    var path = profile && profile.avatar_path;
-    if (!path || !WBAuth.avatarUrl) return;
-    WBAuth.avatarUrl(path).then(function (url) {
-      if (!url || !el.isConnected) return;
-      el.innerHTML = '<img alt="" src="' + esc(url) + '">';
-    }).catch(function () {});
+    if (window.WBProfile && WBProfile.fillAvatars) WBProfile.fillAvatars(el.parentNode || el);
+  }
+  function paintAccountAvatar(profile) {
+    var el = document.getElementById('profile-open');
+    if (!el) return;
+    var direct = profile && (profile.avatarUrl || cachedFace(profile.avatar_path));
+    paintFace(el, profile && profile.avatar_path, direct);
   }
   function paintTrainerAvatar(conn) {
     var el = document.getElementById('trainer-avatar');
-    if (!el || !conn || !conn.avatarPath || !window.WBAuth || !WBAuth.avatarUrl) return;
-    WBAuth.avatarUrl(conn.avatarPath).then(function (url) {
-      if (!url || !el.isConnected) return;
-      el.innerHTML = '<img alt="" src="' + esc(url) + '">';
-    }).catch(function () {});
+    if (!el || !conn) return;
+    paintFace(el, conn.avatarPath || conn.avatar_path, cachedFace(conn.avatarPath || conn.avatar_path));
   }
   function onProfileKey(e) {
     if (e.key !== 'Escape' || profileSheetRequired) return;
@@ -2978,10 +3051,12 @@
   }
   var profileBarTitle = '';
   var profileBarBackHidden = true;
+  var profileOpenGen = 0;
   function closeProfileSheet(force) {
     var el = document.getElementById('profile-sheet');
     if (!el) return;
     if (!force && el.getAttribute('data-required') === '1') return;
+    profileOpenGen++;
     if (titleEl && titleEl.textContent === 'Profile' && profileBarTitle) titleEl.textContent = profileBarTitle;
     if (backBtn) backBtn.hidden = profileBarBackHidden;
     syncTitleButton();
@@ -3021,6 +3096,20 @@
   function openProfileSheet(profile, opts) {
     opts = opts || {};
     if (!window.WBProfile) return;
+    if (!scriptDone['places.js'] && !opts._mapSkipped) {
+      var ticket = profileOpenGen;
+      loadStyles(PLACE_CSS).then(function () { return loadFiles(PLACE_FILES); }).then(function () {
+        if (ticket !== profileOpenGen) return;
+        openProfileSheet(profile, opts);
+      }, function () {
+        if (ticket !== profileOpenGen) return;
+        var next = {};
+        Object.keys(opts).forEach(function (k) { next[k] = opts[k]; });
+        next._mapSkipped = true;
+        openProfileSheet(profile, next);
+      });
+      return;
+    }
     var hadSheet = !!document.getElementById('profile-sheet');
     profile = profile || cachedProfile || {};
     profileSheetRequired = !!opts.required;
@@ -3051,7 +3140,7 @@
       intended_plan: profile.intended_plan || profile.intendedPlan || '',
       online_only: !!profile.online_only,
       bio: profile.bio || '',
-      photoUrl: profile.avatarUrl || '',
+      photoUrl: profile.avatarUrl || cachedFace(profile.avatar_path) || '',
       canList: !!WBProfile.canListInSearch(profile),
       listed: !!profile.listed,
       service_type: profile.service_type || ''
@@ -3271,11 +3360,11 @@
       if (e.target && e.target.closest && e.target.closest('#verify-submit')) submitVerification(profile);
     });
     if (master && !nameVerified) loadVerification(profile);
-    if (!profile.avatarUrl && profile.avatar_path && WBAuth.avatarUrl) {
-      WBAuth.avatarUrl(profile.avatar_path).then(function (url) {
-        var photoEl = document.getElementById('profile-photo');
-        if (url && photoEl && photoEl.isConnected && !profilePhotoBlob) photoEl.innerHTML = '<img alt="" src="' + esc(url) + '">';
-      }).catch(function () {});
+    if (window.WBProfile && WBProfile.paintAvatar) {
+      WBProfile.paintAvatar(document.getElementById('profile-photo'), {
+        name: profile.display_name || '',
+        path: profile.avatar_path || ''
+      });
     }
     if (nameEl && opts.required && !String(nameEl.value || '').replace(/^\s+|\s+$/g, '')) {
       nameEl.classList.add('is-empty');
@@ -4078,7 +4167,18 @@
           syncTrainerWorkouts(conn, session.user && session.user.id);
           noteProfile(profile);
           if (watchGen !== checkoutWatchGen || !ownAccountPage()) return;
-          drawAccount(session, profile, roster, conn);
+          var paths = [];
+          if (profile && profile.avatar_path) paths.push(profile.avatar_path);
+          if (conn && (conn.avatarPath || conn.avatar_path)) paths.push(conn.avatarPath || conn.avatar_path);
+          ((roster && roster.clients) || []).forEach(function (c) {
+            if (c && (c.avatarPath || c.avatar_path)) paths.push(c.avatarPath || c.avatar_path);
+          });
+          var warm = window.WBProfile && WBProfile.warmAvatars ? WBProfile.warmAvatars(paths) : Promise.resolve();
+          return warm.then(function () {
+            if (watchGen !== checkoutWatchGen || !ownAccountPage()) return;
+            drawAccount(session, profile, roster, conn);
+            if (window.WBProfile) WBProfile.fillAvatars(app);
+          });
         });
       }).catch(function () {
         if (!ownAccountPage() || watchGen !== checkoutWatchGen) return;
@@ -4105,13 +4205,9 @@
   }
   function paintClientAccountAvatar(status) {
     var el = document.getElementById('client-account-avatar');
-    if (!el) return;
-    var path = status && (status.avatarPath || status.avatar_path);
-    if (!path || !window.WBAuth || !WBAuth.avatarUrl) return;
-    WBAuth.avatarUrl(path).then(function (url) {
-      if (!url || !el.isConnected) return;
-      el.innerHTML = '<img alt="" src="' + esc(url) + '">';
-    }).catch(function () {});
+    if (!el || !status) return;
+    var path = status.avatarPath || status.avatar_path;
+    paintFace(el, path, cachedFace(path));
   }
   function drawClientAccount(session, profile, status, clientId) {
     clientAccountView = true;
@@ -4133,7 +4229,7 @@
     backBtn.hidden = false;
     var h = '<div class="account-page" id="client-account">';
     h += '<div class="card" id="account-card"><div class="account-id">';
-    h += '<span class="avatar av-lg" id="client-account-avatar">' + esc(initialsOf(who)) + '</span>';
+    h += faceButton('client-account-avatar', who, status && (status.avatarPath || status.avatar_path) || '', '', 'span');
     h += '<div class="grow"><div class="name" id="account-label">' + esc(who) + '</div>';
     if (status.plan) h += '<p class="mute" id="client-account-plan">' + esc(status.plan) + '</p>';
     h += '</div></div></div>';
@@ -4207,7 +4303,15 @@
           if (token !== routeToken || location.hash !== requested) return;
           var status = WBSharing.parseStatus(row);
           if (!status.ok || !status.linked) return showError('Could not load this client.');
-          drawClientAccount(session, profile, status, id);
+          var paths = [];
+          if (profile && profile.avatar_path) paths.push(profile.avatar_path);
+          if (status.avatarPath || status.avatar_path) paths.push(status.avatarPath || status.avatar_path);
+          var warm = window.WBProfile && WBProfile.warmAvatars ? WBProfile.warmAvatars(paths) : Promise.resolve();
+          return warm.then(function () {
+            if (token !== routeToken || location.hash !== requested) return;
+            drawClientAccount(session, profile, status, id);
+            if (window.WBProfile) WBProfile.fillAvatars(app);
+          });
         }, function (err) {
           if (token !== routeToken || location.hash !== requested) return;
           if (WBSharing.isUnavailable(err)) return showWait(err);
@@ -5591,7 +5695,7 @@
     var verifiedName = window.WBProfile && WBProfile.isVerified(profile && profile.verified_until, WBProfile.todayISO());
     var whoHtml = window.WBProfile ? WBProfile.nameHtml(who, verifiedName) : esc(who);
     h += '<div class="card" id="account-card"><div class="account-id">' +
-      '<button type="button" class="avatar av-lg" id="profile-open" aria-label="Profile">' + esc(initialsOf(who)) + '</button>' +
+      accountFaceHtml(who, profile && profile.avatar_path) +
       '<div class="grow"><div class="name" id="account-label">' + whoHtml + '</div>' +
       '<p class="mute">' + esc(plan ? plan.name : 'Membership') + ' · <button type="button" id="profile-edit">Edit profile</button></p></div></div></div>';
     h += clientCardsHtml();
@@ -6660,7 +6764,148 @@
       onTracked: function () { capturePlayedSession(); }
     });
   }
+  var scriptDone = {};
+  var scriptJobs = {};
+  var styleDone = {};
+  var styleJobs = {};
+  (function markBootFiles() {
+    if (typeof document === 'undefined') return;
+    var nodes = document.getElementsByTagName('script');
+    var i;
+    for (i = 0; i < nodes.length; i++) {
+      var src = nodes[i].getAttribute('src');
+      if (src) scriptDone[src] = true;
+    }
+    var links = document.getElementsByTagName('link');
+    for (i = 0; i < links.length; i++) {
+      if (links[i].getAttribute('rel') === 'stylesheet' && links[i].getAttribute('href')) styleDone[links[i].getAttribute('href')] = true;
+    }
+  })();
+  function loadScript(src) {
+    if (scriptDone[src]) return Promise.resolve();
+    if (scriptJobs[src]) return scriptJobs[src];
+    var job = new Promise(function (resolve, reject) {
+      var settled = false;
+      var timer = 0;
+      var el = document.createElement('script');
+      function succeed() {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        scriptDone[src] = true;
+        resolve();
+      }
+      function fail() {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        delete scriptJobs[src];
+        if (el.parentNode) el.parentNode.removeChild(el);
+        reject(new Error('Could not load ' + src));
+      }
+      el.src = src;
+      el.onload = succeed;
+      el.onerror = fail;
+      timer = setTimeout(fail, 8000);
+      document.body.appendChild(el);
+    });
+    scriptJobs[src] = job;
+    return job;
+  }
+  function loadStyle(href) {
+    if (styleDone[href]) return Promise.resolve();
+    if (styleJobs[href]) return styleJobs[href];
+    var job = new Promise(function (resolve, reject) {
+      var settled = false;
+      var timer = 0;
+      var link = document.createElement('link');
+      function succeed() {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        styleDone[href] = true;
+        resolve();
+      }
+      function fail() {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        delete styleJobs[href];
+        if (link.parentNode) link.parentNode.removeChild(link);
+        reject(new Error('Could not load ' + href));
+      }
+      link.rel = 'stylesheet';
+      link.href = href;
+      link.onload = succeed;
+      link.onerror = fail;
+      timer = setTimeout(fail, 8000);
+      document.head.appendChild(link);
+    });
+    styleJobs[href] = job;
+    return job;
+  }
+  function loadFiles(files) {
+    return (files || []).reduce(function (chain, src) {
+      return chain.then(function () { return loadScript(src); });
+    }, Promise.resolve());
+  }
+  function loadStyles(hrefs) {
+    return Promise.all((hrefs || []).map(loadStyle)).then(function () {});
+  }
+  var WORKOUT_FILES = ['cardio.js', 'names.js', 'media.js', 'clock.js', 'player.js', 'tracking.js', 'messages.js', 'sends.js', 'programs.js'];
+  var PREVIEW_FILES = ['programs.js', 'cardio.js', 'media.js', 'calendar.js', 'sheet-drag.js', 'clock.js', 'player.js', 'tracking.js', 'messages.js', 'preview.js'];
+  var TRACK_FILES = ['cardio.js', 'media.js', 'history.js', 'dashboard.js', 'shares.js', 'tracking.js', 'programs.js', 'calendar.js', 'sheet-drag.js', 'clock.js', 'player.js', 'preview.js'];
+  var CIRCUIT_FILES = ['circuit-model.js', 'drill-math.js', 'grid.js', 'board.js', 'circuits.js', 'circuit-history.js', 'clock.js', 'session.js'];
+  var PLACE_FILES = ['vendor/leaflet/leaflet.js', 'places.js'];
+  var PLACE_CSS = ['vendor/leaflet/leaflet.css'];
+  function addFiles(into, list) {
+    (list || []).forEach(function (file) { if (into.indexOf(file) === -1) into.push(file); });
+  }
+  function pageNeeds() {
+    var page = hashPage();
+    var files = [];
+    var styles = [];
+    if (accountSettingsPage()) addFiles(files, ['billing.js', 'download-data.js', 'sheet-drag.js']);
+    else if (accountClientId() || page === 'client') addFiles(files, ['programs.js']);
+    else if (page === 'subscriptions') addFiles(files, ['billing.js']);
+    else if (page === 'messages') addFiles(files, ['messages.js', 'hub.js']);
+    else if (page === 'hub') {
+      addFiles(files, ['hub.js']);
+      if (hashBody().split('/')[1] === 'find') {
+        addFiles(styles, PLACE_CSS);
+        addFiles(files, PLACE_FILES);
+      }
+    } else if (page === 'tracking' || page === 'history') addFiles(files, TRACK_FILES);
+    else if (page === 'programs' || page === 'preview') addFiles(files, PREVIEW_FILES);
+    else if (page === 'circuits') addFiles(files, CIRCUIT_FILES);
+    else if (page === 'drills' || page === 'workouts' || page === 'w' || page === 'play' || page === 'view' || page === 'send' || page === 'received') {
+      addFiles(files, WORKOUT_FILES);
+      if (page === 'view') addFiles(files, PREVIEW_FILES);
+    }
+    if (programsRequested()) addFiles(files, PREVIEW_FILES);
+    return { files: files, styles: styles };
+  }
+  function assetsReady(need) {
+    var i;
+    for (i = 0; i < need.files.length; i++) if (!scriptDone[need.files[i]]) return false;
+    for (i = 0; i < need.styles.length; i++) if (!styleDone[need.styles[i]]) return false;
+    return true;
+  }
+  function loadNeed(need) {
+    return loadStyles(need.styles).then(function () { return loadFiles(need.files); });
+  }
+  function showModuleSpinner() {
+    if (!app) return;
+    app.onclick = null;
+    app.oninput = null;
+    app.onchange = null;
+    var spin = window.WBSpinner ? WBSpinner.html({ label: 'Loading' }) : '';
+    app.innerHTML = '<div id="module-loading" style="display:flex;justify-content:center;padding:48px 0">' + spin + '</div>';
+  }
+  window.WBEnsureScripts = function (files) { return loadFiles(files); };
+  window.WBPageScripts = pageNeeds;
   function route() {
+    profileOpenGen++;
     closeAccountMenu();
     navGateReady = false;
     if (!accountClientId()) clientAccountView = false;
@@ -6684,6 +6929,19 @@
     window.WBCircuits && WBCircuits.stop();
     window.WBPreview && WBPreview.unmount();
     document.body.classList.remove('playing');
+    var need = pageNeeds();
+    if (!assetsReady(need)) {
+      var waitToken = token;
+      showModuleSpinner();
+      loadNeed(need).then(function () {
+        if (waitToken !== routeToken) return;
+        route();
+      }, function () {
+        if (waitToken !== routeToken) return;
+        if (app) app.innerHTML = '<p class="errs" id="module-error">Could not load this page. Check your connection and try again.</p>';
+      });
+      return;
+    }
     var page = hashPage();
     captureInvite();
     showHeaderSignIn(false);
@@ -9431,9 +9689,11 @@
     ensureShare();
     libraryOff = false;
     scheduleAccountSync();
-    if (!window.WBCircuitHistory || !WBAuth.session) return;
-    WBAuth.session().then(function (session) {
-      if (session && session.user) WBCircuitHistory.flush(session.user.id);
+    loadFiles(['circuit-history.js']).then(function () {
+      if (!window.WBCircuitHistory || !WBAuth.session) return;
+      WBAuth.session().then(function (session) {
+        if (session && session.user) WBCircuitHistory.flush(session.user.id);
+      }, function () {});
     }, function () {});
   });
   window.addEventListener('offline', function () {
@@ -9501,5 +9761,19 @@
     try { workerSecure = window.isSecureContext; } catch (e) {}
     if (workerSecure) navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function () {});
   }
-  route();
+  window.WBScriptReady = function (src) { if (src) scriptDone[src] = true; };
+  window.WBStyleReady = function (href) { if (href) styleDone[href] = true; };
+  window.WBBoot = function () { route(); };
+  var bootNeed = pageNeeds();
+  if (!assetsReady(bootNeed) && document.readyState === 'loading') {
+    var bootHtml = '';
+    bootNeed.styles.forEach(function (href) {
+      bootHtml += '<link rel="stylesheet" href="' + href + '" onload="WBStyleReady(\'' + href + '\')" onerror="this.setAttribute(\'data-wb-failed\',\'1\')">';
+    });
+    bootNeed.files.forEach(function (src) {
+      bootHtml += '<script src="' + src + '" onload="WBScriptReady(\'' + src + '\')" onerror="this.setAttribute(\'data-wb-failed\',\'1\')"><\/script>';
+    });
+    bootHtml += '<script>window.WBBoot()<\/script>';
+    document.write(bootHtml);
+  } else route();
 })();

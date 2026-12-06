@@ -24,7 +24,7 @@ assert.strictEqual(drag.shouldDismiss(36, 15, 2), false);
 assert.strictEqual(drag.shouldDismiss(36, 281, 2), false);
 assert.strictEqual(drag.shouldDismiss(23, 40, 2), false);
 
-assert.ok(html.indexOf('src="sheet-drag.js"') !== -1);
+assert.ok(html.indexOf('src="sheet-drag.js"') !== -1 || fs.readFileSync(path.join(root, 'app.js'), 'utf8').indexOf("'sheet-drag.js'") !== -1);
 assert.ok(/html\{[^}]*overscroll-behavior-y:contain/.test(css));
 assert.ok(/body\{[^}]*overscroll-behavior-y:contain/.test(css));
 assert.ok(/\.pv-sheet\{[^}]*overscroll-behavior-y:contain/.test(css));
