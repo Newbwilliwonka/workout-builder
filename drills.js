@@ -447,19 +447,27 @@
     }
     return '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="2.5" fill="currentColor"/><path fill="currentColor" d="M6.8 18.2c.7-3.1 2.6-4.6 5.2-4.6s4.5 1.5 5.2 4.6c.1.6-.3 1.1-.9 1.1H7.7c-.6 0-1-.5-.9-1.1z"/></svg>';
   }
+  function unitSwitch(i, unit) {
+    if (draft.unit === 'metric') {
+      return '<div class="seg sq seg-fit" aria-label="Meters"><button type="button" class="on" tabindex="-1">m</button></div>';
+    }
+    return '<div class="seg sq seg-fit" role="group" aria-label="Yards or feet">' +
+      '<button type="button" data-du="' + i + '" data-v="yd"' + (unit === 'yd' ? ' class="on"' : '') + '>yd</button>' +
+      '<button type="button" data-du="' + i + '" data-v="ft"' + (unit === 'ft' ? ' class="on"' : '') + '>ft</button></div>';
+  }
   function html() {
     var turns = currentTurns();
     var h = '';
-    h += '<div class="drill-name-block"><label for="drill-name">Drill name</label>';
-    h += '<input id="drill-name" maxlength="80" autocomplete="off" placeholder="e.g. 5-10-5 shuttle" value="' + esc(draft.name) + '"></div>';
-    h += '<div class="drill-units-block"><label id="drill-units-label">Units</label><div class="drill-units" role="group" aria-labelledby="drill-units-label">';
-    h += '<button type="button" data-unit="imperial" class="' + (draft.unit === 'imperial' ? 'on' : '') + '" aria-pressed="' + (draft.unit === 'imperial' ? 'true' : 'false') + '">Imperial (yards, feet)</button>';
-    h += '<button type="button" data-unit="metric" class="' + (draft.unit === 'metric' ? 'on' : '') + '" aria-pressed="' + (draft.unit === 'metric' ? 'true' : 'false') + '">Metric (meters)</button>';
-    h += '</div></div>';
-    h += '<div class="drill-board"><div class="drill-canvas-wrap">';
+    h += '<label for="drill-name">Drill name</label>';
+    h += '<input id="drill-name" maxlength="80" autocomplete="off" placeholder="e.g. 5-10-5 shuttle" value="' + esc(draft.name) + '">';
+    h += '<label id="drill-units-label">Units</label>';
+    h += '<div class="seg sq" role="group" aria-labelledby="drill-units-label">';
+    h += '<button type="button" data-unit="imperial"' + (draft.unit === 'imperial' ? ' class="on"' : '') + '>Imperial (yards, feet)</button>';
+    h += '<button type="button" data-unit="metric"' + (draft.unit === 'metric' ? ' class="on"' : '') + '>Metric (meters)</button></div>';
+    h += '<div class="drill-canvas-wrap">';
     h += '<canvas id="drill-canvas" aria-label="Drill grid"></canvas>';
     h += '<button type="button" id="drill-fit">Fit</button></div>';
-    h += '<div id="drill-caption">' + esc(gridCaption()) + '</div></div>';
+    h += '<div id="drill-caption">' + esc(gridCaption()) + '</div>';
     h += '<div class="drill-tools">';
     h += '<span class="drill-tool" aria-hidden="true">' + toolIcon('cone') + '</span>';
     h += '<span class="drill-tool" aria-hidden="true">' + toolIcon('hurdle') + '</span>';
@@ -467,20 +475,21 @@
     h += '</div>';
     draft.segments.forEach(function (seg, i) {
       var unit = seg.distanceUnit === 'ft' ? 'ft' : (draft.unit === 'metric' ? 'm' : 'yd');
-      h += '<section class="drill-seg"><h2>Cone ' + esc(seg.from) + ' → Cone ' + esc(seg.to) + '</h2>';
-      h += '<div class="drill-pair"><div class="grow"><label for="drill-dist-' + i + '">Distance</label><div class="drill-dist">';
-      h += '<input id="drill-dist-' + i + '" data-dist="' + i + '" inputmode="decimal" autocomplete="off" aria-label="Distance from cone ' + esc(seg.from) + ' to cone ' + esc(seg.to) + '" value="' + esc(seg.distanceText) + '"' + (seg.bad ? ' class="is-empty"' : '') + '>';
-      if (draft.unit === 'metric') h += '<span class="drill-unit">m</span>';
-      else h += '<button type="button" class="drill-unit" data-du="' + i + '" aria-label="Yards or feet">' + unit + '</button>';
-      h += '</div></div><div class="drill-angle-col"><label>Angle</label>';
-      h += '<div class="drill-angle" id="drill-angle-' + i + '" aria-label="Turn angle">' + esc(angleText(i, turns[i])) + '</div></div></div>';
+      var distCls = 'deci' + (seg.bad ? ' is-empty' : '');
+      h += '<label>Cone ' + esc(seg.from) + ' → Cone ' + esc(seg.to) + '</label>';
+      h += '<div class="bundle-line"><div class="bundle"><div class="ex-col"><label for="drill-dist-' + i + '">Distance</label>';
+      h += '<div class="h8"><input class="' + distCls + '" id="drill-dist-' + i + '" data-dist="' + i + '" inputmode="decimal" autocomplete="off" aria-label="Distance from cone ' + esc(seg.from) + ' to cone ' + esc(seg.to) + '" value="' + esc(seg.distanceText) + '">';
+      h += unitSwitch(i, unit) + '</div></div></div>';
+      h += '<div class="bundle-rest"><div class="bundle"><div class="ex-col"><label>Angle</label>';
+      h += '<div class="drill-angle" id="drill-angle-' + i + '" aria-label="Turn angle">' + esc(angleText(i, turns[i])) + '</div>';
+      h += '</div></div></div></div>';
       h += '<label for="drill-event-' + i + '">Event (optional)</label>';
-      h += '<input id="drill-event-' + i + '" data-event="' + i + '" maxlength="80" autocomplete="off" placeholder="e.g. Plant and cut" aria-label="Event from cone ' + esc(seg.from) + ' to cone ' + esc(seg.to) + '" value="' + esc(seg.event) + '"></section>';
+      h += '<input id="drill-event-' + i + '" data-event="' + i + '" maxlength="80" autocomplete="off" placeholder="e.g. Plant and cut" aria-label="Event from cone ' + esc(seg.from) + ' to cone ' + esc(seg.to) + '" value="' + esc(seg.event) + '">';
     });
     h += '<p class="errs" id="drill-error"' + (draft.error ? '' : ' hidden') + '>' + esc(draft.error || '') + '</p>';
-    h += '<div class="drill-savebar">';
+    h += '<div class="actions">';
     if (editingId) h += '<button type="button" id="drill-save-new">Save as new</button>';
-    h += '<button type="button" class="pri" id="drill-save">Save</button></div>';
+    h += '<button type="button" class="pri grow" id="drill-save">Save</button></div>';
     if (busy) h += '<div class="drill-wait" id="drill-wait">' + spin('Saving') + '</div>';
     return h;
   }
@@ -526,7 +535,7 @@
       canvas.addEventListener('pointerdown', onPointerDown);
       canvas.addEventListener('pointermove', onPointerMove);
       canvas.addEventListener('pointerup', onPointerUp);
-      canvas.addEventListener('pointercancel', onPointerUp);
+      canvas.addEventListener('pointercancel', onPointerCancel);
       canvas.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
     }
     draw();
@@ -658,6 +667,14 @@
     draft.error = '';
     paint();
   }
+  function onPointerCancel(e) {
+    delete pointers[e.pointerId];
+    if (active && String(active.id) === String(e.pointerId)) active = null;
+    dragging = 0;
+    pinch = null;
+    if (!Object.keys(pointers).length) pinched = false;
+    draw();
+  }
   function onPointerUp(e) {
     var p = pointers[e.pointerId];
     delete pointers[e.pointerId];
@@ -708,12 +725,12 @@
     draft.unit = next;
     paint();
   }
-  function toggleSegmentUnit(i) {
+  function setSegmentUnit(i, target) {
     if (!draft || draft.unit !== 'imperial' || busy) return;
+    if (target !== 'yd' && target !== 'ft') return;
     syncFromDom();
     var seg = draft.segments[i];
-    if (!seg) return;
-    var target = seg.distanceUnit === 'ft' ? 'yd' : 'ft';
+    if (!seg || seg.distanceUnit === target) return;
     var n = parseDistance(seg.distanceText);
     if (n != null) {
       var converted = math().convert(n, seg.distanceUnit, target);
@@ -741,7 +758,7 @@
       return;
     }
     if (t.dataset.unit) return setUnit(t.dataset.unit);
-    if (t.dataset.du != null) return toggleSegmentUnit(Number(t.dataset.du));
+    if (t.dataset.du != null) return setSegmentUnit(Number(t.dataset.du), t.dataset.v);
   }
   function onInput(e) {
     if (busy || !draft) return;
@@ -785,6 +802,7 @@
     if (badEvent) return fail('That event name could not be saved.');
     var laid = math().layoutDrill(draft.cones, parsed, draft.start);
     if (!laid) return fail('Move the cones apart.');
+    if (laid.mismatch) return fail('That return does not match the cones.');
     if (laid.scaled) return fail('That drill does not fit on the field.');
     var payload = {
       name: name,
@@ -835,7 +853,7 @@
     editingId = row && row.id ? String(row.id) : '';
     preferCones = !!(row && draft.cones.length);
     if (ctx.titleEl) ctx.titleEl.textContent = editingId ? (draft.name || 'Drill') : 'New drill';
-    ctx.app.innerHTML = '<div id="drill-setup" data-drill-mode="setup" data-drill-id="' + esc(editingId) + '"></div>';
+    ctx.app.innerHTML = '<div id="drill-setup" class="ex-form" data-drill-mode="setup" data-drill-id="' + esc(editingId) + '"></div>';
     var rootEl = document.getElementById('drill-setup');
     rootEl.addEventListener('click', onClick);
     rootEl.addEventListener('input', onInput);

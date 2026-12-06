@@ -274,6 +274,7 @@
     if (!annotated) return null;
     var pos = {};
     var heading = 0;
+    var mismatch = false;
     pos[annotated[0].from] = { x: 0, y: 0 };
     var s;
     for (s = 0; s < annotated.length; s++) {
@@ -292,6 +293,10 @@
       } else {
         var dx = pos[seg.to].x - from.x;
         var dy = pos[seg.to].y - from.y;
+        var gap = Math.sqrt(dx * dx + dy * dy);
+        // A revisit stays on the cone already placed. The typed length has
+        // to match that gap, or the saved distance would disagree with it.
+        if (Math.abs(gap - yards) > 0.05) mismatch = true;
         if (dx !== 0 || dy !== 0) heading = Math.atan2(dy, dx);
       }
     }
@@ -327,7 +332,10 @@
       return { n: Number(key), x: spot.x, y: spot.y };
     });
     placed.sort(function (a, b) { return a.n - b.n; });
-    return { cones: placed, segments: annotated, start: start, scaled: fit < 1 };
+    // Angles are taken from the cones after they move, so a saved row matches
+    // the picture instead of the rough drawing from before Save.
+    var matched = annotateSegments(placed, annotated, start) || annotated;
+    return { cones: placed, segments: matched, start: start, scaled: fit < 1, mismatch: mismatch };
   }
 
   var api = {

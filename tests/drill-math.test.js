@@ -182,7 +182,17 @@ const back = G.layoutDrill([
 ], 'right');
 assert.strictEqual(back.segments[1].angle, 180);
 assert.strictEqual(back.segments[1].side, 'right');
+assert.strictEqual(back.mismatch, false);
 assert.ok(Math.abs(G.yardsBetween(back.cones[0], back.cones[1]) - 15) < 0.001);
+const longReturn = G.layoutDrill([
+  { n: 1, x: 10, y: 20 },
+  { n: 2, x: 30, y: 20 }
+], [
+  { from: 1, to: 2, distance: 15, distanceUnit: 'yd', event: '' },
+  { from: 2, to: 1, distance: 40, distanceUnit: 'yd', event: '' }
+], 'left');
+assert.strictEqual(longReturn.mismatch, true);
+assert.ok(Math.abs(G.yardsBetween(longReturn.cones[0], longReturn.cones[1]) - 15) < 0.001);
 
 const huge = G.layoutDrill([
   { n: 1, x: 20, y: 20 },

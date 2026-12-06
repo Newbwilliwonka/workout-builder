@@ -623,7 +623,7 @@
     var tier = levelTier(profile);
     var name = tier ? tier.name : 'Your plan';
     var lines = tier && tier.available ? tier.available : [];
-    var h = '<div class="card" id="level-note" role="dialog" aria-label="Your plan">';
+    var h = '<div id="level-note" role="dialog" aria-label="Your plan">';
     h += '<div class="name">' + esc(name) + '</div>';
     h += '<p class="mute">Your plan can:</p>';
     lines.forEach(function (line) { h += '<p class="mute">' + esc(line) + '</p>'; });
@@ -8348,7 +8348,11 @@
       },
       onSaved: function (saved) {
         rememberDrill(saved);
-        go('#/drills/' + encodeURIComponent(saved.id) + '/setup');
+        var next = '#/drills/' + encodeURIComponent(saved.id) + '/setup';
+        // The same hash does not fire hashchange, so an update would leave
+        // the saving overlay up and skip the redraw.
+        if (location.hash === next) return openDrillScreen();
+        go(next);
       },
       loadDrill: function (drillId) {
         var known = drillById(drillId);
