@@ -66,7 +66,7 @@ async function layout(page) {
     var title = getComputedStyle(document.getElementById('title'));
     var nav = document.querySelector('.nav-links a');
     var navCs = nav ? getComputedStyle(nav) : null;
-    var card = document.querySelector('#app .card');
+    var card = document.querySelector('#saved-workouts .saved-row');
     var workouts = document.getElementById('saved-workouts-label');
     var drills = document.getElementById('saved-drills-label');
     return {
@@ -188,8 +188,18 @@ async function layout(page) {
   const at390 = await layout(trainer);
   assert.ok(at390.tileScroll <= 1, 'nav row overflows at 390');
   assert.ok(at390.actionScroll <= 1, 'action row overflows at 390');
-  assert.ok(at390.speed.right <= 376, 'Speed Skills leaves the 16px edge');
-  assert.ok(at390.circuits.left >= 14, 'Circuits leaves the 16px edge');
+  const gaps = await trainer.evaluate(function () {
+    var c = document.getElementById('circuits-open').getBoundingClientRect();
+    var s = document.getElementById('speed-skills-open').getBoundingClientRect();
+    return {
+      left: Math.round((c.left) * 10) / 10,
+      between: Math.round((s.left - c.right) * 10) / 10,
+      right: Math.round((window.innerWidth - s.right) * 10) / 10
+    };
+  });
+  console.log('Circuits/Speed Skills gaps at 390', JSON.stringify(gaps));
+  assert.ok(Math.abs(gaps.left - gaps.between) <= 1.5, 'left gap ' + gaps.left + ' between ' + gaps.between);
+  assert.ok(Math.abs(gaps.between - gaps.right) <= 1.5, 'between ' + gaps.between + ' right ' + gaps.right);
   assert.ok(at390.speed.left > at390.circuits.right);
   assert.ok(Math.abs(at390.send.top - at390.neu.top) < 2, 'row 2 wraps at 390');
   await trainer.setViewport({ width: 412, height: 1180, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });

@@ -190,7 +190,7 @@ function cardInfo(page) {
     }
     var rows = Array.prototype.slice.call(document.querySelectorAll('#saved-drills .drill-row'));
     var actions = rows[0] ? rows[0].querySelector('.drill-row-actions') : null;
-    var workout = document.querySelector('#app .card');
+    var workout = document.querySelector('#saved-workouts .saved-row');
     return {
       drillsHeading: (document.getElementById('saved-drills-label') || {}).textContent || '',
       empty: (document.getElementById('saved-drills-empty') || {}).textContent || '',
@@ -213,7 +213,7 @@ function cardInfo(page) {
   const browser = await pp.launch({ executablePath: chrome, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
 
   const free = await openTier(browser, 'free_client', null);
-  await free.waitForSelector('#app .card .name');
+  await free.waitForSelector('#saved-workouts .saved-row .name');
   const freeInfo = await cardInfo(free);
   assert.strictEqual(freeInfo.drillsHeading, '');
   assert.strictEqual(freeInfo.names.length, 0);
@@ -255,7 +255,7 @@ function cardInfo(page) {
   assert.ok(info.overflow <= 1, 'drill actions overflow');
   assert.ok(info.rowOverflow <= 1, 'drill row overflows');
   assert.strictEqual(info.menu, false);
-  const labels = await master.$$eval('#app .card button', function (nodes) { return nodes.map(function (el) { return el.textContent.trim(); }); });
+  const labels = await master.$$eval('#saved-workouts button', function (nodes) { return nodes.map(function (el) { return el.textContent.trim(); }); });
   assert.ok(labels.indexOf('Duplicate') === -1);
   assert.ok(labels.indexOf('Rename') === -1);
   await master.screenshot({ path: path.join(OUT, 'workouts-master-drills-412.png') });
@@ -526,7 +526,7 @@ function cardInfo(page) {
       }
     }
   ];
-  const shotPage = await openTier(browser, 'master_trainer', pretty);
+  const shotPage = await openTier(browser, 'master_trainer', pretty, { twoWorkouts: true });
   await shotPage.setViewport({ width: 390, height: 1100, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
   await shotPage.waitForFunction(function () { return document.body.innerText.indexOf('5-10-5 shuttle') !== -1; });
   const shotMeta = await shotPage.evaluate(function () {

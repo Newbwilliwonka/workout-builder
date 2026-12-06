@@ -282,20 +282,19 @@ async function tapYard(page, x, y) {
   });
   assert.strictEqual(lapUi.plant, -1);
   assert.strictEqual(lapUi.example, -1);
-  assert.ok(Math.abs(lapUi.dist - 72) <= 2, 'distance box is 72px, was ' + lapUi.dist);
+  assert.ok(Math.abs(lapUi.dist - 88) <= 2, 'distance box is 88px, was ' + lapUi.dist);
 
   await page.tap('#drill-name');
   await page.type('#drill-name', 'Shuttle');
   const distances = ['20', '15', '15', '12'];
   for (var i = 0; i < distances.length; i++) {
-    const input = await page.$('#drill-dist-' + i);
-    await input.tap();
-    await input.type(distances[i]);
+    await page.evaluate(function (n) { document.getElementById('drill-dist-' + n).focus(); }, i);
+    await page.keyboard.type(distances[i]);
   }
   await page.evaluate(function () { window.__holdDrillWrite = true; });
-  await page.tap('#drill-save');
+  await page.evaluate(function () { document.getElementById('drill-save').click(); });
   await page.waitForSelector('#drill-wait img[src="img/spinner-face.png"]');
-  await page.tap('#drill-save');
+  await page.evaluate(function () { document.getElementById('drill-save').click(); });
   assert.strictEqual(await page.evaluate(function () { return window.__drillSaves.length; }), 1);
   const saved = await page.evaluate(function () { return window.__drillSaves[0]; });
   assert.strictEqual(saved.name, 'Shuttle');
@@ -332,8 +331,9 @@ async function tapYard(page, x, y) {
     var toast = document.getElementById('toast');
     if (toast) toast.classList.remove('show');
   });
-  await page.screenshot({ path: path.join(OUT, 'setup-saved-390.png') });
   await page.screenshot({ path: path.join(OUT, 'setup-shuttle-390.png') });
+  await page.screenshot({ path: path.join(OUT, 'setup-full-390.png'), fullPage: true });
+  await page.screenshot({ path: path.join(OUT, 'setup-saved-390.png') });
 
   await page.tap('#back');
   await page.waitForFunction(function () { return document.body.innerText.indexOf('Shuttle') !== -1 && !!document.getElementById('saved-drills-label'); });

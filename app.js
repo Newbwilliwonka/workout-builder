@@ -8385,21 +8385,21 @@
       if (!row) return;
       var n = coneCount(row);
       var id = esc(row.id);
-      h += '<div class="drill-row">';
-      h += '<div class="drill-row-main">';
+      h += '<div class="saved-row drill-row">';
+      h += '<div class="saved-row-main drill-row-main">';
       h += drillThumb(row);
-      h += '<div class="drill-row-copy"><div class="name" data-a="drill-open" data-id="' + id + '">' + esc(row.name || 'Drill') + '</div>';
-      h += '<div class="drill-meta">' + esc(drillMeta(row)) + '</div></div>';
-      h += '<div class="drill-move">';
+      h += '<div class="saved-row-copy drill-row-copy"><div class="name" data-a="drill-open" data-id="' + id + '">' + esc(row.name || 'Drill') + '</div>';
+      h += '<div class="saved-meta drill-meta">' + esc(drillMeta(row)) + '</div></div>';
+      h += '<div class="saved-move drill-move">';
       h += '<button type="button" data-a="drill-up" data-id="' + id + '" aria-label="Move up"' + (busy || wi === 0 ? ' disabled' : '') + '>' + upIco + '</button>';
       h += '<button type="button" data-a="drill-down" data-id="' + id + '" aria-label="Move down"' + (busy || wi === nW - 1 ? ' disabled' : '') + '>' + downIco + '</button>';
       h += '</div></div>';
-      h += '<div class="drill-row-actions">';
-      h += '<div class="seg sq drill-seg" role="group" aria-label="' + esc(row.name || 'Drill') + '">';
+      h += '<div class="saved-row-actions drill-row-actions">';
+      h += '<div class="seg sq saved-seg drill-seg" role="group" aria-label="' + esc(row.name || 'Drill') + '">';
       h += '<button type="button" class="on" data-a="drill-open" data-id="' + id + '"' + busy + '>Edit</button>';
       h += '<button type="button" data-a="drill-view" data-id="' + id + '"' + (busy || !n ? ' disabled' : '') + '>View</button>';
       h += '<button type="button" data-a="drill-run" data-id="' + id + '"' + (busy || !n ? ' disabled' : '') + '>Run</button></div>';
-      h += '<button type="button" class="drill-del" data-a="drill-del" data-id="' + id + '"' + busy + '>Delete</button>';
+      h += '<button type="button" class="saved-del drill-del" data-a="drill-del" data-id="' + id + '"' + busy + '>Delete</button>';
       h += '</div></div>';
     });
     return h;
@@ -8554,28 +8554,35 @@
     var statusLine = libraryStatusHtml();
     if (statusLine) h += statusLine;
     h += '<div class="sec" id="saved-workouts-label">Saved workouts</div>';
+    h += '<div id="saved-workouts">';
     if (!data.workouts.length) h += '<div class="empty">No workouts yet.<br>Tap “New workout” to build one.</div>';
+    var upIco = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M6 14l6-6 6 6"/></svg>';
+    var downIco = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M6 10l6 6 6-6"/></svg>';
+    var bellIco = '<svg class="saved-thumb" viewBox="0 0 76 48" width="76" height="48" aria-hidden="true"><rect width="76" height="48" rx="4" fill="#1e2937"/><g fill="none" stroke="#93c5fd" stroke-width="2.2" stroke-linecap="round"><path d="M24 24h28"/><path d="M24 18v12M28 16v16M48 18v12M52 16v16"/></g></svg>';
     data.workouts.forEach(function (w, wi) {
       if (!w) return;
       var n = M.withoutStopwatch(w).items.length, nW = data.workouts.length;
       var locked = copyLocked(w);
-      h += '<div class="card">';
-      h += '<div class="name" data-a="open" data-id="' + w.id + '" style="cursor:pointer">' + esc(w.name) + '</div>' +
-        '<div class="mute">' + n + ' exercise' + (n === 1 ? '' : 's') +
-        (w.sourceTrainerId ? (locked ? ' · You can run it' : ' · You can edit it') : '') + '</div><div class="actions">';
       var canEditCard = !locked && (!!(w && w.sourceTrainerId) || levelCan(cachedProfile, 'open'));
+      h += '<div class="saved-row">';
+      h += '<div class="saved-row-main">' + bellIco;
+      h += '<div class="saved-row-copy"><div class="name" data-a="open" data-id="' + w.id + '">' + esc(w.name) + '</div>';
+      h += '<div class="saved-meta">' + n + ' exercise' + (n === 1 ? '' : 's') +
+        (w.sourceTrainerId ? (locked ? ' · You can run it' : ' · You can edit it') : '') + '</div></div>';
       if (!locked) {
-        h += '<button class="sm" data-a="wup" data-id="' + w.id + '" aria-label="Move up"' + (wi === 0 ? ' disabled' : '') + '>▲</button>' +
-          '<button class="sm" data-a="wdown" data-id="' + w.id + '" aria-label="Move down"' + (wi === nW - 1 ? ' disabled' : '') + '>▼</button>';
+        h += '<div class="saved-move">';
+        h += '<button type="button" data-a="wup" data-id="' + w.id + '" aria-label="Move up"' + (wi === 0 ? ' disabled' : '') + '>' + upIco + '</button>';
+        h += '<button type="button" data-a="wdown" data-id="' + w.id + '" aria-label="Move down"' + (wi === nW - 1 ? ' disabled' : '') + '>' + downIco + '</button>';
+        h += '</div>';
       }
-      if (canEditCard) h += '<button class="pri sm" data-a="open" data-id="' + w.id + '">Edit</button>';
-      h += '<button class="sm" data-a="view" data-id="' + w.id + '"' + (n ? '' : ' disabled') + '>View</button>' +
-        '<button class="sm" data-a="run" data-id="' + w.id + '"' + (n ? '' : ' disabled') + '>Run</button>';
-      if (!locked) {
-        h += '<button class="sm danger" data-a="del" data-id="' + w.id + '">Delete</button>';
-      }
+      h += '</div><div class="saved-row-actions"><div class="seg sq saved-seg" role="group" aria-label="' + esc(w.name) + '">';
+      if (canEditCard) h += '<button type="button" class="on" data-a="open" data-id="' + w.id + '">Edit</button>';
+      h += '<button type="button" data-a="view" data-id="' + w.id + '"' + (n ? '' : ' disabled') + '>View</button>';
+      h += '<button type="button" data-a="run" data-id="' + w.id + '"' + (n ? '' : ' disabled') + '>Run</button></div>';
+      if (!locked) h += '<button type="button" class="saved-del" data-a="del" data-id="' + w.id + '">Delete</button>';
       h += '</div></div>';
     });
+    h += '</div>';
     if (drillsOn) {
       h += '<div class="sec" id="saved-drills-label">Saved drills</div>';
       h += drillListHtml();

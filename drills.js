@@ -168,7 +168,7 @@
     var canvas = canvasEl();
     var w = canvas ? canvas.clientWidth : 0;
     var h = canvas ? canvas.clientHeight : 0;
-    var fit = math().scale(Math.max(1, w - 16), Math.max(1, h - 16));
+    var fit = math().scale(Math.max(1, w), Math.max(1, h));
     return fit ? fit.pxPerYard : 2;
   }
   function fitField() {
@@ -176,11 +176,12 @@
     if (!canvas || !cam) return;
     var w = canvas.clientWidth;
     var h = canvas.clientHeight;
-    var fit = math().scale(Math.max(1, w - 16), Math.max(1, h - 16));
+    var fit = math().scale(Math.max(1, w), Math.max(1, h));
     if (!fit) return;
     cam.pxPerYard = fit.pxPerYard;
-    cam.originX = (w - fit.lengthPx) / 2;
-    cam.originY = (h - fit.widthPx) / 2;
+    // Grid sits on the top and left edges of the panel. Extra space stays at the bottom or right.
+    cam.originX = 0;
+    cam.originY = 0;
   }
   function fitCones() {
     if (!draft || !draft.cones.length) return fitField();
@@ -206,8 +207,9 @@
     var h = canvas.clientHeight;
     var worldW = Math.max(maxX - minX, 1);
     var worldH = Math.max(maxY - minY, 1);
-    // Leave room for the Fit button and the turn labels.
-    var px = Math.min((w - 28) / worldW, (h - 36) / worldH);
+    // Keep every cone, including the last, fully inside the panel.
+    var margin = 22;
+    var px = Math.min((w - margin * 2) / worldW, (h - margin * 2) / worldH);
     if (!isFinite(px) || px <= 0) return fitField();
     cam.pxPerYard = px;
     var cx = (minX + maxX) / 2;
@@ -576,48 +578,23 @@
       ctx2.lineWidth = 2.25;
       ctx2.arc(S[i].x, S[i].y, corner.R, a0, a0 + delta, delta < 0);
       ctx2.stroke();
-      ctx2.strokeStyle = '#c2410c';
-      ctx2.lineWidth = 2;
-      ctx2.lineCap = 'round';
-      if (corner.kind === 'plant') {
-        var back = add2(S[i], dirs[i - 1], -18);
-        var approach = pathSide(dirs[i - 1], corner.side);
-        var p1 = add2(back, approach, 6);
-        var p2 = add2(back, approach, -6);
-        var oa0 = Math.atan2(p1.y - back.y, p1.x - back.x);
-        var oa1 = Math.atan2(p2.y - back.y, p2.x - back.x);
-        var od = sweepArc(oa0, oa1, !left);
-        ctx2.beginPath();
-        ctx2.arc(back.x, back.y, 6, oa0, oa0 + od, od < 0);
-        ctx2.stroke();
-      } else {
-        var radius = corner.pass > 0 ? 17.5 : 18.2;
-        var span = corner.pass > 0 ? (68 * Math.PI / 180) : (2 * Math.acos(Math.max(-1, Math.min(1, 1 - 5.5 / 18.2))));
-        var mid = a0 + delta / 2 + Math.PI;
-        ctx2.beginPath();
-        ctx2.arc(S[i].x, S[i].y, radius, mid - span / 2, mid + span / 2, false);
-        ctx2.stroke();
-      }
     }
-    var d0 = dirs[0];
-    var n0 = legs[0].n;
-    startMark = add2(add2(S[0], d0, -14), n0, 12);
+    var start = legs[0].a;
+    startMark = { x: start.x, y: start.y };
     drawStartFlag(ctx2, startMark.x, startMark.y);
-    var last = legs[legs.length - 1];
+    var end = legs[legs.length - 1].b;
     var dL = dirs[dirs.length - 1];
-    var tip = add2(S[n - 1], dL, 22);
     var across = { x: -dL.y, y: dL.x };
     ctx2.save();
     ctx2.setLineDash([3, 3]);
     ctx2.strokeStyle = INK;
     ctx2.lineWidth = 1.25;
     ctx2.beginPath();
-    ctx2.moveTo(tip.x - across.x * 12, tip.y - across.y * 12);
-    ctx2.lineTo(tip.x + across.x * 12, tip.y + across.y * 12);
+    ctx2.moveTo(end.x - across.x * 10, end.y - across.y * 10);
+    ctx2.lineTo(end.x + across.x * 10, end.y + across.y * 10);
     ctx2.stroke();
     ctx2.restore();
-    var flagAt = add2(tip, last.n, 16);
-    drawFinishFlag(ctx2, flagAt.x, flagAt.y);
+    drawFinishFlag(ctx2, end.x, end.y);
     ctx2.restore();
   }
   function paintAngles() {
@@ -635,7 +612,7 @@
     if (kind === 'hurdle') {
       // Tweaked option B. Bar x=3 to 21. Posts inset 2.0 and 1.6.
       // Feet on the near (left) approach side only, 3.5 and 3.1 units.
-      return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M3 11 21 5M5 10.3v7.7M1.5 18H5M19.4 5.5v7.5M16.3 13h3.1"/></svg>';
+      return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M3 8.5H21M5 8.5V17.5M1.5 17.5H5M19.4 8.5V15M16.3 15H19.4"/></svg>';
     }
     return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M7 20.5V4.2M7 4.8h8.2L12.8 8.4 15.2 12H7"/></svg>';
   }
@@ -673,13 +650,15 @@
       draft.segments.forEach(function (seg, i) {
         var unit = seg.distanceUnit === 'ft' ? 'ft' : (draft.unit === 'metric' ? 'm' : 'yd');
         var distCls = 'deci drill-dist' + (seg.bad ? ' is-empty' : '');
+        h += '<div class="drill-lap-group">';
         h += '<div class="drill-lap">';
         h += '<span class="drill-lap-name">' + esc(seg.from) + ' → ' + esc(seg.to) + '</span>';
-        h += '<span class="drill-lap-dist"><input class="' + distCls + '" id="drill-dist-' + i + '" data-dist="' + i + '" inputmode="decimal" autocomplete="off" aria-label="Distance from cone ' + esc(seg.from) + ' to cone ' + esc(seg.to) + '" value="' + esc(seg.distanceText) + '">';
+        h += '<span class="drill-lap-dist"><input class="' + distCls + '" id="drill-dist-' + i + '" data-dist="' + i + '" inputmode="decimal" autocomplete="off" placeholder="e.g. 20" aria-label="Distance from cone ' + esc(seg.from) + ' to cone ' + esc(seg.to) + '" value="' + esc(seg.distanceText) + '">';
         h += unitSwitch(i, unit) + '</span>';
         h += '<span class="drill-angle" id="drill-angle-' + i + '" aria-label="Turn angle">' + esc(angleText(i, turns[i])) + '</span>';
         h += '</div>';
         h += '<input class="drill-event" id="drill-event-' + i + '" data-event="' + i + '" maxlength="80" autocomplete="off" placeholder="Event (optional)" aria-label="Event from cone ' + esc(seg.from) + ' to cone ' + esc(seg.to) + '" value="' + esc(seg.event) + '">';
+        h += '</div>';
       });
       h += '</div>';
     }
