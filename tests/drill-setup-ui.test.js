@@ -637,17 +637,17 @@ async function tapYard(page, x, y) {
     full.hidden = false;
   });
   const gaps = await page.evaluate(function () {
-    function box(id) { var r = document.getElementById(id).getBoundingClientRect(); return { left: r.left, right: r.right }; }
-    var full = box('fullscreen-btn');
-    var feed = box('feedback-open');
-    var me = box('account-me');
+    function mid(id) { var r = document.getElementById(id).getBoundingClientRect(); return r.left + r.width / 2; }
+    var full = mid('fullscreen-btn');
+    var feed = mid('feedback-open');
+    var me = mid('account-me');
     return {
-      fullToFeed: Math.round((feed.left - full.right) * 10) / 10,
-      feedToMe: Math.round((me.left - feed.right) * 10) / 10
+      fullToFeed: Math.round((feed - full) * 10) / 10,
+      feedToMe: Math.round((me - feed) * 10) / 10
     };
   });
   assert.ok(Math.abs(gaps.fullToFeed - gaps.feedToMe) <= 1, JSON.stringify(gaps));
-  console.log('Header icon gaps at 390', JSON.stringify(gaps));
+  console.log('Header icon center-to-center at 390', JSON.stringify(gaps));
   await page.screenshot({ path: path.join(OUT, 'header-main-390.png') });
   await page.click('#feedback-open');
   await page.waitForSelector('#fb-sheet');
