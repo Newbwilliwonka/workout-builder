@@ -9756,10 +9756,139 @@
   document.addEventListener('fullscreenchange', syncFullscreenButton);
   syncFullscreenButton();
   baselineLoadedCopies();
+  function shellFieldChanged(el) {
+    if (!el || !el.tagName) return false;
+    var tag = el.tagName;
+    if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') return false;
+    var type = String(el.type || '').toLowerCase();
+    if (type === 'hidden' || type === 'button' || type === 'submit' || type === 'reset' || type === 'file' || type === 'image') return false;
+    if (type === 'checkbox' || type === 'radio') return el.checked !== el.defaultChecked;
+    if (tag === 'SELECT') {
+      var opts = el.options || [];
+      var i;
+      for (i = 0; i < opts.length; i++) if (opts[i].selected !== opts[i].defaultSelected) return true;
+      return false;
+    }
+    return String(el.value == null ? '' : el.value) !== String(el.defaultValue == null ? '' : el.defaultValue);
+  }
+  function shellUnsavedField() {
+    var nodes = document.querySelectorAll('input, textarea, select');
+    var i;
+    for (i = 0; i < nodes.length; i++) if (shellFieldChanged(nodes[i])) return true;
+    return false;
+  }
+  // Live clocks and unsaved edits must finish before a new shell is applied.
+  function shellUpdateBlocked() {
+    var page = '';
+    var parts = [];
+    try {
+      page = hashPage();
+      parts = hashBody().split('/');
+    } catch (e) { return true; }
+    if (signingOut || signOutBusy) return true;
+    if (document.body && document.body.classList.contains('playing')) return true;
+    if (page === 'play' || page === 'view') return true;
+    if (page === 'circuits' && (parts[2] === 'run' || parts[2] === 'view' || parts[2] === 'prepare')) return true;
+    if (page === 'drills' && parts[2] === 'run') return true;
+    if ((page === 'w' && parts[2] === 'ex') || draft) return true;
+    if (clientInfoDirty || clientInfoBusy()) return true;
+    if (document.getElementById('wo-name-input') || document.getElementById('circuit-name-input')) return true;
+    if (window.WBCircuits && typeof WBCircuits.unsaved === 'function' && WBCircuits.unsaved()) return true;
+    if (shellUnsavedField()) return true;
+    return false;
+  }
+  window.WBShellBlocked = shellUpdateBlocked;
   if ('serviceWorker' in navigator) {
     var workerSecure = false;
     try { workerSecure = window.isSecureContext; } catch (e) {}
-    if (workerSecure) navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function () {});
+    if (workerSecure) {
+      var swHadController = false;
+      try { swHadController = !!navigator.serviceWorker.controller; } catch (e2) {}
+      var swReloading = false;
+      var swPosted = false;
+      var swArming = null;
+      var swPoke = function () {};
+      function swSeenVersion() {
+        try { return sessionStorage.getItem('wb.swReloadFor') || ''; }
+        catch (e) { return ''; }
+      }
+      function swRememberVersion(version) {
+        try { if (version) sessionStorage.setItem('wb.swReloadFor', version); }
+        catch (e) {}
+      }
+      function swReloadOnce() {
+        if (swReloading) return;
+        if (shellUpdateBlocked()) {
+          window.__wbSwNeedReload = true;
+          return;
+        }
+        swReloading = true;
+        swRememberVersion(window.__wbSwPendingVersion || 'unknown');
+        location.reload();
+      }
+      try {
+        navigator.serviceWorker.addEventListener('controllerchange', function () {
+          // The first claim only means this page is now controlled. A later
+          // claim is a deploy, and that one reloads when the page is idle.
+          if (!swHadController) {
+            swHadController = true;
+            swPosted = false;
+            swPoke();
+            return;
+          }
+          window.__wbSwNeedReload = true;
+          swReloadOnce();
+        });
+      } catch (e3) {}
+      navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).then(function (reg) {
+        function armUpdate() {
+          if (shellUpdateBlocked()) return;
+          var worker = reg.waiting;
+          if (!worker) {
+            if (window.__wbSwNeedReload) swReloadOnce();
+            return;
+          }
+          if (!swHadController) {
+            if (swPosted) return;
+            swPosted = true;
+            try { worker.postMessage({ type: 'SKIP_WAITING' }); } catch (e) {}
+            return;
+          }
+          if (swPosted || swReloading || swArming) return;
+          swArming = fetch('/sw.js', { cache: 'no-store' }).then(function (res) {
+            return res.text();
+          }).then(function (text) {
+            var match = /WB_SHELL_VERSION = '([^']*)'/.exec(text || '');
+            return match ? match[1] : '';
+          }, function () { return ''; }).then(function (version) {
+            swArming = null;
+            if (shellUpdateBlocked() || !reg.waiting || swPosted || swReloading) return;
+            var token = version || 'unknown';
+            if (swSeenVersion() === token) return;
+            window.__wbSwPendingVersion = token;
+            swPosted = true;
+            try { reg.waiting.postMessage({ type: 'SKIP_WAITING' }); } catch (e) {}
+          });
+        }
+        swPoke = armUpdate;
+        if (reg.waiting) armUpdate();
+        reg.addEventListener('updatefound', function () {
+          var installing = reg.installing;
+          if (!installing) return;
+          installing.addEventListener('statechange', function () {
+            if (installing.state === 'installed') armUpdate();
+          });
+        });
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'visible' && reg.update) reg.update().catch(function () {});
+          armUpdate();
+        });
+        window.addEventListener('hashchange', armUpdate);
+        window.addEventListener('pageshow', armUpdate);
+        document.addEventListener('input', armUpdate);
+        document.addEventListener('change', armUpdate);
+      }).catch(function () {});
+    }
   }
   window.WBScriptReady = function (src) { if (src) scriptDone[src] = true; };
   window.WBStyleReady = function (href) { if (href) styleDone[href] = true; };

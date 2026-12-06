@@ -1225,7 +1225,9 @@
     return true;
   }
 
-  var api = { mount: mount, stop: stop, back: back };
+  function unsaved() { return dirty(); }
+
+  var api = { mount: mount, stop: stop, back: back, unsaved: unsaved };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.WBCircuits = api;
 })(typeof window !== 'undefined' ? window : globalThis);

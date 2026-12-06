@@ -1,0 +1,14 @@
+name: Shell cache version
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Static app files match the service worker cache version
+        run: node scripts/sw-version.js --check && node tests/sw-cache.test.js
