@@ -1355,11 +1355,8 @@ body.field-page .home-tile-tier{font-size:13px;font-weight:600;color:#374151}
 body.field-page #home-tiles{
   justify-content:space-evenly;gap:0;margin-left:-24px;margin-right:-24px;width:calc(100% + 48px)
 }
-body.field-page #home-actions{display:flex;align-items:center;justify-content:flex-start;gap:0;margin:0 0 12px}
-body.field-page #home-actions .home-bundle{flex:none;display:flex;align-items:center}
-body.field-page #home-actions .home-bundle-rest{
-  flex:1;display:flex;justify-content:space-evenly;align-items:center;min-width:0
-}
+body.field-page #home-actions{display:flex;align-items:center;justify-content:space-evenly;gap:0;margin:0 -24px 12px;width:calc(100% + 48px)}
+body.field-page #home-actions .home-bundle,body.field-page #home-actions .home-bundle-rest{display:contents}
 body.field-page #home-actions .home-link{gap:4px;padding:0;font-size:13px;font-weight:700;letter-spacing:0}
 body.field-page #home-actions .home-tile-label{font-size:13px;font-weight:700;letter-spacing:0}
 body.field-page #home-actions svg{width:18px;height:18px}
