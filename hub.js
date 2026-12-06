@@ -654,14 +654,37 @@
   function findCurrent(seq, myGen) {
     return !!(ctx && myGen === gen && seq === findSeq && onFindList());
   }
+  function cityDraft() {
+    var city = document.getElementById('find-city');
+    if (!city) return null;
+    return {
+      value: city.value,
+      focused: document.activeElement === city,
+      start: city.selectionStart,
+      end: city.selectionEnd
+    };
+  }
+  function restoreCity(saved) {
+    if (!saved) return;
+    var city = document.getElementById('find-city');
+    if (!city) return;
+    if (saved.value) city.value = saved.value;
+    if (!saved.focused) return;
+    city.focus();
+    if (typeof saved.start === 'number' && city.setSelectionRange) {
+      try { city.setSelectionRange(saved.start, saved.end); } catch (e) {}
+    }
+  }
   function paintFind(result) {
     if (!ctx) return;
     if (result && result.trainers && result.trainers.length) findCache = result;
     else if (result && result.mode === 'online') findCache = result;
+    var draft = cityDraft();
     ctx.titleEl.textContent = 'Find a trainer';
     ctx.backBtn.hidden = false;
     ctx.app.innerHTML = findResultsHtml(result || {});
     ctx.app.onclick = onClick;
+    restoreCity(draft);
     var form = document.getElementById('find-near-form');
     if (form) form.onsubmit = function (e) { e.preventDefault(); searchNearCity(); };
   }
@@ -705,10 +728,9 @@
     }
     function browse() {
       if (!stillHere()) return;
-      if (!auth || !auth.trainerSearch) {
-        paintFind({ mode: 'near', trainers: [], searched: false, noPin: true });
-        return;
-      }
+      // The note is up immediately. Typing a city keeps the field and still shows the list.
+      paintFind({ mode: 'near', trainers: [], searched: false, noPin: true });
+      if (!auth || !auth.trainerSearch) return;
       // A locate or city search bumps the sequence. Do not start the fallback
       // list after that, or it would replace the search the person just asked for.
       Promise.resolve().then(function () {
@@ -716,28 +738,12 @@
         return auth.trainerSearch('online');
       }).then(function (result) {
         if (result == null || !stillHere()) return;
-        var list = {
+        paintFind({
           mode: 'near',
           trainers: (result && result.trainers) || [],
           searched: false,
           noPin: true
-        };
-        var city = document.getElementById('find-city');
-        if (city && (document.activeElement === city || String(city.value || '').length)) {
-          // Do not repaint while the person is typing a city. Show the note and
-          // list once they leave the field empty, unless a search started.
-          city.addEventListener('blur', function onBlur() {
-            city.removeEventListener('blur', onBlur);
-            setTimeout(function () {
-              if (!stillHere()) return;
-              var now = document.getElementById('find-city');
-              if (now !== city || String(city.value || '').length) return;
-              paintFind(list);
-            }, 0);
-          });
-          return;
-        }
-        paintFind(list);
+        });
       }, function () {
         if (!stillHere()) return;
         paintFind({ mode: 'near', trainers: [], searched: false, noPin: true });
