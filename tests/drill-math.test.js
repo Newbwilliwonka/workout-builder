@@ -207,8 +207,8 @@ assert.ok(G.yardsBetween(huge.cones[0], huge.cones[1]) < 120.01);
 const shape = G.coneShape();
 assert.strictEqual(shape.oldWidth, 18);
 assert.strictEqual(shape.oldHeight, 20);
-assert.strictEqual(shape.width, 11.25);
-assert.strictEqual(shape.height, 12.5);
+assert.strictEqual(shape.width, 11);
+assert.strictEqual(shape.height, 12);
 
 // A -> B -> A comes straight back. A -> B -> C weaves around B.
 assert.strictEqual(G.routeCorner({ n: 1, x: 0, y: 0 }, { n: 2, x: 10, y: 0 }, { n: 1, x: 0, y: 0 }), 'back');
@@ -283,3 +283,43 @@ assertFlagClear({ x: 210, y: 180 }, { x: 80, y: 70 }, 'right');
 assertFlagClear({ x: 230, y: 120 }, { x: 70, y: 120 }, 'left');
 assertFlagClear({ x: 230, y: 120 }, { x: 70, y: 120 }, 'right');
 assertFlagClear({ x: 70, y: 120 }, { x: 230, y: 120 }, 'left');
+
+// William's T: up, left, across, back to the stem, home.
+// A right start finishes on the opposite side of cone 1. A left start is the mirror.
+const teeRun = [
+  { n: 1, x: 150, y: 180 },
+  { n: 2, x: 150, y: 80 },
+  { n: 3, x: 70, y: 80 },
+  { n: 4, x: 230, y: 80 },
+  { n: 2, x: 150, y: 80 },
+  { n: 1, x: 150, y: 180 }
+];
+function sideOf(plan, cone) {
+  return plan.finish.x - cone.x;
+}
+const rightRun = G.runnerPlan(teeRun, 'right');
+const leftRun = G.runnerPlan(teeRun.map(function (p) {
+  return { n: p.n, x: 150 - (p.x - 150), y: p.y };
+}), 'left');
+assert.strictEqual(rightRun.turns[1].kind, 'left');
+assert.strictEqual(rightRun.turns[1].degrees, 90);
+assert.strictEqual(rightRun.turns[2].kind, 'back');
+assert.strictEqual(rightRun.turns[3].kind, 'back');
+assert.ok(sideOf(rightRun, teeRun[0]) < 0, 'right start finishes on the left of cone 1');
+assert.ok(rightRun.start.x > teeRun[0].x, 'right start stands right of cone 1');
+assert.strictEqual(leftRun.turns[1].kind, 'right');
+assert.ok(leftRun.start.x < 150, 'left start stands left of cone 1');
+assert.ok(sideOf(leftRun, { x: 150, y: 180 }) > 0, 'left start finishes on the right of cone 1');
+rightRun.lane.forEach(function (pt, index) {
+  if (!rightRun.lane[index + 1]) return;
+  teeRun.forEach(function (cone) {
+    assert.strictEqual(G.segmentHitsLowerHalf(pt, rightRun.lane[index + 1], cone), false);
+  });
+});
+const shuttleBack = G.runnerPlan([
+  { n: 1, x: 40, y: 120 },
+  { n: 2, x: 160, y: 120 },
+  { n: 1, x: 40, y: 120 }
+], 'right');
+assert.strictEqual(shuttleBack.turns[1].kind, 'back');
+assert.strictEqual(shuttleBack.turns[1].degrees, 180);

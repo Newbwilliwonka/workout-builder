@@ -23,6 +23,14 @@
   var tool = 'cone';
   var startMark = null;
   var lastRoute = [];
+  var runPlan = null;
+  var playing = false;
+  var playRaf = 0;
+  var playWait = 0;
+  var dotLap = -1;
+  var dotU = 0;
+  var stepLap = -1;
+  var sheetLap = -1;
   var CONE = '#ea580c';
   var PATH = '#2563eb';
   var INK = '#111827';
@@ -120,7 +128,7 @@
     return { x: Math.round(cx * 1000000) / 1000000, y: Math.round(cy * 1000000) / 1000000 };
   }
   function blank() {
-    return { name: '', unit: 'imperial', start: 'left', cones: [], segments: [], error: '' };
+    return { name: '', unit: 'imperial', start: 'right', cones: [], segments: [], error: '' };
   }
   function fromRow(row) {
     var data = row && row.data || {};
@@ -439,8 +447,12 @@
     drawGrid(ctx2, w, h);
     startMark = null;
     lastRoute = [];
-    var pts = pathPoints();
-    if (pts && pts.length >= 2) drawRoute(ctx2, pts);
+    runPlan = buildPlan(true);
+    var plan = runPlan;
+    if (plan && plan.lane) {
+      var i;
+      for (i = 1; i < plan.lane.length; i++) lastRoute.push({ a: plan.lane[i - 1], b: plan.lane[i] });
+    }
     (draft.cones || []).forEach(function (cone) {
       if (cone.n !== dragging) drawCone(ctx2, cone, false);
     });
@@ -448,9 +460,31 @@
       var held = coneByN(dragging);
       if (held) drawCone(ctx2, held, true);
     }
-    if (draft.cones.length) startMark = placeFlag();
-    if (startMark) drawStartFlag(ctx2, startMark.x, startMark.y, startMark.pennant);
+    if (plan && plan.startFlag) {
+      startMark = plan.startFlag;
+      drawStartFlag(ctx2, plan.startFlag.x, plan.startFlag.y, plan.startFlag.pennant);
+    } else if (draft.cones.length) {
+      startMark = placeFlag();
+      if (startMark) drawStartFlag(ctx2, startMark.x, startMark.y, startMark.pennant);
+    }
+    if (plan && plan.finishFlag) drawFinishFlag(ctx2, plan.finishFlag.x, plan.finishFlag.y);
+    if (plan && plan.arrow && !playing) drawStartArrow(ctx2, plan.arrow.a, plan.arrow.b);
+    if (plan) drawDot(ctx2, dotPoint(plan));
     drawFieldChrome(ctx2, w, h);
+  }
+  function buildPlan(useCam) {
+    var pts = pathPoints();
+    if (!pts || pts.length < 2 || !math()) return null;
+    var screen = pts.map(function (p) {
+      if (useCam && cam) {
+        var s = yardToScreen(p.x, p.y);
+        return { n: p.n, x: s.x, y: s.y };
+      }
+      return { n: p.n, x: p.x, y: -p.y };
+    });
+    var choices = [];
+    draft.segments.forEach(function (seg, i) { choices[i + 1] = seg.turnChoice || 'auto'; });
+    return math().runnerPlan(screen, draft.start, choices);
   }
   function placeFlag() {
     if (!draft || !draft.cones.length || !cam) return null;
@@ -459,41 +493,157 @@
     var next = c2 ? yardToScreen(c2.x, c2.y) : null;
     return math().startFlagAt(base, next, draft.start);
   }
-  function drawRoute(ctx2, pts) {
-    var turns = currentTurns();
-    var sides = [];
-    var screen = [];
-    var i;
-    for (i = 0; i < pts.length; i++) {
-      var turn = turns[i] || {};
-      sides.push(turn.side === 'right' ? 'right' : (turn.side === 'left' ? 'left' : null));
-      var p = yardToScreen(pts[i].x, pts[i].y);
-      screen.push({ n: pts[i].n, x: p.x, y: p.y });
-    }
-    var built = math().routeLines(screen, draft.start, sides);
-    lastRoute = built.segments || [];
+  function drawStartArrow(ctx2, a, b) {
+    var dx = b.x - a.x;
+    var dy = b.y - a.y;
+    var len = Math.hypot(dx, dy) || 1;
+    var ux = dx / len;
+    var uy = dy / len;
     ctx2.save();
-    ctx2.lineJoin = 'round';
+    ctx2.strokeStyle = 'rgba(37,99,235,.8)';
+    ctx2.fillStyle = 'rgba(37,99,235,.8)';
+    ctx2.lineWidth = 1.5;
     ctx2.lineCap = 'round';
-    for (i = 0; i < lastRoute.length; i++) {
-      var seg = lastRoute[i];
-      ctx2.beginPath();
-      if (seg.finish) {
-        ctx2.setLineDash([3, 3]);
-        ctx2.strokeStyle = INK;
-        ctx2.lineWidth = 1.25;
-      } else {
-        ctx2.setLineDash([]);
-        ctx2.strokeStyle = PATH;
-        ctx2.lineWidth = 2.25;
-      }
-      ctx2.moveTo(seg.a.x, seg.a.y);
-      ctx2.lineTo(seg.b.x, seg.b.y);
-      ctx2.stroke();
-      if (seg.arrow) drawArrow(ctx2, seg.a, seg.b);
-    }
-    if (built.finish) drawFinishFlag(ctx2, built.finish.x, built.finish.y);
+    ctx2.beginPath();
+    ctx2.moveTo(a.x, a.y);
+    ctx2.lineTo(b.x - ux * 5, b.y - uy * 5);
+    ctx2.stroke();
+    ctx2.beginPath();
+    ctx2.moveTo(b.x, b.y);
+    ctx2.lineTo(b.x - ux * 6 + uy * 3.2, b.y - uy * 6 - ux * 3.2);
+    ctx2.lineTo(b.x - ux * 6 - uy * 3.2, b.y - uy * 6 + ux * 3.2);
+    ctx2.closePath();
+    ctx2.fill();
     ctx2.restore();
+  }
+  function drawDot(ctx2, p) {
+    if (!p) return;
+    ctx2.save();
+    ctx2.beginPath();
+    ctx2.arc(p.x, p.y, 8, 0, Math.PI * 2);
+    ctx2.fillStyle = 'rgba(37,99,235,.22)';
+    ctx2.fill();
+    ctx2.beginPath();
+    ctx2.arc(p.x, p.y, 6, 0, Math.PI * 2);
+    ctx2.fillStyle = '#2563eb';
+    ctx2.fill();
+    ctx2.lineWidth = 2;
+    ctx2.strokeStyle = '#fff';
+    ctx2.stroke();
+    ctx2.restore();
+  }
+  function dotPoint(plan) {
+    var legs = plan.legs || [];
+    if (!legs.length) return plan.start;
+    var index = playing ? dotLap : (reducedMotion() ? Math.max(stepLap, -1) : -1);
+    if (index < 0) return plan.start;
+    var leg = legs[Math.min(index, legs.length - 1)] || [];
+    if (!playing || dotU >= 1 || reducedMotion()) return leg[leg.length - 1] || plan.finish;
+    var u = dotU;
+    var eased = -(Math.cos(Math.PI * Math.max(0, Math.min(1, u))) - 1) / 2;
+    var travel = 0;
+    var i;
+    for (i = 1; i < leg.length; i++) travel += Math.hypot(leg[i].x - leg[i - 1].x, leg[i].y - leg[i - 1].y);
+    var need = travel * eased;
+    for (i = 1; i < leg.length; i++) {
+      var step = Math.hypot(leg[i].x - leg[i - 1].x, leg[i].y - leg[i - 1].y);
+      if (need <= step || i === leg.length - 1) {
+        var t = step ? Math.max(0, Math.min(1, need / step)) : 0;
+        return { x: leg[i - 1].x + (leg[i].x - leg[i - 1].x) * t, y: leg[i - 1].y + (leg[i].y - leg[i - 1].y) * t };
+      }
+      need -= step;
+    }
+    return plan.finish;
+  }
+  function reducedMotion() {
+    return !!(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+  function highlightLap(index) {
+    var rows = document.querySelectorAll('#drill-setup .drill-lap-group');
+    Array.prototype.forEach.call(rows, function (row, i) {
+      row.classList.toggle('is-run', i === index);
+    });
+  }
+  function lapMs(seg) {
+    var n = parseDistance(seg.distanceText);
+    var yards = n == null ? 10 : (seg.distanceUnit === 'ft' ? n / 3 : (draft.unit === 'metric' ? n / 0.9144 : n));
+    var speed = seg.move === 'shuffle' ? 9 : (seg.move === 'backpedal' ? 8 : 12);
+    var ms = (yards / speed) * 1000;
+    if (ms < 500) ms = 500;
+    if (ms > 1600) ms = 1600;
+    return ms;
+  }
+  function stopPlay() {
+    playing = false;
+    if (playRaf) cancelAnimationFrame(playRaf);
+    playRaf = 0;
+    dotLap = -1;
+    dotU = 0;
+    highlightLap(-1);
+  }
+  function startPlay() {
+    if (!draft || !draft.segments.length || reducedMotion()) return;
+    stopPlay();
+    playing = true;
+    var laps = draft.segments.map(lapMs);
+    var t0 = Date.now();
+    function frame() {
+      if (!playing || !draft) return;
+      var elapsed = Date.now() - t0;
+      var acc = 0;
+      var i;
+      var done = true;
+      for (i = 0; i < laps.length; i++) {
+        if (elapsed < acc + laps[i]) {
+          dotLap = i;
+          dotU = (elapsed - acc) / laps[i];
+          done = false;
+          break;
+        }
+        acc += laps[i];
+        if (i < laps.length - 1 && elapsed < acc + 160) {
+          dotLap = i;
+          dotU = 1;
+          done = false;
+          break;
+        }
+        if (i < laps.length - 1) acc += 160;
+      }
+      if (done) {
+        playing = false;
+        dotLap = -1;
+        draw();
+        highlightLap(-1);
+        syncReplay();
+        return;
+      }
+      draw();
+      highlightLap(dotLap);
+      syncReplay();
+      playRaf = requestAnimationFrame(frame);
+    }
+    playRaf = requestAnimationFrame(frame);
+    syncReplay();
+  }
+  function schedulePlay(delay) {
+    clearTimeout(playWait);
+    if (reducedMotion() || !draft || draft.segments.length < 1) return;
+    playWait = setTimeout(startPlay, delay == null ? 700 : delay);
+  }
+  function syncReplay() {
+    var btn = document.getElementById('drill-replay');
+    var step = document.getElementById('drill-stepper');
+    if (btn) {
+      btn.hidden = reducedMotion();
+      btn.setAttribute('aria-label', playing ? 'Stop' : 'Replay');
+      btn.innerHTML = playing ? stopIcon() : playIcon();
+    }
+    if (step) step.hidden = !reducedMotion() || !draft || !draft.segments.length;
+    var count = document.getElementById('drill-step-count');
+    if (count && draft) {
+      var shown = stepLap < 0 ? 0 : stepLap + 1;
+      count.textContent = shown + '/' + draft.segments.length;
+    }
   }
   function paintAngles() {
     var turns = currentTurns();
@@ -519,14 +669,71 @@
   }
   function unitSwitch(i, unit) {
     if (draft.unit === 'metric') {
-      return '<div class="seg sq seg-fit" aria-label="Meters"><button type="button" class="on" tabindex="-1">m</button></div>';
+      return '<div class="seg sq seg-fit" aria-label="Meters"><button type="button" class="on" tabindex="-1">Meters</button></div>';
     }
     return '<div class="seg sq seg-fit" role="group" aria-label="Yards or feet">' +
-      '<button type="button" data-du="' + i + '" data-v="yd"' + (unit === 'yd' ? ' class="on"' : '') + '>yd</button>' +
-      '<button type="button" data-du="' + i + '" data-v="ft"' + (unit === 'ft' ? ' class="on"' : '') + '>ft</button></div>';
+      '<button type="button" data-du="' + i + '" data-v="yd"' + (unit === 'yd' ? ' class="on"' : '') + '>Yards</button>' +
+      '<button type="button" data-du="' + i + '" data-v="ft"' + (unit === 'ft' ? ' class="on"' : '') + '>Feet</button></div>';
+  }
+  function playIcon() {
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13l11-6.5z"/></svg>';
+  }
+  function stopIcon() {
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor"/></svg>';
+  }
+  function moveIcon(kind) {
+    if (kind === 'shuffle') return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4"/></svg>';
+    if (kind === 'backpedal') return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M8 15l4 4 4-4"/></svg>';
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 19V5M8 9l4-4 4 4"/></svg>';
+  }
+  function turnIcon(kind, degrees) {
+    if (kind === 'back') {
+      return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M9 16V7M9 7 6.5 9.5M9 7l2.5 2.5M15 8v9M15 17l-2.5-2.5M15 17l2.5-2.5"/></svg>';
+    }
+    var deg = Math.max(1, Math.min(179, degrees || 90));
+    var sign = kind === 'right' ? 1 : -1;
+    var rad = deg * Math.PI / 180;
+    var x2 = 12 + Math.sin(rad) * sign * 8;
+    var y2 = 12 - Math.cos(rad) * 8;
+    var ux = Math.sin(rad) * sign;
+    var uy = -Math.cos(rad);
+    var ax = x2 - ux * 4.2;
+    var ay = y2 - uy * 4.2;
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 20 V12 L' + x2.toFixed(1) + ' ' + y2.toFixed(1) + '"/><path fill="currentColor" d="M' + x2.toFixed(1) + ' ' + y2.toFixed(1) + ' L' + (ax + uy * 2.4).toFixed(1) + ' ' + (ay - ux * 2.4).toFixed(1) + ' L' + (ax - uy * 2.4).toFixed(1) + ' ' + (ay + ux * 2.4).toFixed(1) + ' Z"/></svg>';
+  }
+  function finishChip() {
+    return '<span class="drill-finish" aria-label="Finish"><svg viewBox="0 0 24 24" aria-hidden="true"><path stroke="#111827" stroke-width="1.6" d="M7 20V4"/><path fill="#111827" d="M7 4h8v2H9v2h6v2H7z"/><path fill="#fff" d="M9 4h2v2H9zM13 6h2v2h-2z"/></svg><span>Finish</span></span>';
+  }
+  function turnLabel(turn) {
+    if (!turn) return { kind: 'left', degrees: 0, text: '0°' };
+    return { kind: turn.kind, degrees: turn.degrees, text: turn.degrees + '°' };
+  }
+  function sheetHtml(index, shown) {
+    var seg = draft.segments[index];
+    if (!seg) return '';
+    var turn = shown && shown.turns ? shown.turns[index + 1] : null;
+    var natural = turn ? turn.natural : 'left';
+    var degrees = turn ? turn.degrees : 0;
+    var move = seg.move === 'shuffle' || seg.move === 'backpedal' ? seg.move : 'sprint';
+    var chosen = seg.turnChoice && seg.turnChoice !== 'auto' ? seg.turnChoice : natural;
+    function choice(kind, label) {
+      var disabled = kind !== natural;
+      var on = chosen === kind;
+      var auto = kind === natural ? '<span class="drill-auto">Auto</span>' : '';
+      return '<button type="button" data-set-turn="' + kind + '"' + (on ? ' class="on"' : '') + (disabled ? ' disabled' : '') + '>' + label + auto + '</button>';
+    }
+    function moveBtn(kind, label) {
+      return '<button type="button" data-set-move="' + kind + '"' + (move === kind ? ' class="on"' : '') + '>' + label + '</button>';
+    }
+    return '<div class="drill-sheet" id="drill-sheet" role="dialog" aria-label="Lap ' + esc(seg.from) + ' to ' + esc(seg.to) + '">' +
+      '<div class="drill-sheet-card">' +
+      '<p class="drill-sheet-label">Move</p>' +
+      '<div class="seg sq drill-sheet-seg">' + moveBtn('sprint', 'Sprint') + moveBtn('shuffle', 'Shuffle') + moveBtn('backpedal', 'Backpedal') + '</div>' +
+      '<p class="drill-sheet-label">Turn at cone ' + esc(seg.to) + ' · ' + degrees + '°</p>' +
+      '<div class="seg sq drill-sheet-seg">' + choice('left', 'Around left') + choice('right', 'Around right') + choice('back', 'Pass and back') + '</div>' +
+      '<button type="button" class="pri" id="drill-turn-done">Done</button></div></div>';
   }
   function html() {
-    var turns = currentTurns();
     var h = '';
     h += '<label for="drill-name">Drill name</label>';
     h += '<input id="drill-name" maxlength="80" autocomplete="off" placeholder="e.g. 5-10-5 shuttle" value="' + esc(draft.name) + '">';
@@ -536,30 +743,44 @@
     h += '<button type="button" data-unit="metric"' + (draft.unit === 'metric' ? ' class="on"' : '') + '>Metric (meters)</button></div>';
     h += '<div class="drill-canvas-wrap">';
     h += '<canvas id="drill-canvas" aria-label="Drill grid"></canvas>';
-    h += '<button type="button" id="drill-fit">' + fitIcon() + 'Fit</button></div>';
+    h += '<button type="button" id="drill-fit">' + fitIcon() + 'Fit</button>';
+    h += '<button type="button" id="drill-replay" aria-label="Replay">' + playIcon() + '</button>';
+    h += '<div id="drill-stepper" class="drill-stepper"' + (reducedMotion() ? '' : ' hidden') + '>';
+    h += '<button type="button" id="drill-step-prev" aria-label="Previous lap">‹</button>';
+    h += '<span id="drill-step-count">0/0</span>';
+    h += '<button type="button" id="drill-step-next" aria-label="Next lap">›</button></div></div>';
     h += '<div class="seg sq drill-tools" role="group" aria-label="Tools">';
     h += '<button type="button" id="drill-tool-cone"' + (tool === 'cone' ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>' + toolIcon('cone') + '<span>Cone</span></button>';
     h += '<button type="button" id="drill-tool-hurdle"' + (tool === 'hurdle' ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>' + toolIcon('hurdle') + '<span>Hurdle</span></button>';
     h += '<button type="button" id="drill-start-side">' + toolIcon('flag') + '<span>Start side</span></button>';
     h += '</div>';
+    var shown = buildPlan(!!cam);
     if (draft.segments.length) {
       h += '<div class="drill-laps">';
-      h += '<div class="drill-lap-head"><span>Lap</span><span>Distance</span><span>Angle</span></div>';
+      h += '<div class="drill-lap-head"><span>Lap</span><span>Distance</span><span>Turn</span></div>';
       draft.segments.forEach(function (seg, i) {
         var unit = seg.distanceUnit === 'ft' ? 'ft' : (draft.unit === 'metric' ? 'm' : 'yd');
         var distCls = 'deci drill-dist' + (seg.bad ? ' is-empty' : '');
-        h += '<div class="drill-lap-group">';
+        var last = i === draft.segments.length - 1;
+        var turn = shown && shown.turns ? shown.turns[i + 1] : null;
+        var label = turnLabel(turn);
+        var move = seg.move === 'shuffle' || seg.move === 'backpedal' ? seg.move : 'sprint';
+        h += '<div class="drill-lap-group' + (dotLap === i ? ' is-run' : '') + '">';
         h += '<div class="drill-lap">';
         h += '<span class="drill-lap-name">' + esc(seg.from) + ' → ' + esc(seg.to) + '</span>';
-        h += '<span class="drill-lap-dist"><input class="' + distCls + '" id="drill-dist-' + i + '" data-dist="' + i + '" inputmode="numeric" autocomplete="off" placeholder="e.g. 20" aria-label="Distance from cone ' + esc(seg.from) + ' to cone ' + esc(seg.to) + '" value="' + esc(seg.distanceText) + '">';
+        h += '<span class="drill-lap-dist"><input class="' + distCls + '" id="drill-dist-' + i + '" data-dist="' + i + '" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="Distance from cone ' + esc(seg.from) + ' to cone ' + esc(seg.to) + '" value="' + esc(seg.distanceText) + '">';
         h += unitSwitch(i, unit) + '</span>';
-        h += '<span class="drill-angle" id="drill-angle-' + i + '" aria-label="Turn angle">' + esc(angleText(i, turns[i])) + '</span>';
+        if (last) h += finishChip();
+        else h += '<button type="button" class="drill-turn" id="drill-angle-' + i + '" data-turn="' + i + '" aria-label="Turn ' + esc(label.text) + '">' + turnIcon(label.kind, label.degrees) + '<span>' + esc(label.text) + '</span></button>';
         h += '</div>';
+        h += '<div class="drill-event-row">';
+        h += '<button type="button" class="drill-move" data-move="' + i + '" aria-label="' + (move === 'shuffle' ? 'Shuffle' : (move === 'backpedal' ? 'Backpedal' : 'Sprint')) + '">' + moveIcon(move) + '</button>';
         h += '<input class="drill-event" id="drill-event-' + i + '" data-event="' + i + '" maxlength="80" autocomplete="off" placeholder="Event (optional)" aria-label="Event from cone ' + esc(seg.from) + ' to cone ' + esc(seg.to) + '" value="' + esc(seg.event) + '">';
-        h += '</div>';
+        h += '</div></div>';
       });
       h += '</div>';
     }
+    if (sheetLap >= 0) h += sheetHtml(sheetLap, shown);
     h += '<p class="errs" id="drill-error"' + (draft.error ? '' : ' hidden') + '>' + esc(draft.error || '') + '</p>';
     h += '<div class="drill-savebar">';
     if (editingId) h += '<button type="button" id="drill-save-new">Save as new</button>';
@@ -613,6 +834,7 @@
       canvas.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
     }
     draw();
+    syncReplay();
   }
   function localPoint(e) {
     var rect = canvasEl().getBoundingClientRect();
@@ -737,6 +959,7 @@
     }
     draft.error = '';
     paint();
+    schedulePlay(700);
   }
   function addRevisit(n) {
     var from = pathEnd();
@@ -749,6 +972,7 @@
     draft.segments.push({ from: from, to: n, distanceText: '', distanceUnit: defaultUnit(), event: '', bad: false });
     draft.error = '';
     paint();
+    schedulePlay(700);
   }
   function onPointerCancel(e) {
     delete pointers[e.pointerId];
@@ -776,7 +1000,7 @@
     if (!draft) return;
     if (act.moved) {
       draw();
-      paintAngles();
+      schedulePlay(700);
       return;
     }
     if (act.kind === 'start') {
@@ -824,6 +1048,11 @@
   }
   function onClick(e) {
     if (busy || !draft) return;
+    if (e.target && e.target.id === 'drill-sheet') {
+      sheetLap = -1;
+      paint();
+      return;
+    }
     var t = e.target.closest('button');
     if (!t) return;
     if (t.id === 'drill-fit') {
@@ -840,9 +1069,63 @@
       return;
     }
     if (t.id === 'drill-start-side') {
+      syncFromDom();
+      var c1 = draft.cones[0];
+      if (c1 && draft.cones.length > 1) {
+        draft.cones.forEach(function (cone) {
+          cone.x = Math.round((2 * c1.x - cone.x) * 1000000) / 1000000;
+        });
+      }
       draft.start = draft.start === 'left' ? 'right' : 'left';
+      draft.segments.forEach(function (seg) {
+        if (seg.turnChoice === 'left') seg.turnChoice = 'right';
+        else if (seg.turnChoice === 'right') seg.turnChoice = 'left';
+      });
+      sheetLap = -1;
+      paint();
+      schedulePlay(700);
+      return;
+    }
+    if (t.id === 'drill-replay') {
+      if (playing) { stopPlay(); draw(); syncReplay(); }
+      else startPlay();
+      return;
+    }
+    if (t.id === 'drill-step-prev' || t.id === 'drill-step-next') {
+      var count = draft.segments.length;
+      if (t.id === 'drill-step-next') stepLap = Math.min(count - 1, stepLap + 1);
+      else stepLap = Math.max(-1, stepLap - 1);
+      highlightLap(stepLap);
       draw();
-      paintAngles();
+      syncReplay();
+      return;
+    }
+    if (t.id === 'drill-turn-done' || t.id === 'drill-sheet') {
+      sheetLap = -1;
+      paint();
+      return;
+    }
+    if (t.dataset.turn != null || t.dataset.move != null) {
+      syncFromDom();
+      sheetLap = Number(t.dataset.turn != null ? t.dataset.turn : t.dataset.move);
+      paint();
+      return;
+    }
+    if (t.dataset.setTurn) {
+      var segT = draft.segments[sheetLap];
+      if (segT && !t.disabled) {
+        segT.turnChoice = t.dataset.setTurn;
+        paint();
+        schedulePlay(700);
+      }
+      return;
+    }
+    if (t.dataset.setMove) {
+      var segM = draft.segments[sheetLap];
+      if (segM) {
+        segM.move = t.dataset.setMove;
+        paint();
+      }
       return;
     }
     if (t.dataset.unit) return setUnit(t.dataset.unit);
@@ -963,6 +1246,10 @@
     busy = false;
     tool = 'cone';
     startMark = null;
+    stopPlay();
+    clearTimeout(playWait);
+    sheetLap = -1;
+    stepLap = -1;
   }
   function begin(row, token) {
     if (token !== life || !math()) return;
@@ -980,6 +1267,7 @@
     rootEl.addEventListener('beforeinput', onBeforeInput);
     rootEl.addEventListener('input', onInput);
     paint();
+    schedulePlay(400);
   }
   function mount(opts) {
     ctx = opts || {};

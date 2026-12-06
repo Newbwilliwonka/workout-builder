@@ -341,9 +341,9 @@
   // The drawn cone used to be 18px wide and 20px tall (tip 12 above the
   // anchor, base 8 below, half-width 9). It is now 62.5% of that, 37.5%
   // smaller: 11.25 by 12.5. The tip is the point a route may touch.
-  var CONE_TIP = 7.5;
+  var CONE_TIP = 7;
   var CONE_BASE = 5;
-  var CONE_HALF = 5.625;
+  var CONE_HALF = 5.5;
   function coneShape() {
     return {
       tip: CONE_TIP,
@@ -357,12 +357,19 @@
   }
   function markShape() {
     return {
-      pole: 10,
-      pennant: 6.875,
-      pennantDrop: 5.625,
-      finishPole: 11.25,
-      finishCell: 1.9375
+      pole: 20,
+      pennant: 11,
+      pennantDrop: 8,
+      finishPole: 20,
+      finishCell: 4
     };
+  }
+  function rightPerp(d) { return { x: -d.y, y: d.x }; }
+  function leftPerp(d) { return { x: d.y, y: -d.x }; }
+  // Runner stands on this side of cone 1. Right puts the cone on the
+  // runner's left, so the first around-turn is left.
+  function startPerp(dir, side) {
+    return side === 'left' ? leftPerp(dir) : rightPerp(dir);
   }
   // A -> B -> C. Same cone coming back is a there-and-back. A different
   // cone is a weave. A straight line is neither.
@@ -730,25 +737,109 @@
     return polysHit(parts[0], tri) || polysHit(parts[1], tri);
   }
   function startFlagAt(cone, next, side) {
-    var dir = next ? unitVec(next.x - cone.x, next.y - cone.y) : { x: 1, y: 0 };
-    var hand = side === 'right' ? 'right' : 'left';
-    var n = pathSide(dir, hand);
-    var back = CONE_HALF * 2 + 3;
-    var off = CONE_HALF + 3;
-    var spot = { x: cone.x - dir.x * back + n.x * off, y: cone.y - dir.y * back + n.y * off };
-    var pennant = cone.x < spot.x ? 1 : -1;
-    var guard = 0;
-    while (flagHitsCone({ x: spot.x, y: spot.y, pennant: pennant }, cone) && guard < 16) {
-      pennant = -pennant;
-      if (!flagHitsCone({ x: spot.x, y: spot.y, pennant: pennant }, cone)) break;
-      pennant = cone.x < spot.x ? 1 : -1;
-      back += 3;
-      if (guard % 2 === 1) off += 2;
-      spot = { x: cone.x - dir.x * back + n.x * off, y: cone.y - dir.y * back + n.y * off };
-      pennant = cone.x < spot.x ? 1 : -1;
-      guard++;
+    var plan = runnerPlan([cone, next || { n: 0, x: cone.x + 40, y: cone.y }], side === 'left' ? 'left' : 'right');
+    return plan.startFlag;
+  }
+  function turnBetween(a, b, c) {
+    var incoming = unitVec(b.x - a.x, b.y - a.y);
+    var outgoing = unitVec(c.x - b.x, c.y - b.y);
+    var cross = incoming.x * outgoing.y - incoming.y * outgoing.x;
+    var dot = incoming.x * outgoing.x + incoming.y * outgoing.y;
+    var degrees = Math.round(Math.abs(Math.atan2(cross, dot)) * 180 / Math.PI);
+    if (degrees > 180) degrees = 180;
+    var natural = degrees >= 150 ? 'back' : (cross < 0 ? 'left' : 'right');
+    return { degrees: degrees, natural: natural };
+  }
+  function sameSpot(a, b) {
+    return Math.hypot(a.x - b.x, a.y - b.y) < 8;
+  }
+  // Screen points, y growing downward. 'right' means the runner stands on
+  // the right of cone 1, so the cone is on the runner's left.
+  function runnerPlan(points, startSide, choices) {
+    var list = points || [];
+    var side = startSide === 'left' ? 'left' : 'right';
+    var empty = { lane: [], turns: [], start: null, finish: null, arrow: null, startFlag: null, finishFlag: null };
+    if (list.length < 2) return empty;
+    var dirs = [];
+    var i;
+    for (i = 0; i < list.length - 1; i++) dirs.push(unitVec(list[i + 1].x - list[i].x, list[i + 1].y - list[i].y));
+    var turns = [];
+    for (i = 1; i < list.length - 1; i++) {
+      var info = turnBetween(list[i - 1], list[i], list[i + 1]);
+      var pick = choices && choices[i];
+      var kind = info.natural;
+      if (pick === 'left' || pick === 'right' || pick === 'back') {
+        if (pick === 'back' && info.degrees < 150) kind = info.natural;
+        else if ((pick === 'left' || pick === 'right') && pick !== info.natural) kind = info.natural;
+        else kind = pick;
+      }
+      turns[i] = { kind: kind, degrees: kind === 'back' ? 180 : info.degrees, natural: info.natural };
     }
-    return { x: spot.x, y: spot.y, pennant: pennant };
+    var laneVec = startPerp(dirs[0], side);
+    var lane = { x: laneVec.x * 15, y: laneVec.y * 15 };
+    var pts = [];
+    var legs = [];
+    function push(p) {
+      var prev = pts[pts.length - 1];
+      if (prev && Math.hypot(prev.x - p.x, prev.y - p.y) < 0.4) return;
+      var spot = { x: p.x, y: p.y };
+      pts.push(spot);
+      if (legs.length) legs[legs.length - 1].push(spot);
+    }
+    push({
+      x: list[0].x - dirs[0].x * 16 + lane.x,
+      y: list[0].y - dirs[0].y * 16 + lane.y
+    });
+    for (i = 0; i < dirs.length; i++) {
+      legs.push(pts.length ? [pts[pts.length - 1]] : []);
+      var dir = dirs[i];
+      var cone = list[i + 1];
+      var at = { x: cone.x + lane.x, y: cone.y + lane.y };
+      push(at);
+      var turn = turns[i + 1];
+      if (!turn) {
+        push({ x: at.x + dir.x * 16, y: at.y + dir.y * 16 });
+        break;
+      }
+      if (turn.kind === 'back') {
+        push({ x: at.x + dir.x * 10, y: at.y + dir.y * 10 });
+        continue;
+      }
+      var nextDir = dirs[i + 1];
+      var nextUnit = turn.kind === 'left' ? rightPerp(nextDir) : leftPerp(nextDir);
+      var nextLane = { x: nextUnit.x * 15, y: nextUnit.y * 15 };
+      var fromAng = Math.atan2(lane.y, lane.x);
+      var toAng = Math.atan2(nextLane.y, nextLane.x);
+      var sweep = toAng - fromAng;
+      while (sweep > Math.PI) sweep -= Math.PI * 2;
+      while (sweep < -Math.PI) sweep += Math.PI * 2;
+      var steps = Math.max(4, Math.ceil(Math.abs(sweep) / (Math.PI / 8)));
+      var s;
+      for (s = 1; s <= steps; s++) {
+        var ang = fromAng + sweep * (s / steps);
+        push({ x: cone.x + Math.cos(ang) * 15, y: cone.y + Math.sin(ang) * 15 });
+      }
+      lane = nextLane;
+    }
+    var start = pts[0];
+    var finish = pts[pts.length - 1];
+    var startAway = unitVec(start.x - list[0].x, start.y - list[0].y);
+    var startFoot = { x: start.x + startAway.x * 12, y: start.y + startAway.y * 12 };
+    var last = list[list.length - 1];
+    var finAway = unitVec(finish.x - last.x, finish.y - last.y);
+    var finishFoot = { x: finish.x + finAway.x * 12, y: finish.y + finAway.y * 12 };
+    if (sameSpot(startFoot, finishFoot)) finishFoot = { x: finishFoot.x + finAway.x * 16, y: finishFoot.y + finAway.y * 16 };
+    var arrowFrom = { x: start.x + dirs[0].x * 11, y: start.y + dirs[0].y * 11 };
+    return {
+      lane: pts,
+      legs: legs,
+      turns: turns,
+      start: start,
+      finish: finish,
+      startFlag: { x: startFoot.x, y: startFoot.y, pennant: list[0].x <= startFoot.x ? 1 : -1 },
+      finishFlag: { x: finishFoot.x, y: finishFoot.y },
+      arrow: { a: arrowFrom, b: { x: arrowFrom.x + dirs[0].x * 22, y: arrowFrom.y + dirs[0].y * 22 } }
+    };
   }
 
   var api = {
@@ -784,7 +875,9 @@
     routeLines: routeLines,
     segmentHitsLowerHalf: segmentHitsLowerHalf,
     startFlagAt: startFlagAt,
-    flagHitsCone: flagHitsCone
+    flagHitsCone: flagHitsCone,
+    runnerPlan: runnerPlan,
+    turnBetween: turnBetween
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.WBDrillMath = api;

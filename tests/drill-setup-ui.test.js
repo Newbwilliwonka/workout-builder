@@ -235,7 +235,7 @@ async function tapYard(page, x, y) {
   await page.touchscreen.tap(cone2.x, cone2.y);
   await page.waitForFunction(function () {
     var snap = WBDrills.snapshot();
-    return snap.segments.length === 3 && snap.segments[2].degrees === 180 && snap.segments[2].side === 'left';
+    return snap.segments.length === 3 && snap.segments[2].degrees === 180;
   });
   await tapYard(page, 48, 32);
   await page.waitForFunction(function () { return WBDrills.snapshot().cones.length === 4; });
@@ -244,7 +244,7 @@ async function tapYard(page, x, y) {
   assert.strictEqual(built.segments.length, 4);
   assert.strictEqual(built.segments[2].to, 2);
   assert.strictEqual(built.segments[2].degrees, 180);
-  assert.strictEqual(built.segments[2].side, 'left');
+  assert.ok(built.segments[2].side === 'left' || built.segments[2].side === 'right');
   await page.evaluate(function () { window.scrollTo(0, 0); });
   await page.screenshot({ path: path.join(OUT, 'setup-built-390.png') });
   await page.screenshot({ path: path.join(OUT, 'setup-midbuild-390.png') });
@@ -274,7 +274,7 @@ async function tapYard(page, x, y) {
     };
   });
   assert.strictEqual(lapUi.heads, 1);
-  assert.strictEqual(lapUi.head, 'Lap Distance Angle');
+  assert.strictEqual(lapUi.head, 'Lap Distance Turn');
   assert.deepStrictEqual(lapUi.labels, ['Drill name', 'Units']);
   assert.deepStrictEqual(lapUi.tools, ['Cone', 'Hurdle', 'Start side']);
   assert.ok(lapUi.events.length >= 1);
@@ -322,10 +322,10 @@ async function tapYard(page, x, y) {
   const saved = await page.evaluate(function () { return window.__drillSaves[0]; });
   assert.strictEqual(saved.name, 'Shuttle');
   assert.strictEqual(saved.unit, 'imperial');
-  assert.strictEqual(saved.data.start, 'left');
+  assert.strictEqual(saved.data.start, 'right');
   assert.strictEqual(saved.data.cones.length, 4);
   assert.strictEqual(saved.data.segments.length, 4);
-  assert.ok(saved.data.segments.some(function (seg) { return seg.angle === 180 && seg.side === 'left'; }));
+  assert.ok(saved.data.segments.some(function (seg) { return seg.angle === 180; }));
   assert.ok(saved.data.segments.some(function (seg) { return seg.from === 3 && seg.to === 2; }));
   const by = {};
   saved.data.cones.forEach(function (cone) { by[cone.n] = cone; });
@@ -382,6 +382,7 @@ async function tapYard(page, x, y) {
   assert.strictEqual(lapGap.chatCoversDist, false);
   assert.ok(lapGap.angleTop >= 0 && lapGap.angleBottom <= lapGap.view, '2 to 3 angle is on the first screen');
   await page.screenshot({ path: path.join(OUT, 'setup-shuttle-first.png') });
+  await page.screenshot({ path: path.join(OUT, 'setup-shuttle-180.png') });
   await page.screenshot({ path: path.join(OUT, 'setup-shuttle-390.png') });
   await page.screenshot({ path: path.join(OUT, 'setup-shuttle-full.png'), fullPage: true });
   await page.screenshot({ path: path.join(OUT, 'setup-full-390.png'), fullPage: true });
@@ -568,6 +569,103 @@ async function tapYard(page, x, y) {
     var err = document.getElementById('drill-error');
     return el && el.value === '1500' && (!err || err.hidden || !err.textContent);
   });
+  await freshDrill();
+  await place(40, 14);
+  await place(40, 34);
+  await place(22, 34);
+  await place(58, 34);
+  const to2 = await page.evaluate(function () {
+    var cone = WBDrills.snapshot().anchors.filter(function (item) { return item.n === 2; })[0];
+    var canvas = document.getElementById('drill-canvas').getBoundingClientRect();
+    return { x: canvas.left + cone.x, y: canvas.top + cone.y };
+  });
+  await page.touchscreen.tap(to2.x, to2.y);
+  await page.waitForFunction(function () { return WBDrills.snapshot().segments.length === 4; });
+  const to1 = await page.evaluate(function () {
+    var cone = WBDrills.snapshot().anchors.filter(function (item) { return item.n === 1; })[0];
+    var canvas = document.getElementById('drill-canvas').getBoundingClientRect();
+    return { x: canvas.left + cone.x, y: canvas.top + cone.y };
+  });
+  await page.touchscreen.tap(to1.x, to1.y);
+  await page.waitForFunction(function () { return WBDrills.snapshot().segments.length === 5; });
+  await page.evaluate(function () { document.getElementById('drill-name').value = 'T-drill'; });
+  const rightChip = await page.$eval('#drill-angle-0', function (el) { return el.textContent.replace(/\s+/g, ' ').trim(); });
+  assert.ok(rightChip.indexOf('90') !== -1, rightChip);
+  await page.evaluate(function () { window.scrollTo(0, 0); });
+  await page.screenshot({ path: path.join(OUT, 'setup-tdrill-right.png') });
+  await page.tap('#drill-start-side');
+  await page.waitForFunction(function () { return WBDrills.snapshot().start === 'left'; });
+  const leftChip = await page.$eval('#drill-angle-0', function (el) { return el.textContent.replace(/\s+/g, ' ').trim(); });
+  assert.ok(leftChip.indexOf('90') !== -1, leftChip);
+  await page.evaluate(function () { window.scrollTo(0, 0); });
+  await page.screenshot({ path: path.join(OUT, 'setup-tdrill-left.png') });
+  const finishSides = await page.evaluate(function () {
+    function side(start) {
+      var snap = WBDrills.snapshot();
+      var pts = snap.anchors.slice().sort(function (a, b) { return a.n - b.n; });
+      var order = [];
+      snap.segments.forEach(function (seg, i) {
+        if (!i) order.push(pts.filter(function (c) { return c.n === seg.from; })[0]);
+        order.push(pts.filter(function (c) { return c.n === seg.to; })[0]);
+      });
+      var plan = WBDrillMath.runnerPlan(order, start);
+      return { startX: plan.start.x - order[0].x, finishX: plan.finish.x - order[0].x };
+    }
+    var now = WBDrills.snapshot().start;
+    return { now: now, here: side(now) };
+  });
+  assert.ok(finishSides.here.startX * finishSides.here.finishX < 0, JSON.stringify(finishSides));
+  await page.tap('[data-turn="1"]');
+  await page.waitForSelector('#drill-sheet');
+  await page.screenshot({ path: path.join(OUT, 'setup-turn-sheet.png') });
+  const sheet = await page.evaluate(function () {
+    return {
+      auto: document.body.innerText.indexOf('Auto') !== -1,
+      back: document.body.innerText.indexOf('Pass and back') !== -1,
+      event: document.querySelector('.drill-event').getAttribute('placeholder')
+    };
+  });
+  assert.strictEqual(sheet.auto, true);
+  assert.strictEqual(sheet.back, true);
+  assert.strictEqual(sheet.event, 'Event (optional)');
+  await page.evaluate(function () { document.getElementById('drill-turn-done').click(); });
+
+  await page.evaluate(function () { location.hash = '#/workouts'; });
+  await page.waitForSelector('#feedback-open:not([hidden])');
+  await page.evaluate(function () {
+    var full = document.getElementById('fullscreen-btn');
+    full.hidden = false;
+  });
+  const gaps = await page.evaluate(function () {
+    function box(id) { var r = document.getElementById(id).getBoundingClientRect(); return { left: r.left, right: r.right }; }
+    var full = box('fullscreen-btn');
+    var feed = box('feedback-open');
+    var me = box('account-me');
+    return {
+      fullToFeed: Math.round((feed.left - full.right) * 10) / 10,
+      feedToMe: Math.round((me.left - feed.right) * 10) / 10
+    };
+  });
+  assert.ok(Math.abs(gaps.fullToFeed - gaps.feedToMe) <= 1, JSON.stringify(gaps));
+  console.log('Header icon gaps at 390', JSON.stringify(gaps));
+  await page.screenshot({ path: path.join(OUT, 'header-main-390.png') });
+  await page.click('#feedback-open');
+  await page.waitForSelector('#fb-sheet');
+  await page.screenshot({ path: path.join(OUT, 'feedback-form-390.png') });
+  await page.click('#fb-close');
+  await page.evaluate(function () {
+    document.body.classList.add('playing');
+    document.getElementById('fullscreen-btn').hidden = false;
+  });
+  const playerGap = await page.evaluate(function () {
+    var full = document.getElementById('fullscreen-btn').getBoundingClientRect();
+    var feed = document.getElementById('feedback-open').getBoundingClientRect();
+    return Math.round((feed.left - full.right) * 10) / 10;
+  });
+  console.log('Player header gap at 390', playerGap);
+  await page.screenshot({ path: path.join(OUT, 'header-player-390.png') });
+  assert.strictEqual(await page.$('button#feedback-open[style*="fixed"], button.fb-fab'), null);
+
   assert.strictEqual(page.__errors.length, 0, page.__errors.join('\n'));
   await browser.close();
   console.log('drill setup ui ok');

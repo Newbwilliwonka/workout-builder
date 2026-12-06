@@ -25,7 +25,8 @@ body::before{content:"";position:fixed;z-index:-1;inset:0;pointer-events:none;ba
 .nav-links a.on{color:#fff}
 .nav-links a.on:after{content:"";position:absolute;left:8px;right:8px;bottom:0;height:3px;border-radius:3px 3px 0 0;background:#3b82f6}
 #nav-links .request-count{position:absolute;top:8px;right:2px;min-width:8px;width:8px;height:8px;padding:0;border-radius:4px;background:#3b82f6;color:transparent;font-size:0;line-height:0;overflow:hidden}
-#fullscreen-btn{width:32px;height:32px;min-width:32px;min-height:32px;margin:0 2px 0 0;padding:0;border:0;border-radius:8px;background:transparent;color:#d1d5db;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.header-tools{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex:none;margin-left:8px;margin-right:env(safe-area-inset-right)}
+#fullscreen-btn{width:44px;height:44px;min-width:44px;min-height:44px;margin:0;padding:0;border:0;border-radius:0;background:transparent;color:#d1d5db;display:inline-flex;align-items:center;justify-content:center;flex:none}
 #fullscreen-btn[hidden]{display:none !important}
 #fullscreen-btn svg{width:20px;height:20px;display:block}
 #fullscreen-btn .fs-exit{display:none}
@@ -1154,14 +1155,16 @@ body.circuit-on .circuit-sum-row.is-total{border-top:1px solid var(--line);margi
   html.wb-landing body::before{top:0;right:0;bottom:0;left:0;height:auto;background-image:linear-gradient(180deg,rgba(197,212,230,.25) 0%,rgba(197,212,230,.12) 42%,rgba(197,212,230,.2) 100%),image-set(url("assets/bg/app-bg-wide.webp") type("image/webp"),url("assets/bg/app-bg-wide.jpg") type("image/jpeg"));background-position:center top,center top;background-size:100% 100%,cover}
   html.wb-landing body::after{content:none;filter:none}
 }
-button#feedback-open{position:fixed;z-index:34;right:max(16px,env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom));width:48px;height:48px;min-width:48px;min-height:48px;padding:0;border:0;border-radius:50%;background:#2563eb;color:#fff;box-shadow:0 6px 16px rgba(37,99,235,.28);display:inline-flex;align-items:center;justify-content:center}
+button#feedback-open{position:static;z-index:2;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border:0;border-radius:0;background:transparent;color:#9ca3af;box-shadow:none;display:inline-flex;align-items:center;justify-content:center;flex:none}
+button#feedback-open:active,button#feedback-open.is-on{color:#fff}
 body:has(#profile-sheet) button#feedback-open{z-index:80}
 body:has(#profile-sheet) .fb-sheet{z-index:90}
 button#feedback-open[hidden]{display:none !important}
-button#feedback-open svg{display:block;width:22px;height:22px}
-body:has(.dock) button#feedback-open{bottom:calc(84px + env(safe-area-inset-bottom))}
-.fb-sheet{position:fixed;inset:0;z-index:45;background:rgba(17,24,39,.45);display:flex;align-items:flex-end;justify-content:center;overscroll-behavior-y:contain}
-.fb-card{background:#fff;color:var(--ink);width:min(640px,100%);max-height:min(88vh,680px);overflow:auto;border-radius:18px 18px 0 0;padding:8px 16px calc(16px + env(safe-area-inset-bottom));box-shadow:0 16px 40px rgba(0,0,0,.24);overscroll-behavior-y:contain}
+button#feedback-open svg{display:block;width:20px;height:20px}
+.fb-sheet{position:fixed;inset:0;z-index:45;background:rgba(17,24,39,.45);display:flex;align-items:flex-start;justify-content:center;padding-top:52px;overscroll-behavior-y:contain}
+.fb-card{background:#fff;color:var(--ink);width:min(640px,100%);max-height:min(88vh,680px);overflow:auto;border-radius:0 0 6px 6px;padding:12px 24px 16px;box-shadow:0 16px 40px rgba(0,0,0,.24);overscroll-behavior-y:contain}
+.fb-title-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#fb-close{width:44px;height:44px;min-width:44px;border:0;background:transparent;color:#111827;font-size:28px;line-height:1}
 .fb-card::before{content:"";display:block;width:36px;height:4px;border-radius:3px;background:#d1d5db;margin:4px auto 10px}
 .fb-card h2{margin:0 0 12px;font-size:18px;line-height:1.25}
 .fb-page{margin:0 0 8px;color:var(--mute);font-size:14px;font-weight:600}
