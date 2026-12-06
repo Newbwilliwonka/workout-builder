@@ -38,6 +38,10 @@ M.save(mem, d); const r = M.load(mem); assert.deepStrictEqual(r, JSON.parse(JSON
 const q = M.buildPlayQueue(r.workouts[0]).slice(0, 6).map(s => r.workouts[0].items.find(x => x.id === s.exerciseId).name + s.set);
 assert.deepStrictEqual(q, ['Squat1', 'Burpee1', 'Squat2', 'Burpee2', 'Squat3', 'Burpee3']);
 // validation
+assert.deepStrictEqual(M.validateExercise(mk({ name: 'x', sets: 99, mode: 'reps', modeConfig: { repsType: 'number', count: 99 } })), []);
+assert.ok(M.validateExercise(mk({ name: 'x', sets: 100 })).some(m => /more than 99/.test(m)));
+assert.ok(M.validateExercise(mk({ name: 'x', mode: 'reps', modeConfig: { repsType: 'number', count: 100 } })).some(m => /more than 99/.test(m)));
+assert.ok(M.validateExercise(mk({ name: 'x', mode: 'reps', modeConfig: { repsType: 'range', min: 8, max: 100 } })).some(m => /more than 99/.test(m)));
 assert.ok(M.validateExercise(mk({ name: 'x', mode: 'reps', modeConfig: { repsType: 'range', min: 12, max: 8 } })).some(m => /less than/.test(m)));
 assert.ok(M.validateExercise(mk({ name: 'x', sets: -1 })).length);
 assert.ok(M.validateExercise(mk({ name: 'x', weight: { unit: 'kg', value: -5 } })).length);

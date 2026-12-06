@@ -75,6 +75,7 @@
       return e;
     }
     if (!Number.isInteger(ex.sets) || ex.sets < 1) e.push((ex.mode === 'stopwatch' ? 'Attempts' : 'Sets') + ' must be a whole number of 1 or more.');
+    else if (ex.mode !== 'stopwatch' && ex.sets > 99) e.push((ex.mode === 'intervals' ? 'Intervals' : 'Sets') + ' cannot be more than 99.');
     if (UNITS.indexOf(ex.weight && ex.weight.unit) < 0) e.push('Invalid weight unit.');
     else if (ex.weight.unit !== 'bodyweight') {
       var w = ex.weight.value;
@@ -84,8 +85,10 @@
     if (ex.mode === 'reps' || ex.mode === 'intervals' || ex.mode === 'timer') {
       if (ex.mode === 'reps' ? REPS_MODE_TYPES.indexOf(c.repsType) < 0 : (c.repsType != null && REPS_TYPES.indexOf(c.repsType) < 0)) e.push('Invalid reps type.');
       if (c.repsType === 'number' && !(Number.isInteger(c.count) && c.count >= 1)) e.push('Reps must be a whole number of 1 or more.');
+      else if (c.repsType === 'number' && c.count > 99) e.push('Reps cannot be more than 99.');
       if (c.repsType === 'range') {
         if (!(Number.isInteger(c.min) && c.min >= 1) || !(Number.isInteger(c.max) && c.max >= 1)) e.push('Range min and max must be whole numbers of 1 or more.');
+        else if (c.min > 99 || c.max > 99) e.push('Range min and max cannot be more than 99.');
         else if (c.min > c.max) e.push('Range min must be less than or equal to max.');
       }
       if (c.restSec != null && !(c.restSec >= 0)) e.push('Rest time cannot be negative.');
