@@ -44,7 +44,7 @@ const data = M.emptyData(); data.workouts.push(w);
   assert.strictEqual(await p.$$eval('.pl-info', a => a.length), 1);
   assert.strictEqual(await p.$('.pl-ss-extra'), null);
   assert.ok(!/Set \d+ of/.test(await p.$eval('.pl-info', e => e.textContent)));
-  assert.strictEqual(await p.$eval('.pl-chip', e => e.textContent), '10 Reps');
+  assert.strictEqual(await p.$eval('.pl-chip.ss', e => e.textContent), 'Superset');
   await click('[data-p=primary]'); // Curl 1 -> logs Curl, starts Press
   let s = await p.evaluate(() => ({ idx: window.__wbPlayer.idx, logged0: window.__wbPlayer.results[0].logged, phase: window.__wbPlayer.phase, name: document.querySelector('.pl-info .pl-name').textContent }));
   assert.deepStrictEqual(s, { idx: 1, logged0: true, phase: 'work', name: 'Press' }); // previous logged on advance
@@ -55,7 +55,7 @@ const data = M.emptyData(); data.workouts.push(w);
   assert.strictEqual(s.phase, 'rest'); assert.strictEqual(s.ro, '0:20'); assert.ok(s.logged0); assert.ok(s.logged1); // Press logs when shared rest starts
   assert.strictEqual(await p.$$eval('.pl-ok', a => a.length), 2);
   assert.strictEqual(await p.$('.pl-up'), null);
-  assert.strictEqual(await p.$eval('.pl-info .pl-name', e => e.textContent), 'Curl'); // frame switches to the next exercise
+  assert.strictEqual(await p.$eval('.pl-info .pl-name', e => e.textContent), 'Press'); // title stays on the set being rested
   assert.ok(await p.$('#rest-veil'));
   assert.strictEqual(await p.$('.pl-screen.is-rest .pl-media'), null);
   assert.strictEqual(await p.$$eval('.pl-track-g', a => a.length), 2);

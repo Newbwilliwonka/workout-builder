@@ -398,7 +398,7 @@ function remoteSession(clientId, programId, workoutId) {
     }).then(function (seen) {
       assert.strictEqual(seen.name, exerciseName);
       assert.strictEqual(seen.track, false);
-      assert.strictEqual(seen.note, 'Preview - not tracked');
+      assert.strictEqual(seen.note, 'Preview, not tracked');
       assert.strictEqual(seen.calendar, false);
       return seen;
     });

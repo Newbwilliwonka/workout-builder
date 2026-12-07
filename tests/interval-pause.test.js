@@ -337,7 +337,7 @@ function workout(name, items) {
   assert.strictEqual(s.results[0].logged, true);
   assert.strictEqual(s.results[0].workSec, 11);
   assert.strictEqual(s.results[0].reps, 8);
-  assert.strictEqual(s.name, 'Row');
+  assert.strictEqual(s.name, 'Wall sit');
 
   // Timer is unchanged: leaving or ending mid-work drops the set. The planned time stays, and nothing is logged.
   await boot(timed);
