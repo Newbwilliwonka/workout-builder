@@ -169,7 +169,7 @@ function workout(name, items) {
     return skip.top < window.innerHeight && clock.top >= 0 && clock.bottom < skip.top;
   });
   assert.strictEqual(seen, true);
-  await p.screenshot({ path: SHOT + '/interval-paused-skip-resume.png' });
+  await p.screenshot({ path: SHOT + '/interval-paused-skip-resume.png', fullPage: true });
 
   // Resume continues this interval. The planned set is not logged.
   await click('.pl-resume');
@@ -297,9 +297,9 @@ function workout(name, items) {
   assert.strictEqual(!!(s.results[1] && s.results[1].logged), false);
   assert.strictEqual(s.run, false);
 
-  // Timer keeps today's tap. No Skip or Resume, including if the hold is paused. A tap still ends the work.
+  // Timer work pauses on a tap, the same as an interval. Standoff stays tap-to-resume.
   const timed = workout('Timer', [
-    mk({ name: 'Wall sit', sets: 1, weight: { unit: 'bodyweight', value: null }, mode: 'timer', modeConfig: { workSec: 30, restSec: 10, repsType: 'number', count: 8 } }),
+    mk({ name: 'Wall sit', sets: 3, weight: { unit: 'bodyweight', value: null }, mode: 'timer', modeConfig: { workSec: 30, restSec: 10, repsType: 'number', count: 8 } }),
     mk({ name: 'Row', sets: 1, weight: { unit: 'lb', value: 25 }, mode: 'reps', modeConfig: { repsType: 'number', count: 6, restSec: 15 } })
   ]);
   await boot(timed);
@@ -310,52 +310,295 @@ function workout(name, items) {
   assert.strictEqual(s.running, false);
   assert.strictEqual(s.hint, 'Tap to resume');
   assert.deepStrictEqual(s.buttons, []);
-  await boot(timed);
-  await click('[data-p=primary]');
-  const timerWork = await freezeIntoWork(11000);
-  assert.strictEqual(timerWork.phase, 'work');
-  assert.strictEqual(timerWork.ro, '0:19');
+  await p.evaluate(() => { document.querySelector('[data-p=primary]').click(); });
   s = await snap();
-  assert.deepStrictEqual(s.buttons, []);
-  assert.strictEqual(s.hint, 'Tap to rest');
-  await p.evaluate(() => {
-    const hold = document.createElement('button');
-    hold.dataset.p = 'pause';
-    document.getElementById('app').appendChild(hold);
-    hold.click();
-  });
-  s = await snap();
-  assert.strictEqual(s.running, false);
-  assert.strictEqual(s.phase, 'work');
-  assert.deepStrictEqual(s.buttons, []);
-  assert.strictEqual(s.hint, 'Tap to rest');
-  await click('[data-p=primary]');
-  s = await snap();
-  assert.strictEqual(s.phase, 'rest');
-  assert.strictEqual(s.ro, '0:10');
+  assert.strictEqual(s.phase, 'standoff');
   assert.strictEqual(s.running, true);
-  assert.strictEqual(s.results[0].logged, true);
-  assert.strictEqual(s.results[0].workSec, 11);
-  assert.strictEqual(s.results[0].reps, 8);
-  assert.strictEqual(s.name, 'Wall sit');
+  assert.deepStrictEqual(s.buttons, []);
 
-  // Timer is unchanged: leaving or ending mid-work drops the set. The planned time stays, and nothing is logged.
+  // Tap during work pauses. Skip and Resume are the interval symbols. The window is not a second Resume.
   await boot(timed);
   await click('[data-p=primary]');
-  await freezeIntoWork(7000);
-  await click('[data-sel="1"]');
+  const timerWork = await freezeIntoWork(12000);
+  assert.strictEqual(timerWork.phase, 'work');
+  assert.strictEqual(timerWork.running, true);
+  assert.strictEqual(timerWork.ro, '0:18');
   s = await snap();
+  assert.deepStrictEqual(s.buttons, []);
+  assert.strictEqual(s.hint, '');
+  assert.strictEqual(await p.$eval('.pl-screen', e => e.getAttribute('aria-label')), 'Pause');
+  await click('[data-p=primary]');
+  s = await snap();
+  assert.strictEqual(s.phase, 'work');
+  assert.strictEqual(s.running, false);
+  assert.strictEqual(s.ro, '0:18');
+  assert.strictEqual(s.hint, '');
+  assert.strictEqual(s.idx, 0);
+  assert.strictEqual(s.name, 'Wall sit');
+  assert.deepStrictEqual(s.buttons, [
+    { label: 'Resume', text: '' },
+    { label: 'Skip', text: '' }
+  ]);
+  assert.deepStrictEqual(s.place, {
+    inMedia: true, aboveCard: true, insideScreen: true, clearOfClock: true
+  });
+  assert.strictEqual(await p.$eval('.pl-screen', e => e.getAttribute('role')), null);
+  assert.strictEqual(await p.$eval('.pl-screen', e => e.getAttribute('data-p')), null);
+  assert.strictEqual(await p.$eval('.pl-skip', e => e.getAttribute('data-p')), 'skipset');
+  assert.deepStrictEqual(await p.$$eval('.pl-paused button', els => els.map(e => e.className)), ['pl-resume', 'pl-skip']);
+  const timerBtns = await p.evaluate(() => {
+    function box(sel) {
+      const r = document.querySelector(sel).getBoundingClientRect();
+      return { w: r.width, h: r.height };
+    }
+    return { resume: box('.pl-resume'), skip: box('.pl-skip') };
+  });
+  assert.deepStrictEqual(timerBtns, { resume: { w: 56, h: 56 }, skip: { w: 56, h: 56 } });
   assert.strictEqual(s.results[0].logged, false);
   assert.strictEqual(s.results[0].workSec, 30);
   assert.strictEqual(s.results[0].reps, 8);
+  await click('.pl-chip');
+  s = await snap();
+  assert.strictEqual(s.phase, 'work');
+  assert.strictEqual(s.running, false);
+  assert.strictEqual(s.results[0].logged, false);
+  await p.screenshot({ path: SHOT + '/timer-paused-skip-resume.png', fullPage: true });
+
+  // Resume continues this countdown. The planned set is not logged.
+  await click('.pl-resume');
+  const timerResumed = await p.evaluate(() => {
+    const offset = window.__wbFreeze.offset;
+    window.__wbFreeze.now = window.__wbPlayer.t0 + 3000 - offset;
+    WBPlayer.step();
+    const S = window.__wbPlayer;
+    return {
+      phase: S.phase,
+      running: S.running,
+      idx: S.idx,
+      ro: document.getElementById('ro').textContent,
+      logged: !!S.results[0].logged,
+      work: S.results[0].workSec,
+      reps: S.results[0].reps,
+      buttons: document.querySelectorAll('.pl-paused button').length
+    };
+  });
+  assert.strictEqual(timerResumed.phase, 'work');
+  assert.strictEqual(timerResumed.running, true);
+  assert.strictEqual(timerResumed.idx, 0);
+  assert.strictEqual(timerResumed.ro, '0:15');
+  assert.strictEqual(timerResumed.logged, false);
+  assert.strictEqual(timerResumed.work, 30);
+  assert.strictEqual(timerResumed.reps, 8);
+  assert.strictEqual(timerResumed.buttons, 0);
+
+  // Skip with rest: log the seconds done, start the full rest, and stay on this set.
+  await p.evaluate(() => { document.querySelector('[data-p=primary]').click(); });
+  await click('.pl-skip');
+  s = await snap();
+  assert.strictEqual(s.idx, 0);
+  assert.strictEqual(s.phase, 'rest');
+  assert.strictEqual(s.running, true);
+  assert.strictEqual(s.ro, '0:10');
+  assert.strictEqual(s.hint, 'Tap to Skip');
+  assert.strictEqual(s.name, 'Wall sit');
+  assert.strictEqual(s.results[0].logged, true);
+  assert.strictEqual(s.results[0].workSec, 15);
+  assert.strictEqual(s.results[0].reps, 8);
+  assert.strictEqual(!!(s.results[1] && s.results[1].logged), false);
+  assert.strictEqual(s.run, true);
+  assert.ok((await p.$eval('.pl-th', e => e.textContent)).includes('1 of 3'));
+  assert.strictEqual(await p.$eval('[data-f=workSec]', e => e.value), '15');
+  await p.screenshot({ path: SHOT + '/timer-rest-after-skip.png', fullPage: true });
+  await click('[data-st=workSec][data-d="5"]');
+  assert.strictEqual(await p.$eval('[data-f=workSec]', e => e.value), '20');
+  s = await snap();
+  assert.strictEqual(s.phase, 'rest');
+  assert.strictEqual(s.idx, 0);
+  assert.strictEqual(s.results[0].workSec, 20);
+  assert.strictEqual(s.results[0].logged, true);
+  // Rest ending on its own starts the next set of this exercise.
+  const afterRest = await p.evaluate(() => {
+    const offset = window.__wbFreeze.offset;
+    window.__wbFreeze.now = window.__wbPlayer.t0 + 10000 - offset;
+    WBPlayer.step();
+    const S = window.__wbPlayer;
+    return {
+      idx: S.idx, phase: S.phase, running: S.running,
+      name: document.querySelector('.pl-info .pl-name').textContent,
+      ro: document.getElementById('ro').textContent,
+      logged0: S.results[0].logged, work0: S.results[0].workSec,
+      logged1: !!S.results[1].logged
+    };
+  });
+  assert.strictEqual(afterRest.idx, 1);
+  assert.strictEqual(afterRest.phase, 'work');
+  assert.strictEqual(afterRest.running, true);
+  assert.strictEqual(afterRest.name, 'Wall sit');
+  assert.strictEqual(afterRest.ro, '0:30');
+  assert.strictEqual(afterRest.logged0, true);
+  assert.strictEqual(afterRest.work0, 20);
+  assert.strictEqual(afterRest.logged1, false);
+
+  // A later set: skip opens rest again, and a tap skips the rest that is left.
+  await p.evaluate(() => {
+    const offset = window.__wbFreeze.offset;
+    window.__wbFreeze.now = window.__wbPlayer.t0 + 9000 - offset;
+    WBPlayer.step();
+    document.querySelector('[data-p=primary]').click();
+  });
+  await click('.pl-skip');
+  s = await snap();
+  assert.strictEqual(s.idx, 1);
+  assert.strictEqual(s.phase, 'rest');
+  assert.strictEqual(s.ro, '0:10');
+  assert.strictEqual(s.results[1].logged, true);
+  assert.strictEqual(s.results[1].workSec, 9);
+  assert.strictEqual(s.results[1].reps, 8);
+  await click('[data-p=primary]');
+  s = await snap();
+  assert.strictEqual(s.idx, 2);
+  assert.strictEqual(s.phase, 'work');
+  assert.strictEqual(s.running, true);
+  assert.strictEqual(s.name, 'Wall sit');
+  assert.strictEqual(s.results[1].logged, true);
+  assert.strictEqual(s.results[1].workSec, 9);
+  assert.strictEqual(s.results[2].logged, false);
+  assert.strictEqual(s.ro, '0:30');
+
+  // Last set of the exercise: skip starts rest, and the rest leads to the next exercise.
+  await p.evaluate(() => {
+    const offset = window.__wbFreeze.offset;
+    window.__wbFreeze.now = window.__wbPlayer.t0 + 4000 - offset;
+    WBPlayer.step();
+    document.querySelector('[data-p=primary]').click();
+  });
+  await click('.pl-skip');
+  s = await snap();
+  assert.strictEqual(s.idx, 2);
+  assert.strictEqual(s.phase, 'rest');
+  assert.strictEqual(s.results[2].workSec, 4);
+  assert.strictEqual(s.results[2].logged, true);
+  const lastRest = await p.evaluate(() => {
+    const offset = window.__wbFreeze.offset;
+    window.__wbFreeze.now = window.__wbPlayer.t0 + 10000 - offset;
+    WBPlayer.step();
+    const S = window.__wbPlayer;
+    return { idx: S.idx, phase: S.phase, name: document.querySelector('.pl-info .pl-name').textContent, logged2: S.results[2].logged };
+  });
+  assert.strictEqual(lastRest.idx, 3);
+  assert.strictEqual(lastRest.phase, 'work');
+  assert.strictEqual(lastRest.name, 'Row');
+  assert.strictEqual(lastRest.logged2, true);
+
+  // No rest: skip goes straight to the next set, then to the next exercise on the last set.
+  const noRest = workout('Timer no rest', [
+    mk({ name: 'Plank', sets: 2, weight: { unit: 'bodyweight', value: null }, mode: 'timer', modeConfig: { workSec: 30, restSec: 0, repsType: null } }),
+    mk({ name: 'Squat', sets: 1, weight: { unit: 'lb', value: 45 }, mode: 'reps', modeConfig: { repsType: 'number', count: 5, restSec: 20 } })
+  ]);
+  await boot(noRest);
+  await click('[data-p=primary]');
+  const noRestWork = await freezeIntoWork(8000);
+  assert.strictEqual(noRestWork.ro, '0:22');
+  await click('[data-p=primary]');
+  await click('.pl-skip');
+  s = await snap();
+  assert.strictEqual(s.idx, 1);
+  assert.strictEqual(s.phase, 'work');
+  assert.strictEqual(s.running, true);
+  assert.strictEqual(s.name, 'Plank');
+  assert.strictEqual(await p.$('.pl-screen.is-rest'), null);
+  assert.strictEqual(s.results[0].logged, true);
+  assert.strictEqual(s.results[0].workSec, 8);
   assert.strictEqual(s.results[1].logged, false);
+  assert.strictEqual(s.results[1].workSec, 30);
+  assert.strictEqual(s.run, true);
+  await p.evaluate(() => {
+    const offset = window.__wbFreeze.offset;
+    window.__wbFreeze.now = window.__wbPlayer.t0 + 5000 - offset;
+    WBPlayer.step();
+    document.querySelector('[data-p=primary]').click();
+  });
+  await click('.pl-skip');
+  s = await snap();
+  assert.strictEqual(s.idx, 2);
+  assert.strictEqual(s.phase, 'work');
+  assert.strictEqual(s.name, 'Squat');
+  assert.strictEqual(s.results[1].logged, true);
+  assert.strictEqual(s.results[1].workSec, 5);
+  assert.strictEqual(!!(s.results[2] && s.results[2].logged), false);
+  assert.strictEqual(s.run, false);
+
+  // Skip at 0 seconds logs nothing and moves on. The planned time stays.
+  await boot(noRest);
+  await click('[data-p=primary]');
+  const zeroWork = await freezeIntoWork(0);
+  assert.strictEqual(zeroWork.phase, 'work');
+  assert.strictEqual(zeroWork.ro, '0:30');
+  await click('[data-p=primary]');
+  s = await snap();
+  assert.strictEqual(s.running, false);
+  assert.strictEqual(s.ro, '0:30');
+  await click('.pl-skip');
+  s = await snap();
+  assert.strictEqual(s.idx, 1);
+  assert.strictEqual(s.phase, 'ready');
+  assert.strictEqual(s.name, 'Plank');
+  assert.strictEqual(s.results[0].logged, false);
+  assert.strictEqual(s.results[0].workSec, 30);
+  assert.strictEqual(s.results[1].logged, false);
+  assert.strictEqual(s.run, false);
+
+  // Leaving or ending mid-work logs the seconds done, not the planned time.
+  await boot(timed);
+  await click('[data-p=primary]');
+  await freezeIntoWork(7000);
+  await click('[data-sel="3"]');
+  s = await snap();
+  assert.strictEqual(s.name, 'Row');
+  assert.strictEqual(s.results[0].logged, true);
+  assert.strictEqual(s.results[0].workSec, 7);
+  assert.strictEqual(s.results[0].reps, 8);
+  assert.strictEqual(s.results[3].logged, false);
   await boot(timed);
   await click('[data-p=primary]');
   await freezeIntoWork(4000);
   await click('.pl-endw');
   s = await snap();
-  assert.deepStrictEqual(s.done, []);
-  assert.strictEqual(s.sessions, 0);
+  assert.strictEqual(s.done.length, 1);
+  assert.strictEqual(s.done[0].name, 'Wall sit');
+  assert.strictEqual(s.done[0].set, 1);
+  assert.strictEqual(s.done[0].workSec, 4);
+  assert.strictEqual(s.done[0].reps, 8);
+  assert.strictEqual(s.done[0].logged, true);
+  assert.strictEqual(s.sessions, 1);
+
+  // Preview runs still record nothing when a timer is left mid-work.
+  await boot(timed);
+  const beforeTimer = await p.evaluate(k => JSON.parse(localStorage.getItem(k)).sessions.length, M.STORAGE_KEY);
+  await p.evaluate(() => {
+    const live = window.__wbPlayer;
+    const w = live.w;
+    const data = live.data;
+    WBPlayer.unmount();
+    window.__wbPreviewExit = 0;
+    const app = document.getElementById('app');
+    app.innerHTML = '';
+    WBPlayer.mount(app, w, data, function () {}, function () { window.__wbPreviewExit++; }, { track: false });
+  });
+  await click('[data-p=primary]');
+  await freezeIntoWork(5000);
+  await click('[data-sel="3"]');
+  s = await snap();
+  assert.strictEqual(s.track, false);
+  assert.strictEqual(s.name, 'Row');
+  assert.strictEqual(s.results[0].logged, false);
+  assert.strictEqual(s.results[0].workSec, 30);
+  await click('.pl-endw');
+  s = await snap();
+  assert.strictEqual(s.previewExit, 1);
+  assert.ok(!s.done);
+  const afterTimer = await p.evaluate(k => JSON.parse(localStorage.getItem(k)).sessions.length, M.STORAGE_KEY);
+  assert.strictEqual(afterTimer, beforeTimer);
 
   // Superset rounds still log the way they did. Navigating does not log a reps set early.
   const ss = workout('Superset', [
