@@ -155,9 +155,15 @@
     else logRound(S.idx);
   }
   function logStartedInRound() {
-    // End mid-round before rest: log started (have results) unlogged members of this SS round
+    // End mid-round before rest: log started (have results) unlogged members of this SS round.
+    // A cardio step that was never tapped has a result but no clock and no segments. Leave it unlogged.
     var q = S.queue[S.idx]; if (!q || !q.groupId) return;
-    roundMembers(S.idx).forEach(function (mi) { if (S.results[mi] && !S.results[mi].logged) log(mi); });
+    roundMembers(S.idx).forEach(function (mi) {
+      var r = S.results[mi];
+      if (!r || r.logged) return;
+      if (r.mode === 'cardio' && r.clockBase == null && !(r.segments && r.segments.length)) return;
+      log(mi);
+    });
   }
   function inIntervalWork() {
     if (!S || S.idx == null || S.phase !== 'work') return false;

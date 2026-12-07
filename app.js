@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   var M = window.WB, app = document.getElementById('app'), titleEl = document.getElementById('title'), backBtn = document.getElementById('back');
-  var data = M.load(localStorage), selected = {}, draft = null;
+  var data = M.load(localStorage), selected = {}, draft = null, cardioSsNote = false;
 
   var signingOut = false;
   function persist() {
@@ -8580,6 +8580,7 @@
     var bl = M.blocks(view), h = copyNote(w), chain = '<svg class="chain-ico" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M17 7h-4v2h4a3 3 0 010 6h-4v2h4a5 5 0 000-10zm-6 8H7a3 3 0 010-6h4V7H7a5 5 0 000 10h4v-2zm-3-4h8v2H8v-2z"/></svg>';
     if (!view.items.length) h += '<div class="empty">No exercises yet.<br>Tap “+ Exercise” below.</div>';
     else h += '<p class="mute">Tick 2 or more exercises, then tap “Link superset”.</p>';
+    if (cardioSsNote) h += '<div class="warn" role="status">Cardio is not available in supersets right now</div>';
     bl.forEach(function (b, bi) {
       if (b.groupId) {
         h += '<div class="ss"><div class="ss-head"><span class="grow">' + chain + ' Superset · ' + b.items.length + ' exercises</span>' +
@@ -8615,7 +8616,13 @@
       else if (a === 'unlink1') M.unlinkExercise(w, id);
       else if (a === 'link') {
         var ids = Object.keys(selected);
-        M.linkSuperset(w, ids); selected = {}; toast('Superset linked — only the final rest period will function in each set');
+        try {
+          M.linkSuperset(w, ids); selected = {}; cardioSsNote = false;
+          toast('Superset linked — only the final rest period will function in each set');
+        } catch (err) {
+          if (!err || err.message !== 'Cardio is not available in supersets right now') throw err;
+          cardioSsNote = true;
+        }
       }
       else if (a === 'delex') {
         var ex = w.items.filter(function (x) { return x.id === id; })[0]; if (!confirm('Delete “' + ex.name + '”?')) return;
@@ -9261,7 +9268,9 @@
     var ssBlock = d.groupId ? M.blocks(M.withoutStopwatch(w)).filter(function (b) { return b.groupId === d.groupId; })[0] : null;
     var ssNonFinal = !!(ssBlock && ssBlock.items[ssBlock.items.length - 1].id !== d.id);
     titleEl.textContent = isNew ? 'New exercise' : 'Edit exercise'; backBtn.hidden = false;
-    var h = '<div class="ex-form">' + (ssBlock && d.mode !== 'cardio' ? '<div class="warn" role="status">Only the final rest period will function in each set of a superset</div>' : '') +
+    var h = '<div class="ex-form">' +
+      (d.ssCardioNote ? '<div class="warn" role="status">Cardio is not available in supersets right now</div>' : '') +
+      (ssBlock && d.mode !== 'cardio' ? '<div class="warn" role="status">Only the final rest period will function in each set of a superset</div>' : '') +
       seg('source', [['custom', 'Enter manually'], ['library', 'Exercise library']], d.source || 'custom', 'sq') +
       (d.source === 'library' ? libraryBar(d) : '') +
       '<label>Exercise name</label><input data-b="name" value="' + esc(d.name) + '" placeholder="e.g. Goblet squat" autocomplete="off"' +
@@ -9412,7 +9421,8 @@
         }
         if (k === 'repsType') { var cc = d.cfg[d.mode]; cc.repsType = d.mode !== 'reps' && cc.repsType === s.dataset.v ? null : s.dataset.v; }
         else if (k === 'paceUnit' || k === 'levelKind') d.cfg.cardio[k] = s.dataset.v;
-        else d[k] = s.dataset.v;
+        else if (k === 'mode' && s.dataset.v === 'cardio' && d.groupId) d.ssCardioNote = true;
+        else { if (k === 'mode') d.ssCardioNote = false; d[k] = s.dataset.v; }
         return renderEditor(w, exId);
       }
       var b = e.target.closest('[data-a]'); if (!b) return;
