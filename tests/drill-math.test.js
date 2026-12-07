@@ -321,10 +321,11 @@ assert.strictEqual(rightRun.turns[1].kind, 'left');
 assert.strictEqual(rightRun.turns[1].degrees, 90);
 assert.strictEqual(rightRun.turns[2].kind, 'back');
 assert.strictEqual(rightRun.turns[3].kind, 'back');
-assert.ok(Math.abs(rightRun.startFlag.x - teeRun[0].x) < 1, 'start flag stays on the first-leg line');
+assert.ok(rightRun.start.x > teeRun[0].x, 'right start stands one square to the runner\'s right');
+assert.ok(rightRun.start.y > teeRun[0].y, 'right start stands one square back from an upward lap');
 assert.ok(rightRun.startFlag.y > rightRun.start.y, 'start flag is behind the upward start dot');
 assert.strictEqual(leftRun.turns[1].kind, 'right');
-assert.ok(Math.abs(leftRun.startFlag.x - 150) < 1, 'left start still places the flag on the run line');
+assert.ok(leftRun.start.x < 150, 'left start stands one square to the runner\'s left');
 rightRun.lane.forEach(function (pt, index) {
   if (!rightRun.lane[index + 1]) return;
   teeRun.forEach(function (cone) {
@@ -359,8 +360,9 @@ function assertDotAndFlags(points, side, square) {
   const fin = unit(last.x - prev.x, last.y - prev.y);
   const startAlong = (plan.start.x - points[0].x) * first.x + (plan.start.y - points[0].y) * first.y;
   const startSide = (plan.start.x - points[0].x) * -first.y + (plan.start.y - points[0].y) * first.x;
+  const sideSign = (side || 'right') === 'left' ? -1 : 1;
   assert.ok(Math.abs(startAlong + square) < 0.05, 'dot center is one square before cone 1, along=' + startAlong);
-  assert.ok(Math.abs(startSide) < 0.05, 'dot start stays on the first leg');
+  assert.ok(Math.abs(startSide - sideSign * square) < 0.05, 'dot is one square to the start side, side=' + startSide);
   const finAlong = (plan.finish.x - last.x) * fin.x + (plan.finish.y - last.y) * fin.y;
   const finSide = (plan.finish.x - last.x) * -fin.y + (plan.finish.y - last.y) * fin.x;
   assert.ok(Math.abs(finAlong - square) < 0.05, 'dot center is one square past the final cone, along=' + finAlong);
@@ -408,3 +410,15 @@ assertDotAndFlags([
   { n: 4, x: 210, y: 70 }
 ], 'right', SQUARE);
 assertDotAndFlags(teeRun, 'right', SQUARE);
+
+// Shuttle: east 1 -> 2, then a left turn toward the northwest. A left first
+// turn starts on the runner's right, which is one grid square down.
+const shuttleEast = [
+  { n: 1, x: 80, y: 140 },
+  { n: 2, x: 180, y: 140 },
+  { n: 3, x: 140, y: 70 }
+];
+const shuttleDot = G.runnerPlan(shuttleEast, 'right', null, SQUARE);
+assert.strictEqual(shuttleDot.turns[1].kind, 'left');
+assert.ok(Math.abs((shuttleDot.start.x - shuttleEast[0].x) + SQUARE) < 0.05, 'shuttle dot is one square back');
+assert.ok(Math.abs((shuttleDot.start.y - shuttleEast[0].y) - SQUARE) < 0.05, 'shuttle dot is one square down');

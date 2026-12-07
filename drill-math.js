@@ -849,10 +849,18 @@
       pts.push(spot);
       if (legs.length) legs[legs.length - 1].push(spot);
     }
-    // Dot center is one grid square before cone 1, and one square past the last cone.
-    var start = {
+    // Placement: docs/speed-skills-map-rules.md
+    // The route still begins one square straight back. The resting dot is also
+    // one square to the start side (right start = runner's right = first turn
+    // left; an eastward lap then sits one square down). Diagonal from cone 1.
+    var routeStart = {
       x: list[0].x - dirs[0].x * square,
       y: list[0].y - dirs[0].y * square
+    };
+    var sideVec = startPerp(dirs[0], side);
+    var start = {
+      x: routeStart.x + sideVec.x * square,
+      y: routeStart.y + sideVec.y * square
     };
     var lastCone = list[list.length - 1];
     var finDir = dirs[dirs.length - 1];
@@ -874,8 +882,8 @@
       }
       push(p);
     }
-    if (inBase(start, list[0])) push({ x: list[0].x, y: list[0].y - CONE_TIP - 1 });
-    else push(start);
+    if (inBase(routeStart, list[0])) push({ x: list[0].x, y: list[0].y - CONE_TIP - 1 });
+    else push(routeStart);
     for (i = 0; i < dirs.length; i++) {
       legs.push(pts.length ? [pts[pts.length - 1]] : []);
       var dir = dirs[i];
