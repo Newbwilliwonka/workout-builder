@@ -347,8 +347,9 @@
   var CONE_TIP = 7;
   var CONE_BASE = 5;
   var CONE_HALF = 5.5;
-  // The blue runner circle. Flags butt against this edge.
-  var DOT_R = 6;
+  // Blue disk inside the old 2px white stroke. That stroke was centered on a
+  // radius of 6, so the blue inside the ring is 5. Flag gaps use this edge.
+  var DOT_R = 5;
   var FLAG_POLE = 20;
   // Screen y grows downward. A dot above a cone's base is behind that cone.
   function coneCoversDot(coneBaseY, dotGroundY) {

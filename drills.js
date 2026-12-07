@@ -751,7 +751,7 @@
     if (!p) return;
     ctx2.save();
     ctx2.beginPath();
-    ctx2.arc(p.x, p.y, 6, 0, Math.PI * 2);
+    ctx2.arc(p.x, p.y, math().DOT_R, 0, Math.PI * 2);
     ctx2.fillStyle = '#2563eb';
     ctx2.fill();
     ctx2.restore();
