@@ -105,14 +105,14 @@ data.workouts.push(w);
       still: Math.round(bb.width) + 'x' + Math.round(bb.height),
       fills: ib.width >= bb.width - 2 && ib.height >= bb.height - 2,
       setAtBottom: Math.abs(sb.bottom - tb.bottom) <= 6,
-      ring: getComputedStyle(box).boxShadow
+      ring: getComputedStyle(box, '::after').boxShadow
     };
   });
   assert.strictEqual(fit.cover, 'cover');
   assert.strictEqual(fit.still, '60x60');
   assert.ok(fit.fills, JSON.stringify(fit));
   assert.ok(fit.setAtBottom, JSON.stringify(fit));
-  assert.ok(/rgb\(17, 24, 39\)/.test(fit.ring), fit.ring);
+  assert.ok(/rgb\(37, 99, 235\)/.test(fit.ring) && /inset/.test(fit.ring), fit.ring);
 
   await click('[data-p=primary]');
   t = await tiles();

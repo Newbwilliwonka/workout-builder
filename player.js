@@ -646,6 +646,10 @@
     else if (weightBit) bits.push(weightBit);
     return bits.join(' \u00b7 ');
   }
+  function upNextRow(mi) {
+    var e2 = exOf(mi);
+    return '<div class="pl-nextrow"><span class="pl-next is-blue">Next</span><span class="pl-round-name">' + esc(e2.name) + '</span><span class="pl-rx">' + esc(rxText(e2)) + '</span></div>';
+  }
   function roundRow(mi, isNext, blue) {
     var e2 = exOf(mi), s2 = S.queue[mi];
     var tag = isNext ? '<span class="pl-next' + (blue ? ' is-blue' : '') + '">Next</span>' : '';
@@ -682,7 +686,7 @@
     }
     if (last) return '<div class="pl-agenda">' + fin + '</div>';
     var line = restLineText(i);
-    var nxt = i + 1 < S.queue.length ? '<div class="pl-solo">' + roundRow(i + 1, true, true) + '</div>' : '';
+    var nxt = i + 1 < S.queue.length ? upNextRow(i + 1) : '';
     if (!line && !nxt) return '';
     return '<div class="pl-agenda">' + (line ? '<p class="pl-restline">' + esc(line) + '</p>' : '') + nxt + '</div>';
   }
@@ -786,9 +790,10 @@
       var linked = j > 0 && q.groupId && S.queue[j - 1].groupId === q.groupId && S.queue[j - 1].set === q.set;
       if (linked) carHtml += '<div class="pl-chain" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14"><path fill="currentColor" d="M17 7h-4v2h4a3 3 0 010 6h-4v2h4a5 5 0 000-10zm-6 8H7a3 3 0 010-6h4V7H7a5 5 0 000 10h4v-2zm-3-4h8v2H8v-2z"/></svg></div>';
       var sub = e2.mode === 'stopwatch' ? 'Attempt ' + q.set + '/' + q.of : (e2.mode === 'intervals' ? 'Interval ' + q.set + '/' + q.of : 'Set ' + q.set + '/' + q.of);
+      var upcoming = j === i + 1;
       carHtml += '<button class="pl-ci' + (j === i ? ' cur' : '') + (lg ? ' done' : '') + '" data-sel="' + j + '" aria-label="' + esc(e2.name) + '"' + (j === i ? ' aria-current="true"' : '') + '>' +
         '<span class="pl-set">' + esc(sub) + '</span><span class="pl-stillbox">' +
-        (lg ? '<i class="pl-ck">✓</i>' : '') + '<span class="pl-tile-name">' + esc(e2.name) + '</span><span class="pl-frame">' + carouselMedia(e2) + '</span></span></button>';
+        (lg ? '<i class="pl-ck">✓</i>' : '') + (upcoming ? '<span class="pl-tile-next">Next</span>' : '') + '<span class="pl-tile-name">' + esc(e2.name) + '</span><span class="pl-frame">' + carouselMedia(e2) + '</span></span></button>';
     }
     carHtml += '</div>';
     h += '<div class="pl-stage">' + carHtml + '<div class="pl-main"><div class="pl-screen ' + (resting ? 'is-rest' : '') + (timedWork ? ' is-work' : '') + (sw ? ' is-static' : '') + (choose ? ' is-choose' : '') + (interval ? ' is-interval' : '') + '"' + (sw || choose ? '' : ' data-p="primary" role="button" aria-label="' + esc(primaryLabel(ex)) + '"') + '>' + (sw ? '' : '<div class="pl-hint">' + esc(hint(ex)) + '</div>') +
@@ -804,10 +809,9 @@
     // tracking bar — during a shared superset rest, stack every round member's fields
     function trackBlock(mi, multi) {
       var exT = exOf(mi), stT = S.queue[mi], rT = res(mi), out = '';
-      var noun = exT.mode === 'stopwatch' ? 'attempt' : exT.mode === 'intervals' ? 'interval' : 'set';
       // The big title already names this exercise. Stacked partners still need their own name.
       var who = (multi && exT.id !== ex.id) ? '<b>' + esc(exT.name) + '</b> · ' : '';
-      out += '<div class="pl-th"><span>' + who + 'Log ' + noun + ' ' + stT.set + ' of ' + stT.of + '</span>' + (rT.logged ? '<span class="pl-ok">✓ Logged</span>' : (S.track === false ? '<span class="mute">Not tracked</span>' : '<span class="mute">Tracking</span>')) + '</div><div class="pl-fields">';
+      out += '<div class="pl-fields">';
       if (rT.reps !== undefined) out += stepper('reps', 'Reps', rT.reps, 1, mi);
       if (rT.holdSec !== undefined) out += stepper('holdSec', 'Hold (s)', rT.holdSec, 5, mi);
       if (rT.rounds !== undefined) out += stepper('rounds', 'Rounds', rT.rounds, 1, mi);
@@ -815,7 +819,7 @@
       if (exT.mode === 'stopwatch') out += stopwatchWeight(rT, mi);
       else if (rT.unit !== 'bodyweight') out += stepper('weight', 'Weight (' + rT.unit + ')', rT.weight, rT.unit === 'kg' ? 2.5 : 5, mi);
       else out += '<div class="pl-f"><span>Weight</span><div class="pl-bw">Bodyweight</div></div>';
-      out += '</div>';
+      out += '</div><div class="pl-th"><span>' + who + stT.set + ' of ' + stT.of + '</span>' + (rT.logged ? '<span class="pl-ok">✓ Logged</span>' : (S.track === false ? '<span class="pl-untracked">Not tracked</span>' : '<span class="mute">Tracking</span>')) + '</div>';
       if (rT.laps && rT.laps.length) out += '<div class="pl-laps">' + rT.laps.map(function (l, k) { return '<span><b>Lap ' + (k + 1) + '</b> ' + M.formatStopwatch(l.lapMs) + ' <i>' + M.formatStopwatch(l.totalMs) + '</i></span>'; }).join('') + '</div>';
       out += eventRowsHtml(exT, rT, mi);
       return out;

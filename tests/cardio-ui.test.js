@@ -199,6 +199,40 @@ function fits(box) {
     window.__wbFreeze.now = S.t0 - offset;
     WBPlayer.step();
   });
+  const stepSizes = await page.evaluate(function () {
+    function measure(name) {
+      var input = document.querySelector('[data-cd-in="' + name + '"]');
+      var step = input.closest('.pl-step');
+      var buttons = step.querySelectorAll('button');
+      function box(el) {
+        var r = el.getBoundingClientRect();
+        return { x: r.x, w: r.width, h: r.height };
+      }
+      return {
+        box: box(input),
+        minus: box(buttons[0]),
+        plus: box(buttons[1]),
+        step: box(step),
+        host: box(document.querySelector('.cd-controls'))
+      };
+    }
+    return { pace: measure('pace'), level: measure('level'), rpe: measure('rpe') };
+  });
+  function near(actual, expected, label) {
+    assert.ok(Math.abs(actual - expected) < 0.6, label + ' is ' + actual + ', expected ' + expected);
+  }
+  ['pace', 'level', 'rpe'].forEach(function (name) {
+    var row = stepSizes[name];
+    near(row.box.w, name === 'rpe' ? 38.6 : 68.6, name + ' box width');
+    near(row.box.h, 36, name + ' box height');
+    near(row.minus.w, 44, name + ' minus width');
+    near(row.minus.h, 40, name + ' minus height');
+    near(row.plus.w, 44, name + ' plus width');
+    near(row.plus.h, 40, name + ' plus height');
+    assert.ok(row.plus.x > row.box.x + row.box.w - 1, name + ' plus sits to the right of the box');
+    assert.ok(row.box.x > row.minus.x + row.minus.w - 1, name + ' box sits to the right of minus');
+    assert.ok(row.step.w < row.host.w - 40, name + ' stepper spans its row: ' + JSON.stringify(row));
+  });
   const liveWidths = await page.evaluate(function () {
     function box(sel, sample) {
       var el = document.querySelector(sel);
