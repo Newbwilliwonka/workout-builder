@@ -795,53 +795,10 @@
     }
     return { left: minX, right: maxX, top: minY, bottom: maxY };
   }
-  function boxesHit(a, b) {
-    return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-  }
-  function circleHitsBox(c, box) {
-    var x = Math.max(box.left, Math.min(c.x, box.right));
-    var y = Math.max(box.top, Math.min(c.y, box.bottom));
-    return Math.hypot(c.x - x, c.y - y) < c.r;
-  }
-  // Number sits on a free side of the cone, clear of dots, flags, and the route.
-  function pickLabel(anchor, textWidth, blockers, segments) {
+  // Every cone number sits the same place: just to the right, centered on the cone.
+  function coneLabelAt(anchor) {
     var shape = coneShape();
-    var th = 14;
-    var tw = textWidth > 0 ? textWidth : 8;
-    var spots = [
-      { align: 'left', x: anchor.x + shape.half + 4, y: anchor.y - 1 },
-      { align: 'right', x: anchor.x - shape.half - 4, y: anchor.y - 1 },
-      { align: 'center', x: anchor.x, y: anchor.y + shape.base + 12 },
-      { align: 'center', x: anchor.x, y: anchor.y - shape.tip - 14 }
-    ];
-    function rectFor(s) {
-      var left = s.align === 'left' ? s.x : (s.align === 'right' ? s.x - tw : s.x - tw / 2);
-      return { left: left, right: left + tw, top: s.y - th / 2, bottom: s.y + th / 2, align: s.align, x: s.x, y: s.y };
-    }
-    function clear(rect) {
-      var b;
-      var list = blockers || [];
-      for (b = 0; b < list.length; b++) {
-        var blk = list[b];
-        if (blk && blk.r != null) {
-          if (circleHitsBox(blk, rect)) return false;
-        } else if (blk && boxesHit(rect, blk)) return false;
-      }
-      var segs = segments || [];
-      var cx = (rect.left + rect.right) / 2;
-      var cy = (rect.top + rect.bottom) / 2;
-      var s;
-      for (s = 1; s < segs.length; s++) {
-        if (distPointToSeg({ x: cx, y: cy }, segs[s - 1], segs[s]) < 8) return false;
-      }
-      return true;
-    }
-    var i;
-    for (i = 0; i < spots.length; i++) {
-      var rect = rectFor(spots[i]);
-      if (clear(rect)) return rect;
-    }
-    return rectFor(spots[3]);
+    return { x: anchor.x + shape.half + 3, y: anchor.y - 1, align: 'left' };
   }
   // How far the cone triangle reaches from its anchor along a unit direction.
   function coneSupport(dir) {
@@ -1035,7 +992,7 @@
     startFlagAt: startFlagAt,
     flagHitsCone: flagHitsCone,
     flagBox: flagBox,
-    pickLabel: pickLabel,
+    coneLabelAt: coneLabelAt,
     runnerPlan: runnerPlan,
     turnBetween: turnBetween
   };

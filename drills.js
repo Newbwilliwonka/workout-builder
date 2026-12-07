@@ -444,7 +444,7 @@
     ctx2.fillText(gridCaption(), w - 8, h - 6);
     ctx2.restore();
   }
-  function drawCone(ctx2, cone, floatIt, blockers, segments) {
+  function drawCone(ctx2, cone, floatIt) {
     var shape = math().coneShape();
     var p = yardToScreen(cone.x, cone.y);
     var y = floatIt ? p.y - 28 : p.y;
@@ -461,26 +461,12 @@
     ctx2.closePath();
     ctx2.fillStyle = CONE;
     ctx2.fill();
-    placeConeLabel(ctx2, { x: p.x, y: y }, String(cone.n), blockers, segments);
-  }
-  function placeConeLabel(ctx2, anchor, text, blockers, segments) {
+    var label = math().coneLabelAt({ x: p.x, y: y });
     ctx2.fillStyle = INK;
     ctx2.font = '700 13px system-ui, sans-serif';
+    ctx2.textAlign = label.align;
     ctx2.textBaseline = 'middle';
-    var tw = Math.ceil(ctx2.measureText(text).width);
-    var spot = math().pickLabel(anchor, tw, blockers, segments);
-    ctx2.textAlign = spot.align;
-    ctx2.fillText(text, spot.x, spot.y);
-  }
-  function planBlockers(plan) {
-    var blocks = [];
-    if (!plan) return blocks;
-    var r = math().DOT_R + 1;
-    if (plan.start) blocks.push({ x: plan.start.x, y: plan.start.y, r: r });
-    if (plan.finish) blocks.push({ x: plan.finish.x, y: plan.finish.y, r: r });
-    if (plan.startFlag) blocks.push(math().flagBox(plan.startFlag));
-    if (plan.finishFlag) blocks.push(math().flagBox(plan.finishFlag));
-    return blocks;
+    ctx2.fillText(String(cone.n), label.x, label.y);
   }
   function draw() {
     var canvas = canvasEl();
@@ -506,14 +492,12 @@
       var i;
       for (i = 1; i < plan.lane.length; i++) lastRoute.push({ a: plan.lane[i - 1], b: plan.lane[i] });
     }
-    var blockers = planBlockers(plan);
-    var routePts = plan && plan.lane ? plan.lane : [];
     (draft.cones || []).forEach(function (cone) {
-      if (cone.n !== dragging) drawCone(ctx2, cone, false, blockers, routePts);
+      if (cone.n !== dragging) drawCone(ctx2, cone, false);
     });
     if (dragging) {
       var held = coneByN(dragging);
-      if (held) drawCone(ctx2, held, true, blockers, routePts);
+      if (held) drawCone(ctx2, held, true);
     }
     if (plan && plan.startFlag) startMark = plan.startFlag;
     else if (draft.cones.length) startMark = placeFlag();

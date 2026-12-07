@@ -351,14 +351,6 @@ function distToSeg(p, a, b) {
   t = Math.max(0, Math.min(1, t));
   return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
 }
-function boxHits(rect, block) {
-  if (block.r != null) {
-    const x = Math.max(rect.left, Math.min(block.x, rect.right));
-    const y = Math.max(rect.top, Math.min(block.y, rect.bottom));
-    return Math.hypot(block.x - x, block.y - y) < block.r - 0.01;
-  }
-  return rect.left < block.right && rect.right > block.left && rect.top < block.bottom && rect.bottom > block.top;
-}
 function assertDotAndFlags(points, side, square) {
   const plan = G.runnerPlan(points, side || 'right', null, square);
   const first = unit(points[1].x - points[0].x, points[1].y - points[0].y);
@@ -373,12 +365,6 @@ function assertDotAndFlags(points, side, square) {
   const finSide = (plan.finish.x - last.x) * -fin.y + (plan.finish.y - last.y) * fin.x;
   assert.ok(Math.abs(finAlong - square) < 0.05, 'dot center is one square past the final cone, along=' + finAlong);
   assert.ok(Math.abs(finSide) < 0.05, 'dot finish stays on the last leg');
-  const blockers = [
-    { x: plan.start.x, y: plan.start.y, r: G.DOT_R + 1 },
-    { x: plan.finish.x, y: plan.finish.y, r: G.DOT_R + 1 },
-    G.flagBox(plan.startFlag),
-    G.flagBox(plan.finishFlag)
-  ];
   [plan.startFlag, plan.finishFlag].forEach(function (flag, index) {
     const dot = index === 0 ? plan.start : plan.finish;
     const edgeGap = Math.hypot(flag.x - dot.x, flag.y - dot.y) - G.DOT_R;
@@ -390,11 +376,12 @@ function assertDotAndFlags(points, side, square) {
     assert.ok(Math.abs(along - expect) < 0.6, 'flag is in line with the run, along=' + along);
     assert.ok(Math.abs(cross) < 0.6, 'flag is not offset sideways');
   });
+  const labelGap = G.coneShape().half + 3;
   points.forEach(function (cone) {
-    const label = G.pickLabel(cone, 9, blockers, plan.lane);
-    blockers.forEach(function (block) {
-      assert.ok(!boxHits(label, block), 'cone ' + cone.n + ' label stays off the dot and the flags');
-    });
+    const label = G.coneLabelAt(cone);
+    assert.strictEqual(label.align, 'left');
+    assert.ok(Math.abs(label.x - cone.x - labelGap) < 0.01, 'number sits to the right of cone ' + cone.n);
+    assert.ok(Math.abs(label.y - (cone.y - 1)) < 0.01, 'number is centered on cone ' + cone.n);
   });
   assert.strictEqual(G.flagHitsCone(plan.startFlag, points[0]), false, 'start flag misses cone 1');
   assert.strictEqual(G.flagHitsCone(plan.finishFlag, last), false, 'finish flag misses the final cone');
