@@ -586,3 +586,41 @@ const backRel = rel(roundTrip);
 const startRel = rel(sideline);
 assert.ok(Math.abs(backRel[0].x - startRel[0].x) < 1e-4 && Math.abs(backRel[0].y - startRel[0].y) < 1e-4, 'a second mirror restores cone 2');
 assert.ok(Math.abs(backRel[1].x - startRel[1].x) < 1e-4 && Math.abs(backRel[1].y - startRel[1].y) < 1e-4, 'a second mirror restores the shape');
+
+const wide = [
+  { n: 1, x: 10, y: 20 },
+  { n: 2, x: 20, y: 20 },
+  { n: 3, x: 150, y: 30 }
+];
+const wideOut = G.mirrorCones(wide, wide[0], { x: 1, y: 0 });
+wideOut.forEach(function (cone) {
+  assert.ok(cone.x >= fieldBox.minX - 1e-6 && cone.x <= fieldBox.maxX + 1e-6, 'wide mirror stays inside ' + cone.n);
+  assert.ok(cone.y >= fieldBox.minY - 1e-6 && cone.y <= fieldBox.maxY + 1e-6, 'wide mirror stays inside ' + cone.n);
+});
+const tall = [
+  { n: 1, x: 40, y: 0 },
+  { n: 2, x: 40, y: 10 },
+  { n: 3, x: 50, y: 54 }
+];
+const tallOut = G.mirrorCones(tall, tall[0], { x: 0, y: 1 });
+tallOut.forEach(function (cone) {
+  assert.ok(cone.x >= fieldBox.minX - 1e-6 && cone.x <= fieldBox.maxX + 1e-6, 'tall mirror stays inside ' + cone.n);
+  assert.ok(cone.y >= fieldBox.minY - 1e-6 && cone.y <= fieldBox.maxY + 1e-6, 'tall mirror stays inside ' + cone.n);
+});
+const wideRatioIn = pairGap(wide, 1, 2) / pairGap(wide, 1, 3);
+const wideRatioOut = pairGap(wideOut, 1, 2) / pairGap(wideOut, 1, 3);
+assert.ok(Math.abs(wideRatioIn - wideRatioOut) < 1e-3, 'a too-wide mirror shrinks every distance the same way');
+
+const blocked = { n: 1, x: 0, y: 0 };
+const approach = { x: -30, y: 1 };
+const finishDot = { x: 12, y: -1 };
+assert.strictEqual(G.segmentHitsLowerHalf(approach, finishDot, blocked), true, 'the straight finish join crosses the cone');
+const hop = G.joinWaypoint(approach, finishDot, [blocked]);
+assert.ok(hop, 'a finish join gets a waypoint');
+assert.strictEqual(G.segmentHitsLowerHalf(approach, hop, blocked), false, 'the run reaches the waypoint off the base');
+assert.strictEqual(G.segmentHitsLowerHalf(hop, finishDot, blocked), false, 'the run reaches the finish off the base');
+const jx = finishDot.x - approach.x;
+const jy = finishDot.y - approach.y;
+const jLen = jx * jx + jy * jy;
+const jt = ((hop.x - approach.x) * jx + (hop.y - approach.y) * jy) / jLen;
+assert.ok(jt >= -0.02 && jt <= 1.02, 'the finish waypoint is not past the finish dot, t=' + jt);

@@ -235,6 +235,27 @@
       if (cone.y < minY) minY = cone.y;
       if (cone.y > maxY) maxY = cone.y;
     });
+    var spanX = maxX - minX;
+    var spanY = maxY - minY;
+    var availX = box.maxX - box.minX;
+    var availY = box.maxY - box.minY;
+    var fit = 1;
+    if (spanX > availX + EDGE) fit = Math.min(fit, availX / spanX);
+    if (spanY > availY + EDGE) fit = Math.min(fit, availY / spanY);
+    if (fit < 1) {
+      var cx = (minX + maxX) / 2;
+      var cy = (minY + maxY) / 2;
+      var destX = (box.minX + box.maxX) / 2;
+      var destY = (box.minY + box.maxY) / 2;
+      var shrink = fit * 0.999;
+      return mirrored.map(function (cone) {
+        return {
+          n: cone.n,
+          x: round6(destX + (cone.x - cx) * shrink),
+          y: round6(destY + (cone.y - cy) * shrink)
+        };
+      });
+    }
     var dx = 0;
     var dy = 0;
     if (minX < box.minX) dx = box.minX - minX;
@@ -527,6 +548,42 @@
   }
   function segmentHitsLowerHalf(a, b, anchor) {
     return segmentHitsPoly(a, b, lowerHalf(anchor));
+  }
+  // A point on the way from `from` to `to` that stays off every cone base.
+  // It is never past `to`, so a finish join cannot run beyond the finish dot.
+  function joinWaypoint(from, to, cones) {
+    var list = cones || [];
+    function hit(a, b) {
+      var c;
+      for (c = 0; c < list.length; c++) {
+        if (segmentHitsLowerHalf(a, b, list[c])) return true;
+      }
+      return false;
+    }
+    if (!from || !to || !hit(from, to)) return null;
+    var vx = to.x - from.x;
+    var vy = to.y - from.y;
+    var len2 = vx * vx + vy * vy || 1;
+    var cone = null;
+    var c;
+    for (c = 0; c < list.length; c++) {
+      if (segmentHitsLowerHalf(from, to, list[c])) { cone = list[c]; break; }
+    }
+    if (!cone) return null;
+    var radii = [8, 12, 18, 28];
+    var a;
+    var s;
+    for (a = 0; a < radii.length; a++) {
+      var reach = radii[a];
+      for (s = 0; s < 24; s++) {
+        var ang = Math.PI * 2 * s / 24;
+        var hop = { x: cone.x + Math.cos(ang) * reach, y: cone.y + Math.sin(ang) * reach };
+        var t = ((hop.x - from.x) * vx + (hop.y - from.y) * vy) / len2;
+        if (t > 1.02) continue;
+        if (!hit(from, hop) && !hit(hop, to)) return hop;
+      }
+    }
+    return null;
   }
   function loopCenter(anchor, radius) {
     var tipY = anchor.y - CONE_TIP;
@@ -1082,26 +1139,13 @@
     // Playback starts on the resting start dot and ends on the resting finish
     // dot. If the straight join would cross a cone base, step away from that
     // cone first so the run stays off the base.
-    function hitsCone(a, b) {
-      var c;
-      for (c = 0; c < list.length; c++) {
-        if (segmentHitsLowerHalf(a, b, list[c])) return list[c];
-      }
-      return null;
-    }
     function samePoint(a, b) {
       return a && b && Math.hypot(a.x - b.x, a.y - b.y) < 0.4;
     }
+    // A waypoint on the way from `from` to `to`, never past `to`. Stepping
+    // away from `to` would run the dot beyond the finish and then back.
     function hopOff(from, to) {
-      var cone = hitsCone(from, to);
-      if (!cone) return null;
-      var away = unitVec(from.x - cone.x, from.y - cone.y);
-      var hop = {
-        x: from.x + away.x * (CONE_HALF * 2 + 6),
-        y: from.y + away.y * (CONE_HALF * 2 + 6)
-      };
-      if (!hitsCone(from, hop) && !hitsCone(hop, to)) return hop;
-      return null;
+      return joinWaypoint(from, to, list);
     }
     if (legs.length && legs[0].length) {
       if (!samePoint(legs[0][0], start)) {
@@ -1115,7 +1159,7 @@
       }
       var tail = legs[legs.length - 1];
       if (tail.length && !samePoint(tail[tail.length - 1], finish)) {
-        var hopOut = hopOff(finish, tail[tail.length - 1]);
+        var hopOut = hopOff(tail[tail.length - 1], finish);
         if (hopOut) {
           tail.push(hopOut);
           pts.push(hopOut);
@@ -1230,6 +1274,7 @@
     routeCorner: routeCorner,
     routeLines: routeLines,
     segmentHitsLowerHalf: segmentHitsLowerHalf,
+    joinWaypoint: joinWaypoint,
     startFlagAt: startFlagAt,
     flagHitsCone: flagHitsCone,
     flagBox: flagBox,
