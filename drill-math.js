@@ -864,10 +864,11 @@
     };
     var lastCone = list[list.length - 1];
     var finDir = dirs[dirs.length - 1];
-    var finish = {
+    var routeFinish = {
       x: lastCone.x + finDir.x * square,
       y: lastCone.y + finDir.y * square
     };
+    var finish = routeFinish;
     var lead0 = Math.max(14, coneSupport(dirs[0]) + 8);
     function inBase(p, cone) {
       return segmentHitsLowerHalf(p, p, cone);
@@ -906,7 +907,24 @@
         var past = Math.min(leadN, square);
         pushClear({ x: at.x + dir.x * past, y: at.y + dir.y * past }, cone);
         pushClear({ x: cone.x + dir.x * past, y: cone.y + dir.y * past }, cone);
-        if (square > leadN + 0.5) pushClear(finish, cone);
+        if (square > leadN + 0.5) pushClear(routeFinish, cone);
+        // Finish side: start on the right of a left first turn (and the reverse).
+        // A left turn leaves the runner on the right of the new heading, a right
+        // turn leaves them on the left, and a 180 flips that hand.
+        var hand = side;
+        var k;
+        for (k = 1; k < list.length - 1; k++) {
+          var corner = turns[k];
+          if (!corner) continue;
+          if (corner.kind === 'back') hand = hand === 'left' ? 'right' : 'left';
+          else if (corner.kind === 'left') hand = 'right';
+          else if (corner.kind === 'right') hand = 'left';
+        }
+        var finishSide = startPerp(finDir, hand);
+        finish = {
+          x: routeFinish.x + finishSide.x * square,
+          y: routeFinish.y + finishSide.y * square
+        };
         break;
       }
       if (turn.kind === 'back') {

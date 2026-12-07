@@ -602,6 +602,24 @@ async function tapYard(page, x, y) {
   await page.evaluate(function () { document.getElementById('drill-name').value = 'T-drill'; });
   const rightChip = await page.$eval('#drill-angle-0', function (el) { return el.textContent.replace(/\s+/g, ' ').trim(); });
   assert.ok(rightChip.indexOf('90') !== -1, rightChip);
+  await page.evaluate(function () {
+    WBDrills.showDot('finish');
+    window.scrollTo(0, 0);
+    var bar = document.querySelector('#drill-setup .drill-savebar');
+    if (bar) bar.style.position = 'static';
+  });
+  await page.screenshot({ path: path.join(OUT, 'tdrill-finish-full-390.png'), fullPage: true });
+  await page.evaluate(function () {
+    document.getElementById('drill-canvas').scrollIntoView({ block: 'center' });
+  });
+  const tBox = await page.$eval('#drill-canvas', function (el) {
+    var r = el.getBoundingClientRect();
+    return { x: r.x, y: r.y, width: r.width, height: r.height };
+  });
+  const tRaw = path.join(OUT, 'tdrill-finish-map-2x-raw.png');
+  await page.screenshot({ path: tRaw, clip: tBox });
+  require('child_process').execFileSync('ffmpeg', ['-y', '-i', tRaw, '-vf', 'scale=iw*2:ih*2:flags=neighbor', path.join(OUT, 'tdrill-finish-map-2x.png')], { stdio: 'ignore' });
+  await page.evaluate(function () { WBDrills.showDot('start'); });
   await page.evaluate(function () { window.scrollTo(0, 0); });
   await page.screenshot({ path: path.join(OUT, 'setup-tdrill-right.png') });
   await page.tap('#drill-start-side');

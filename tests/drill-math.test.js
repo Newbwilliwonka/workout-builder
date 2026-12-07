@@ -323,6 +323,8 @@ assert.strictEqual(rightRun.turns[2].kind, 'back');
 assert.strictEqual(rightRun.turns[3].kind, 'back');
 assert.ok(rightRun.start.x > teeRun[0].x, 'right start stands one square to the runner\'s right');
 assert.ok(rightRun.start.y > teeRun[0].y, 'right start stands one square back from an upward lap');
+assert.ok(rightRun.finish.x < teeRun[0].x, 'T finish is on the opposite side of cone 1');
+assert.ok(rightRun.finish.y > teeRun[0].y, 'T finish is one square past cone 1');
 assert.ok(rightRun.startFlag.y > rightRun.start.y, 'start flag is behind the upward start dot');
 assert.strictEqual(leftRun.turns[1].kind, 'right');
 assert.ok(leftRun.start.x < 150, 'left start stands one square to the runner\'s left');
@@ -366,7 +368,9 @@ function assertDotAndFlags(points, side, square) {
   const finAlong = (plan.finish.x - last.x) * fin.x + (plan.finish.y - last.y) * fin.y;
   const finSide = (plan.finish.x - last.x) * -fin.y + (plan.finish.y - last.y) * fin.x;
   assert.ok(Math.abs(finAlong - square) < 0.05, 'dot center is one square past the final cone, along=' + finAlong);
-  assert.ok(Math.abs(finSide) < 0.05, 'dot finish stays on the last leg');
+  if (points.length === 2) {
+    assert.ok(Math.abs(finSide - sideSign * square) < 0.05, 'straight finish stays on the start side, side=' + finSide);
+  }
   [plan.startFlag, plan.finishFlag].forEach(function (flag, index) {
     const dot = index === 0 ? plan.start : plan.finish;
     const edgeGap = Math.hypot(flag.x - dot.x, flag.y - dot.y) - G.DOT_R;
