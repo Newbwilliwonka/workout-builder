@@ -111,7 +111,7 @@ const mk = o => M.normalizeExercise(M.newExercise(o));
     await adv(20100);
     const rest = await p.evaluate(geom);
     assert.strictEqual(rest.pct, 52);
-    assert.strictEqual(rest.color, 'rgb(110, 231, 183)');
+    assert.strictEqual(rest.color, 'rgb(18, 109, 73)');
     assert.strictEqual(rest.overlap, false, vp.name + ' rest overlap');
     await p.evaluate(() => {
       const S = window.__wbPlayer;
@@ -122,7 +122,7 @@ const mk = o => M.normalizeExercise(M.newExercise(o));
     await wait(40);
     const restZero = await p.evaluate(geom);
     assert.strictEqual(restZero.text, '0:00', vp.name + ' rest zero ' + restZero.text);
-    assert.strictEqual(restZero.color, 'rgb(110, 231, 183)', vp.name + ' rest zero color');
+    assert.strictEqual(restZero.color, 'rgb(18, 109, 73)', vp.name + ' rest zero color');
     assert.ok(/is-rest/.test(restZero.cls));
     await p.evaluate(() => WBPlayer.selectStep(4)); await wait(80);
     const holdReady = await p.evaluate(geom);
@@ -153,7 +153,7 @@ const mk = o => M.normalizeExercise(M.newExercise(o));
     const holdRest = await p.evaluate(geom);
     assert.strictEqual(holdRest.pct, 52, vp.name + ' hold rest');
     assert.strictEqual(holdRest.text, '0:10');
-    assert.strictEqual(holdRest.color, 'rgb(110, 231, 183)');
+    assert.strictEqual(holdRest.color, 'rgb(18, 109, 73)');
     assert.strictEqual(holdRest.overlap, false, vp.name + ' hold rest overlap');
     const logged = await p.evaluate(() => {
       const r = window.__wbPlayer.results[4];

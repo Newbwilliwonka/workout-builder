@@ -110,7 +110,7 @@ function actionsFor(id) {
   await p.click('[data-a=view][data-id="' + blank.id + '"]');
   await p.waitForSelector('#pv-not-tracked');
   assert.strictEqual(await p.evaluate(() => location.hash), '#/view/' + blank.id);
-  assert.strictEqual(await p.$eval('#pv-not-tracked', el => el.textContent), 'Preview - not tracked');
+  assert.strictEqual(await p.$eval('#pv-not-tracked', el => el.textContent), 'Preview, not tracked');
   assert.strictEqual(await p.evaluate(() => window.__wbPlayer.track), false);
   assert.strictEqual(await p.evaluate(() => window.__wbPlayer.programId), null);
   assert.strictEqual(await p.$eval('.pl-info .pl-name', el => el.textContent), 'Oops');

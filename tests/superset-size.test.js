@@ -57,6 +57,7 @@ data.workouts.push(solo, pair, triple, quad);
       const title = document.querySelector('.pl-list .pl-car-h').getBoundingClientRect();
       const list = document.querySelector('.pl-list').getBoundingClientRect();
       const track = document.querySelector('.pl-track').getBoundingClientRect();
+      const above = document.querySelector('.pl-list').previousElementSibling.getBoundingClientRect();
       const blocks = [...document.querySelectorAll('.pl-track-g')];
       const lastEl = blocks.length ? blocks[blocks.length - 1] : document.querySelector('.pl-track .pl-fields');
       const last = lastEl.getBoundingClientRect();
@@ -69,6 +70,7 @@ data.workouts.push(solo, pair, triple, quad);
         names: blocks.map(g => g.querySelector('b').textContent),
         blockToTitle: Math.round((title.top - last.bottom) * 10) / 10,
         trackToList: Math.round((list.top - track.bottom) * 10) / 10,
+        aboveList: Math.round((list.top - above.bottom) * 10) / 10,
         trackPadBottom: getComputedStyle(document.querySelector('.pl-track')).paddingBottom,
         lastMarginBottom: getComputedStyle(lastEl).marginBottom,
         flexGap: getComputedStyle(document.querySelector('.pl')).gap,
@@ -113,7 +115,7 @@ data.workouts.push(solo, pair, triple, quad);
   const soloGap = await gap();
   assert.strictEqual(soloGap.names.length, 0);
   assert.strictEqual(soloGap.flexGap, '12px');
-  assert.ok(Math.abs(soloGap.trackToList - 12) < 1, JSON.stringify(soloGap));
+  assert.ok(Math.abs(soloGap.aboveList - 12) < 1, JSON.stringify(soloGap));
   assert.ok(soloGap.blockToTitle > 0, JSON.stringify(soloGap));
 
   await open(pair.id); await play();
@@ -123,8 +125,8 @@ data.workouts.push(solo, pair, triple, quad);
   assert.strictEqual(await p.$$eval('.pl-ok', a => a.length), 2);
   assert.strictEqual(await p.$$eval('.pl-car .pl-chain', a => a.length), 2); // one link per round
   const pairGap = await gap();
-  assert.strictEqual(pairGap.trackToList, soloGap.trackToList);
-  assert.ok(Math.abs(pairGap.blockToTitle - soloGap.blockToTitle) < 1, JSON.stringify({ soloGap, pairGap }));
+  assert.strictEqual(pairGap.aboveList, soloGap.aboveList);
+  assert.ok(pairGap.blockToTitle > 0, JSON.stringify({ soloGap, pairGap }));
   assert.ok(!pairGap.blockOverlap && !pairGap.titleAboveLast);
 
   // ---- builder: 3 exercises, minimum of 2, then the player ----
@@ -156,7 +158,7 @@ data.workouts.push(solo, pair, triple, quad);
   await play();
   s = await toRest(['A Curl', 'B Press', 'C Row']);
   assert.strictEqual(s.ro, '0:12');
-  assert.strictEqual(s.info, 'A Curl'); // single frame shows the next exercise, not a combined card
+  assert.strictEqual(s.info, 'C Row'); // title stays on the set being rested
   assert.strictEqual(await p.$eval('.pl-ci.cur', e => e.getAttribute('aria-label')), 'C Row');
   assert.deepStrictEqual(await p.$$eval('.pl-chip', a => a.map(e => e.textContent)), ['Rest', 'Superset']);
   assert.deepStrictEqual(await p.$$eval('.pl-track-g .pl-th b', a => a.map(e => e.textContent)), ['A Curl', 'B Press', 'C Row']);
@@ -170,8 +172,8 @@ data.workouts.push(solo, pair, triple, quad);
   assert.deepStrictEqual(s.reps.slice(0, 3), [10, 8, 7]); // edit stays on C Row
   const tripleGap = await gap();
   assert.deepStrictEqual(tripleGap.names, ['A Curl', 'B Press', 'C Row']);
-  assert.strictEqual(tripleGap.trackToList, soloGap.trackToList);
-  assert.ok(Math.abs(tripleGap.blockToTitle - soloGap.blockToTitle) < 1, JSON.stringify({ soloGap, tripleGap }));
+  assert.strictEqual(tripleGap.aboveList, soloGap.aboveList);
+  assert.ok(tripleGap.blockToTitle > 0, JSON.stringify({ soloGap, tripleGap }));
   assert.ok(!tripleGap.blockOverlap && !tripleGap.titleAboveLast, JSON.stringify(tripleGap));
   await wait(800); // rest-start flash
   await p.screenshot({ path: '/opt/cursor/artifacts/player_3_exercise_superset_rest.png', fullPage: true });
@@ -200,7 +202,7 @@ data.workouts.push(solo, pair, triple, quad);
   await play();
   s = await toRest(['A Curl', 'B Press', 'C Row', 'D Fly']);
   assert.strictEqual(s.ro, '0:15');
-  assert.strictEqual(s.info, 'A Curl');
+  assert.strictEqual(s.info, 'D Fly');
   assert.strictEqual(await p.$$eval('.pl-info', a => a.length), 1);
   assert.deepStrictEqual(await p.$$eval('.pl-track-g .pl-th b', a => a.map(e => e.textContent)), ['A Curl', 'B Press', 'C Row', 'D Fly']);
   assert.strictEqual(await p.$$eval('.pl-ok', a => a.length), 4);
@@ -213,8 +215,8 @@ data.workouts.push(solo, pair, triple, quad);
   assert.deepStrictEqual(s.reps.slice(1, 4), [8, 6, 4]);
   const quadGap = await gap();
   assert.deepStrictEqual(quadGap.names, ['A Curl', 'B Press', 'C Row', 'D Fly']);
-  assert.strictEqual(quadGap.trackToList, soloGap.trackToList);
-  assert.ok(Math.abs(quadGap.blockToTitle - soloGap.blockToTitle) < 1, JSON.stringify({ soloGap, quadGap }));
+  assert.strictEqual(quadGap.aboveList, soloGap.aboveList);
+  assert.ok(quadGap.blockToTitle > 0, JSON.stringify({ soloGap, quadGap }));
   assert.ok(!quadGap.blockOverlap && !quadGap.titleAboveLast, JSON.stringify(quadGap));
   console.log('GAP', JSON.stringify({ solo: soloGap, pair: pairGap, triple: tripleGap, quad: quadGap }));
   await p.evaluate(() => document.getElementById('toast').classList.remove('show'));

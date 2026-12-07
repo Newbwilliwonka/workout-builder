@@ -88,15 +88,6 @@
     if (ex.mode === 'cardio') return M.fmtTime(c.timeSec) + ' cardio';
     return c.lapsEnabled ? c.lapCount + (c.lapCount === 1 ? ' lap' : ' laps') : 'Stopwatch';
   }
-  function infoLines(ex) { // weight, reps/laps, and work/rest — no set or attempt counters
-    var c = ex.modeConfig || {}, w = ex.weight.unit === 'bodyweight' ? 'Bodyweight' : ex.weight.value != null ? ex.weight.value + ' ' + ex.weight.unit : '';
-    var reps = ex.mode === 'stopwatch' ? (c.lapsEnabled ? c.lapCount + (c.lapCount === 1 ? ' lap' : ' laps') : '') : ex.mode === 'reps' && c.repsType === 'static' ? 'Static hold' : c.repsType ? M.repsText(c) : '';
-    var time = '';
-    if (ex.mode === 'intervals') time = M.fmtTime(c.workSec);
-    else if (ex.mode === 'timer') time = M.fmtTime(c.workSec) + ' work' + (c.restSec ? ' · ' + M.fmtTime(c.restSec) + ' rest' : '');
-    else if (ex.mode === 'reps' && c.restSec) time = M.fmtTime(c.restSec) + ' rest';
-    return [[w, reps, time].filter(Boolean).join(' · ')];
-  }
   // Superset round: consecutive queue items with the same groupId and set number.
   function isFinalInRound(i) {
     var q = S.queue[i]; if (!q.groupId) return true;
@@ -592,43 +583,99 @@
   }
   // Carousel tile picture only. The main screen still uses playerMedia (the GIF).
   function carouselMedia(ex) {
-    var miss = '<div class="pl-miss">No media available</div>';
     var m = M.cleanMedia(ex && ex.media);
     if (m && m.kind === 'library') {
       var url = M.exerciseStillUrl(m.libraryId, (window.WBAuth && WBAuth.gifBase) || '');
       if (url) return '<img class="pl-still" alt="" data-still="1" src="' + esc(url) + '">';
-      return miss;
+      return '';
     }
     if (m && m.kind === 'custom' && m.imageKey) {
       var cached = window.WBMedia && WBMedia.peek(m.imageKey);
       if (cached) return '<img class="pl-still" alt="" src="' + esc(cached) + '">';
-      return '<span class="pl-miss" data-local-img="' + esc(m.imageKey) + '">No media available</span>';
+      return '<span data-local-img="' + esc(m.imageKey) + '"></span>';
     }
-    return miss;
-  }
-  // Up next is only the following queue tile, and only in three cases:
-  // rest; the other exercise in this superset round; the next interval of this exercise.
-  function carouselUpNext(i) {
-    var n = i + 1;
-    if (n >= S.queue.length) return false;
-    if (S.phase === 'rest') return true;
-    var q = S.queue[i], nx = S.queue[n];
-    if (q.groupId && nx.groupId === q.groupId && nx.set === q.set) return true;
-    if (exOf(i).mode === 'intervals' && nx.exerciseId === q.exerciseId) return true;
-    return false;
+    return '';
   }
   function bindStillErrors(root) {
     Array.prototype.forEach.call(root.querySelectorAll('.pl-ci img[data-still]'), function (img) {
-      function fail() {
-        if (!img.isConnected) return;
-        var miss = document.createElement('div');
-        miss.className = 'pl-miss';
-        miss.textContent = 'No media available';
-        img.replaceWith(miss);
-      }
+      function fail() { if (img.isConnected) img.remove(); }
       img.addEventListener('error', fail);
       if (img.complete && img.naturalWidth === 0) fail();
     });
+  }
+  // Prescription on a round row: "8 × 135 lb", or "12 reps" when the load is bodyweight.
+  function rxText(ex) {
+    var c = ex.modeConfig || {};
+    var reps = '';
+    if (c.repsType === 'number') reps = String(c.count);
+    else if (c.repsType === 'range') reps = c.min + '\u2013' + c.max;
+    var w = ex.weight || {};
+    var weighted = w.unit !== 'bodyweight' && w.value != null;
+    var weightBit = weighted ? w.value + ' ' + w.unit : '';
+    function repsBit() {
+      if (!reps) return '';
+      if (c.repsType === 'number' && Number(c.count) === 1) return '1 rep';
+      return reps + ' reps';
+    }
+    if (ex.mode === 'stopwatch') {
+      if (c.lapsEnabled) return c.lapCount + (c.lapCount === 1 ? ' lap' : ' laps');
+      return weightBit;
+    }
+    if (c.repsType === 'static') return weightBit ? 'Hold \u00d7 ' + weightBit : 'Static hold';
+    if (ex.mode === 'reps') {
+      if (reps && weightBit) return reps + ' \u00d7 ' + weightBit;
+      return reps ? repsBit() : weightBit;
+    }
+    var bits = [];
+    if (c.workSec) bits.push(M.fmtTime(c.workSec));
+    if (reps && weightBit) bits.push(reps + ' \u00d7 ' + weightBit);
+    else if (reps) bits.push(repsBit());
+    else if (weightBit) bits.push(weightBit);
+    return bits.join(' \u00b7 ');
+  }
+  function roundRow(mi, isNext, blue) {
+    var e2 = exOf(mi), s2 = S.queue[mi];
+    var tag = isNext ? '<span class="pl-next' + (blue ? ' is-blue' : '') + '">Next</span>' : '';
+    return '<div class="pl-round-row"><span class="pl-of">' + s2.set + ' of ' + s2.of + '</span><span class="pl-round-name">' + esc(e2.name) + '</span>' + tag + '<span class="pl-rx">' + esc(rxText(e2)) + '</span></div>';
+  }
+  function restLineText(i) {
+    var st = S.queue[i];
+    if (st.groupId) {
+      var mems = roundMembers(i), finalMi = mems[mems.length - 1];
+      var sec = cfg(finalMi).restSec > 0 ? cfg(finalMi).restSec : 0;
+      if (!(sec > 0)) return '';
+      var line = 'Rest ' + M.fmtTime(sec) + ' after ' + exOf(finalMi).name;
+      var nxt = 0;
+      for (var j = finalMi + 1; j < S.queue.length; j++) {
+        if (S.queue[j].groupId === st.groupId && S.queue[j].set > S.queue[finalMi].set) { nxt = S.queue[j].set; break; }
+      }
+      if (nxt) line += ', then round ' + nxt;
+      return line + '.';
+    }
+    var own = effectiveRest(i);
+    if (!(own > 0)) return '';
+    return 'Rest ' + M.fmtTime(own) + ' after this set.';
+  }
+  function agendaHtml(i) {
+    var st = S.queue[i], last = i >= S.queue.length - 1;
+    var fin = '<div class="pl-last"><span class="pl-last-tag">Last set</span> Finish workout after this set</div>';
+    if (st.groupId) {
+      var mems = roundMembers(i), nextMi = null;
+      mems.forEach(function (mi) { if (nextMi == null && mi > i) nextMi = mi; });
+      var rows = mems.map(function (mi) { return roundRow(mi, mi === nextMi, false); }).join('');
+      var rest = restLineText(i);
+      var tail = last ? fin : (rest ? '<p class="pl-restline">' + esc(rest) + '</p>' : '');
+      return '<div class="pl-agenda"><div class="pl-round">' + rows + '</div>' + tail + '</div>';
+    }
+    if (last) return '<div class="pl-agenda">' + fin + '</div>';
+    var line = restLineText(i);
+    var nxt = i + 1 < S.queue.length ? '<div class="pl-solo">' + roundRow(i + 1, true, true) + '</div>' : '';
+    if (!line && !nxt) return '';
+    return '<div class="pl-agenda">' + (line ? '<p class="pl-restline">' + esc(line) + '</p>' : '') + nxt + '</div>';
+  }
+  function previewTag() {
+    if (S.track !== false) return '';
+    return '<span class="tag" id="pv-not-tracked"><svg class="pl-eye" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2" d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/></svg>Preview, not tracked</span>';
   }
   function cardioStep(field, label, value, delta, deci) {
     return '<div class="cd-field"><span>' + esc(label) + '</span><div class="pl-step">' +
@@ -675,7 +722,7 @@
     var liveTime = M.fmtTime(Math.floor(ms / 1000));
     var n = (r.segments || []).length + 1;
     var h = '<div class="pl cd"><div class="cd-clock">';
-    h += '<div class="pl-top"><span class="pl-chip">Cardio</span>' + (S.track === false ? '<span class="tag" id="pv-not-tracked">Preview - not tracked</span>' : '') + '</div>';
+    h += '<div class="pl-top"><span class="pl-chip">Cardio</span>' + previewTag() + '</div>';
     h += '<div class="pl-ro" id="ro">' + readout() + '</div>';
     h += '<button type="button" class="cd-tap" data-p="primary" id="cd-tap">' + (S.running ? 'Tap to pause' : 'Tap to resume') + '</button>';
     h += '<div class="pl-bar"><i id="pg"></i></div></div>';
@@ -703,6 +750,7 @@
     var i = S.idx, st = S.queue[i], ex = exOf(i), c = ex.modeConfig, r = res(i);
     if (ex.mode === 'cardio') return renderCardio();
     var chip = statusChip(ex);
+    var repsTag = ex.mode === 'reps' && chip === repsBubble(ex);
     var showRO = S.phase === 'rest' || !(ex.mode === 'reps' && c.repsType !== 'static');
     var h = '<div class="pl">';
     // stage: visual screen + side carousel. Stopwatch taps live on .pl-go.
@@ -715,8 +763,6 @@
     var interval = ex.mode === 'intervals';
     var timedWork = S.phase === 'work' && (ex.mode === 'timer' || ex.mode === 'intervals'); // countdown only; stopwatch and holds still count up
     var choose = !sw && pausedIntervalWork(); // Skip and Resume are the controls; the window is not a second Resume button
-    var infoEx = ex;
-    if (resting && i + 1 < S.queue.length) infoEx = exOf(i + 1); // rest frame is the upcoming exercise, with no "Up next" label
     var mixedSw = S.w.items.some(function (it) { return it.mode === 'stopwatch'; }) && S.w.items.some(function (it) { return it.mode !== 'stopwatch'; });
     var carHead = mixedSw ? 'Steps' : (S.w.items.some(function (it) { return it.mode === 'stopwatch'; }) ? 'Attempts' : 'Sets');
     var carHtml = '<div class="pl-car" aria-label="All ' + carHead.toLowerCase() + '">';
@@ -725,28 +771,27 @@
       var linked = j > 0 && q.groupId && S.queue[j - 1].groupId === q.groupId && S.queue[j - 1].set === q.set;
       if (linked) carHtml += '<div class="pl-chain" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14"><path fill="currentColor" d="M17 7h-4v2h4a3 3 0 010 6h-4v2h4a5 5 0 000-10zm-6 8H7a3 3 0 010-6h4V7H7a5 5 0 000 10h4v-2zm-3-4h8v2H8v-2z"/></svg></div>';
       var sub = e2.mode === 'stopwatch' ? 'Attempt ' + q.set + '/' + q.of : (e2.mode === 'intervals' ? 'Interval ' + q.set + '/' + q.of : 'Set ' + q.set + '/' + q.of);
-      var up = j === i + 1 && carouselUpNext(i);
       carHtml += '<button class="pl-ci' + (j === i ? ' cur' : '') + (lg ? ' done' : '') + '" data-sel="' + j + '" aria-label="' + esc(e2.name) + '"' + (j === i ? ' aria-current="true"' : '') + '>' +
-        (lg ? '<i class="pl-ck">✓</i>' : '') + '<span>' + esc(sub) + '</span><div class="pl-frame">' + carouselMedia(e2) + '</div>' +
-        (up ? '<div class="pl-upnext">Up next</div>' : '') + '</button>';
+        '<span class="pl-set">' + esc(sub) + '</span><span class="pl-stillbox">' +
+        (lg ? '<i class="pl-ck">✓</i>' : '') + '<span class="pl-tile-name">' + esc(e2.name) + '</span><span class="pl-frame">' + carouselMedia(e2) + '</span></span></button>';
     }
     carHtml += '</div>';
     h += '<div class="pl-stage">' + carHtml + '<div class="pl-main"><div class="pl-screen ' + (resting ? 'is-rest' : '') + (timedWork ? ' is-work' : '') + (sw ? ' is-static' : '') + (choose ? ' is-choose' : '') + (interval ? ' is-interval' : '') + '"' + (sw || choose ? '' : ' data-p="primary" role="button" aria-label="' + esc(primaryLabel(ex)) + '"') + '>' + (sw ? '' : '<div class="pl-hint">' + esc(hint(ex)) + '</div>') +
       (resting || sw ? '' : '<div class="pl-media" aria-hidden="true">' + playerMedia(ex) + '</div>') +
-      '<div class="pl-top"><span class="pl-chip">' + esc(chip) + '</span>' + (st.groupId ? '<span class="pl-chip ss">Superset</span>' : '') + (S.track === false ? '<span class="tag" id="pv-not-tracked">Preview - not tracked</span>' : '') + '</div>' +
+      (resting ? '<div class="pl-rest-veil" id="rest-veil" aria-hidden="true"></div>' : '') +
+      '<div class="pl-top">' + (repsTag ? '' : '<span class="pl-chip">' + esc(chip) + '</span>') + (st.groupId ? '<span class="pl-chip ss">Superset</span>' : '') + previewTag() + '</div>' +
       (showRO ? '<div class="pl-ro" id="ro">' + readout() + '</div>' : '');
     if (!sw && pausedIntervalWork()) h += pausedWorkControls();
     h += '<div class="pl-bar"><i id="pg"></i></div></div>'; // end screen
-    if (!sw) {
-      h += '<div class="pl-info"><div class="pl-name">' + esc(infoEx.name) + '</div><div class="pl-meta">' + infoLines(infoEx).filter(Boolean).map(function (x) { return '<div>' + esc(x) + '</div>'; }).join('') + '</div>' +
-        (resting ? '<div class="pl-rest-veil" id="rest-veil" aria-hidden="true"></div>' : '') + '</div>';
-    }
+    if (!sw) h += '<div class="pl-info"><div class="pl-name">' + esc(ex.name) + '</div></div>';
     h += '</div></div>'; // end pl-main + stage
     if (sw) h += '<button class="pl-go" data-p="primary">' + esc(primaryLabel(ex)) + '</button>';
     // tracking bar — during a shared superset rest, stack every round member's fields
-    function trackBlock(mi) {
+    function trackBlock(mi, multi) {
       var exT = exOf(mi), stT = S.queue[mi], rT = res(mi), out = '';
-      out += '<div class="pl-th"><span><b>' + esc(exT.name) + '</b> · ' + (exT.mode === 'stopwatch' ? 'Attempt ' : exT.mode === 'intervals' ? 'Interval ' : 'Set ') + stT.set + '/' + stT.of + '</span>' + (rT.logged ? '<span class="pl-ok">✓ Logged</span>' : (S.track === false ? '<span class="mute">Not tracked</span>' : '<span class="mute">Tracking</span>')) + '</div><div class="pl-fields">';
+      var noun = exT.mode === 'stopwatch' ? 'attempt' : exT.mode === 'intervals' ? 'interval' : 'set';
+      var who = multi ? '<b>' + esc(exT.name) + '</b> · ' : '';
+      out += '<div class="pl-th"><span>' + who + 'Log ' + noun + ' ' + stT.set + ' of ' + stT.of + '</span>' + (rT.logged ? '<span class="pl-ok">✓ Logged</span>' : (S.track === false ? '<span class="mute">Not tracked</span>' : '<span class="mute">Tracking</span>')) + '</div><div class="pl-fields">';
       if (rT.reps !== undefined) out += stepper('reps', 'Reps', rT.reps, 1, mi);
       if (rT.holdSec !== undefined) out += stepper('holdSec', 'Hold (s)', rT.holdSec, 5, mi);
       if (rT.rounds !== undefined) out += stepper('rounds', 'Rounds', rT.rounds, 1, mi);
@@ -760,9 +805,10 @@
       return out;
     }
     h += '<div class="pl-track">';
-    if (S.phase === 'rest' && st.groupId && mems.length > 1) mems.forEach(function (mi) { h += '<div class="pl-track-g">' + trackBlock(mi) + '</div>'; });
-    else h += trackBlock(i);
+    if (S.phase === 'rest' && st.groupId && mems.length > 1) mems.forEach(function (mi) { h += '<div class="pl-track-g">' + trackBlock(mi, true) + '</div>'; });
+    else h += trackBlock(i, false);
     h += '</div>';
+    h += agendaHtml(i);
     // Workout list: name and notes only. Tapping a row does not change the exercise.
     h += '<div class="pl-list"><div class="pl-car-h">Workout</div>';
     S.w.items.forEach(function (it) {
@@ -817,6 +863,8 @@
     var l = primaryLabel(ex);
     if (S.phase === 'rest') return 'Tap to Skip';
     if (res(S.idx).logged && (S.phase === 'ready' || (S.phase === 'work' && !S.running && ex.mode === 'reps'))) return 'Logged · tap to redo';
+    if (S.idx >= S.queue.length - 1 && ex.mode === 'reps' && !(ex.modeConfig && ex.modeConfig.repsType === 'static' && S.phase === 'ready') && (S.phase === 'work' || S.phase === 'ready') && !S.running)
+      return 'Tap to finish';
     if (ex.mode === 'reps' && S.queue[S.idx].groupId && !isFinalInRound(S.idx) && (S.phase === 'work' || S.phase === 'ready') && !S.running)
       return 'Tap for next'; // no rest on non-final SS member
     if (ex.mode === 'timer' && S.phase === 'work') return effectiveRest(S.idx) > 0 ? 'Tap to rest' : 'Tap for next';

@@ -84,41 +84,45 @@ data.workouts.push(w);
   let t = await tiles();
   assert.deepStrictEqual(t.map(x => x.label), ['Squat', 'Broken demo', 'Photo curl', 'Plain press', 'Bike', 'Bike']);
   assert.deepStrictEqual(t.map(x => x.set), ['Set 1/1', 'Set 1/1', 'Set 1/1', 'Set 1/1', 'Interval 1/2', 'Interval 2/2']);
-  assert.ok(t.every(x => !x.nameInText));
+  assert.ok(t.every(x => x.nameInText));
   assert.deepStrictEqual(t.map(x => x.up), ['', '', '', '', '', '']);
   await p.waitForFunction(() => {
     const broken = [...document.querySelectorAll('.pl-ci')].find(e => e.getAttribute('aria-label') === 'Broken demo');
-    return broken && !broken.querySelector('img') && broken.querySelector('.pl-miss') && broken.querySelector('.pl-miss').textContent === 'No media available';
+    return broken && !broken.querySelector('img') && broken.querySelector('.pl-tile-name') && broken.querySelector('.pl-tile-name').textContent === 'Broken demo';
   });
   const fit = await p.evaluate(() => {
     const tile = document.querySelector('.pl-ci.cur');
+    const box = tile.querySelector('.pl-stillbox');
     const img = tile.querySelector('img');
     const set = tile.querySelector('span');
     const tb = tile.getBoundingClientRect();
+    const bb = box.getBoundingClientRect();
     const ib = img.getBoundingClientRect();
     const sb = set.getBoundingClientRect();
     const cs = getComputedStyle(img);
     return {
       cover: cs.objectFit,
-      radius: cs.borderRadius,
-      fills: ib.width >= tb.width - 2 && ib.height >= tb.height - 2,
+      still: Math.round(bb.width) + 'x' + Math.round(bb.height),
+      fills: ib.width >= bb.width - 2 && ib.height >= bb.height - 2,
       setAtBottom: Math.abs(sb.bottom - tb.bottom) <= 6,
-      ring: getComputedStyle(tile, '::after').boxShadow
+      ring: getComputedStyle(box).boxShadow
     };
   });
   assert.strictEqual(fit.cover, 'cover');
+  assert.strictEqual(fit.still, '60x60');
   assert.ok(fit.fills, JSON.stringify(fit));
   assert.ok(fit.setAtBottom, JSON.stringify(fit));
-  assert.ok(/rgb\(56, 189, 248\)/.test(fit.ring), fit.ring);
+  assert.ok(/rgb\(17, 24, 39\)/.test(fit.ring), fit.ring);
 
   await click('[data-p=primary]');
   t = await tiles();
-  assert.deepStrictEqual(t.map(x => x.up), ['', 'Up next', '', '', '', '']);
-  assert.strictEqual(await p.$eval('.pl-info .pl-name', e => e.textContent), 'Broken demo');
+  assert.deepStrictEqual(t.map(x => x.up), ['', '', '', '', '', '']);
+  assert.strictEqual(await p.$eval('.pl-info .pl-name', e => e.textContent), 'Squat');
 
   await click('[data-sel="1"]');
   assert.strictEqual(await p.$eval('.pl-media img', e => e.getAttribute('src')), 'https://cdn.example.test/exercises/360/miss.gif');
-  assert.strictEqual(await p.$eval('.pl-ci.cur .pl-miss', e => e.textContent), 'No media available');
+  assert.strictEqual(await p.$eval('.pl-ci.cur .pl-tile-name', e => e.textContent), 'Broken demo');
+  assert.strictEqual(await p.$('.pl-ci.cur img'), null);
   assert.strictEqual(await p.$('.pl-upnext'), null);
 
   await click('[data-sel="2"]');
@@ -127,8 +131,9 @@ data.workouts.push(w);
     return img && img.complete && img.naturalWidth > 0 && img.src.indexOf('blob:') === 0;
   });
   t = await tiles();
-  assert.strictEqual(t[3].up, 'Up next'); // next exercise in this superset round
-  assert.strictEqual(t[3].miss, 'No media available');
+  assert.strictEqual(t[3].up, '');
+  assert.strictEqual(t[3].miss, '');
+  assert.ok(t[3].nameInText);
   await click('[data-sel="0"]');
   await click('[data-sel="2"]');
   const warm = await p.$eval('.pl-ci.cur .pl-frame', e => e.innerHTML);
@@ -138,12 +143,12 @@ data.workouts.push(w);
   await click('[data-sel="3"]');
   assert.strictEqual(await p.$('.pl-upnext'), null); // end of the superset round
   assert.ok((await p.$eval('.pl-media', e => e.textContent)).includes('Exercise media coming soon'));
-  assert.strictEqual(await p.$eval('.pl-ci.cur .pl-miss', e => e.textContent), 'No media available');
+  assert.strictEqual(await p.$eval('.pl-ci.cur .pl-tile-name', e => e.textContent), 'Plain press');
   assert.strictEqual(await p.$eval('.pl-info .pl-name', e => e.textContent), 'Plain press');
 
   await click('[data-sel="4"]');
   t = await tiles();
-  assert.deepStrictEqual(t.map(x => x.up), ['', '', '', '', '', 'Up next']);
+  assert.deepStrictEqual(t.map(x => x.up), ['', '', '', '', '', '']);
   await click('[data-sel="5"]');
   assert.strictEqual(await p.$('.pl-upnext'), null); // last interval does not mark the missing successor
   const scrolled = await p.evaluate(() => {
