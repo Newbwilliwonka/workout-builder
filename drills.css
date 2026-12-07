@@ -1,0 +1,143 @@
+/* Speed Skills setup. Fields and switches use the exercise form.
+   The grid, lap list, tools, and sticky save bar live here. */
+#drill-setup{position:relative}
+#drill-setup.ex-form{
+  display:flex;flex-direction:column;min-height:calc(100dvh - 108px)
+}
+#drill-setup button,
+#drill-setup .drill-angle,
+#drill-setup .drill-lap-name,
+#drill-canvas{
+  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation
+}
+#drill-setup input,#drill-setup textarea{user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}
+#drill-setup.is-busy .drill-wait{
+  position:absolute;inset:0;z-index:4;display:flex;align-items:center;justify-content:center;
+  background:rgba(219,228,238,.55)
+}
+#drill-error{margin:12px 0 0}
+#drill-error[hidden]{display:none}
+.drill-canvas-wrap{
+  position:relative;width:100%;height:222px;margin-top:12px;
+  touch-action:none;background:#f8fafc;border:1px solid #8a94a3;border-radius:4px;overflow:hidden
+}
+#drill-canvas{width:100%;height:100%;display:block;touch-action:none}
+#drill-setup input{
+  height:44px;min-height:44px;border:1px solid #8a94a3;border-radius:4px;
+  font-size:16px;font-weight:400;color:#111827;scroll-margin-bottom:170px
+}
+#drill-setup input::placeholder{color:#6b7280;font-weight:400}
+#drill-setup input:focus{outline:none;border-color:#2563eb;box-shadow:0 0 0 4px rgba(37,99,235,.3)}
+#drill-setup input.is-empty{border-color:#b91c1c;box-shadow:none}
+#drill-error{color:#b91c1c;background:transparent;padding:0;font-size:14px;font-weight:600}
+#drill-fit{
+  position:absolute;top:8px;right:8px;z-index:2;display:inline-flex;align-items:center;gap:6px;
+  height:44px;min-height:44px;min-width:44px;padding:0 12px;border-radius:4px;border:1px solid #6b7280;
+  background:#fff;color:#111827;font-weight:700;font-size:15px;
+  box-shadow:0 1px 0 rgba(255,255,255,.65) inset,0 1px 2px rgba(17,24,39,.16),0 3px 6px rgba(17,24,39,.10)
+}
+#drill-fit svg{width:16px;height:16px;display:block}
+#drill-setup .drill-tools{width:100%;margin-top:12px}
+#drill-setup .drill-tools button{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:14px;font-weight:700
+}
+#drill-setup .drill-tools svg{width:22px;height:22px;display:block;flex:none}
+#drill-setup .drill-laps{margin-top:24px}
+#drill-setup .drill-lap-head,
+#drill-setup .drill-lap{
+  display:grid;grid-template-columns:64px 180px 98px;align-items:center;column-gap:0
+}
+#drill-setup .drill-lap-head{
+  margin:0 0 6px;height:auto;line-height:1.2;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#1f2937
+}
+#drill-setup .drill-lap-head span:nth-child(1),
+#drill-setup .drill-lap-head span:nth-child(2){text-align:left}
+#drill-setup .drill-lap-head span:nth-child(3){text-align:right}
+#drill-setup .drill-lap-group{
+  display:flex;flex-direction:column;gap:10px;padding:16px 0 20px;
+  border-bottom:1px solid rgba(17,24,39,.28)
+}
+#drill-setup .drill-lap-head + .drill-lap-group{padding-top:0}
+#drill-setup .drill-lap{height:44px;min-height:44px}
+#drill-setup .drill-lap-name{font-weight:800;font-size:16px;color:#111827}
+#drill-setup .drill-lap-dist{display:flex;align-items:center;gap:0;min-width:0}
+#drill-setup input.drill-dist{
+  width:56px;min-width:56px;max-width:56px;flex:0 0 56px;height:44px;min-height:44px;
+  padding:0 2px;text-align:center;font-weight:600;border-radius:4px 0 0 4px;border-right:0;font-variant-numeric:tabular-nums
+}
+#drill-setup .drill-lap-dist .seg.sq.seg-fit{
+  width:124px;min-width:124px;height:44px;flex:none;border-radius:0 4px 4px 0
+}
+#drill-setup .drill-lap-dist .seg.sq.seg-fit button{
+  flex:1 1 0;width:0;height:42px;padding:0;font-size:13px;font-weight:700
+}
+#drill-setup .drill-turn,
+#drill-setup .drill-finish{
+  width:90px;min-width:90px;height:44px;justify-self:end;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  padding:0 8px;border:1px solid #8a94a3;border-radius:4px;background:#fff;color:#111827;font-weight:800;font-size:16px
+}
+#drill-setup .drill-turn svg,#drill-setup .drill-finish svg,#drill-setup .drill-move svg{width:22px;height:22px;flex:none}
+#drill-setup .drill-finish{font-weight:700}
+#drill-setup .drill-event-row{display:grid;grid-template-columns:56px 8px 278px;align-items:center}
+#drill-setup .drill-move{
+  width:56px;height:44px;display:inline-flex;align-items:center;justify-content:center;
+  border:1px solid #8a94a3;border-radius:4px;background:#fff;color:#111827;padding:0
+}
+#drill-setup input.drill-event{width:278px;margin:0;height:44px;min-height:44px}
+#drill-setup .drill-lap-group.is-run{box-shadow:inset 3px 0 0 #2563eb}
+#drill-setup .drill-lap-group.is-run .drill-lap-name{color:#1d4ed8}
+#drill-replay{
+  position:absolute;left:8px;bottom:8px;z-index:2;width:44px;height:44px;min-width:44px;padding:0;
+  border:1px solid #6b7280;border-radius:4px;background:#fff;color:#111827;
+  display:inline-flex;align-items:center;justify-content:center
+}
+#drill-replay svg{width:20px;height:20px}
+#drill-replay[hidden]{display:none !important}
+.drill-stepper{
+  position:absolute;left:8px;bottom:8px;z-index:2;width:132px;height:44px;display:flex;align-items:center;
+  background:#fff;border:1px solid #6b7280;border-radius:4px;overflow:hidden
+}
+.drill-stepper[hidden]{display:none !important}
+.drill-stepper button{width:44px;height:44px;border:0;background:#fff;font-size:22px;color:#111827}
+.drill-stepper span{flex:1;text-align:center;font-size:14px;font-weight:700}
+.drill-sheet{position:fixed;inset:0;z-index:40;background:rgba(17,24,39,.45);display:flex;align-items:flex-end}
+.drill-sheet-card{width:100%;background:#fff;border-radius:12px 12px 0 0;padding:16px 24px calc(16px + env(safe-area-inset-bottom))}
+.drill-sheet-label{margin:8px 0 6px;font-size:13px;font-weight:700;color:#1f2937}
+.drill-sheet-seg{height:64px}
+.drill-sheet-seg button{height:62px;font-size:14px}
+.drill-sheet .pri{width:100%;height:48px;margin-top:16px}
+.drill-auto{display:block;font-size:11px;font-weight:700;color:#1d4ed8}
+.drill-sheet-seg button.on .drill-auto{color:#fff}
+.drill-sheet-seg button:disabled{color:#6b7280;background:#f3f4f6}
+#drill-setup .drill-savebar{
+  position:fixed;left:0;right:0;bottom:0;z-index:3;display:flex;align-items:center;gap:10px;margin:0;
+  box-sizing:border-box;height:73px;padding:12px 24px;
+  background:#eef2f7;border-top:1px solid #8a94a3;
+  box-shadow:0 -6px 6px rgba(17,24,39,.08)
+}
+#drill-setup .drill-savebar button{
+  flex:1;height:48px;min-height:48px;border-radius:4px;border:1px solid #6b7280;background:#fff;color:#111827;
+  font-size:16px;font-weight:700;
+  box-shadow:0 1px 0 rgba(255,255,255,.65) inset,0 1px 2px rgba(17,24,39,.16),0 3px 6px rgba(17,24,39,.10)
+}
+#drill-setup .drill-savebar button.pri{
+  background:#2563eb;color:#fff;border-color:#1d4ed8;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -3px 0 rgba(0,0,0,.28),0 2px 4px rgba(17,24,39,.35)
+}
+body.field-page main:has(#drill-setup.ex-form){padding-bottom:120px}
+body.field-page:has(#drill-setup.ex-form) #drill-setup input{scroll-margin-bottom:140px}
+@media (orientation:landscape) and (min-width:800px){
+  body:has(#drill-setup) main{max-width:1080px}
+  #drill-setup.ex-form{
+    display:grid;grid-template-columns:minmax(0,1.35fr) minmax(300px,.85fr);column-gap:16px;align-items:start;
+    min-height:0
+  }
+  .drill-canvas-wrap{grid-column:1;grid-row:1 / span 8;margin-top:0}
+  #drill-setup > label,
+  #drill-setup > .seg,
+  #drill-setup > input,
+  #drill-setup > .drill-laps,
+  #drill-setup > .drill-savebar,
+  #drill-error{grid-column:2}
+  #drill-setup .drill-savebar{position:static;margin-top:16px}
+}

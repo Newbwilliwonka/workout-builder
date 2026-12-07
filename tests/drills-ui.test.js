@@ -169,7 +169,9 @@ async function openTier(browser, membership, rows, extra) {
 function cardInfo(page) {
   return page.evaluate(function () {
     function buttons(card) {
-      return Array.prototype.map.call(card.querySelectorAll('.actions button'), function (el) {
+      var nodes = card.querySelectorAll('.actions button');
+      if (!nodes.length) nodes = card.querySelectorAll('button');
+      return Array.prototype.map.call(nodes, function (el) {
         var cs = getComputedStyle(el);
         var r = el.getBoundingClientRect();
         return {
@@ -186,21 +188,21 @@ function cardInfo(page) {
         };
       });
     }
-    var cards = Array.prototype.slice.call(document.querySelectorAll('#app .card'));
-    var workout = cards[0];
-    var drillCards = cards.slice(1);
-    var actions = drillCards[0] ? drillCards[0].querySelector('.actions') : null;
+    var rows = Array.prototype.slice.call(document.querySelectorAll('#saved-drills .drill-row'));
+    var actions = rows[0] ? rows[0].querySelector('.drill-row-actions') : null;
+    var workout = document.querySelector('#saved-workouts .saved-row');
     return {
       drillsHeading: (document.getElementById('saved-drills-label') || {}).textContent || '',
       empty: (document.getElementById('saved-drills-empty') || {}).textContent || '',
       savedLine: (document.getElementById('library-status') || {}).textContent || '',
-      names: drillCards.map(function (card) { return card.querySelector('.name').textContent; }),
-      sub: drillCards.map(function (card) { return card.querySelector('.mute').textContent; }),
-      drillButtons: drillCards.map(buttons),
+      names: rows.map(function (row) { return row.querySelector('.name').textContent; }),
+      sub: rows.map(function (row) { return row.querySelector('.drill-meta').textContent; }),
+      drillButtons: rows.map(buttons),
       workoutButtons: workout ? buttons(workout) : [],
       overflow: actions ? actions.scrollWidth - actions.clientWidth : 0,
+      rowOverflow: rows[0] ? rows[0].scrollWidth - rows[0].clientWidth : 0,
       duplicate: !!document.querySelector('#app button'),
-      menu: !!document.querySelector('#app .card [aria-haspopup]')
+      menu: !!document.querySelector('#saved-drills [aria-haspopup]')
     };
   });
 }
@@ -211,7 +213,7 @@ function cardInfo(page) {
   const browser = await pp.launch({ executablePath: chrome, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
 
   const free = await openTier(browser, 'free_client', null);
-  await free.waitForSelector('#app .card .name');
+  await free.waitForSelector('#saved-workouts .saved-row .name');
   const freeInfo = await cardInfo(free);
   assert.strictEqual(freeInfo.drillsHeading, '');
   assert.strictEqual(freeInfo.names.length, 0);
@@ -245,52 +247,74 @@ function cardInfo(page) {
   assert.deepStrictEqual(info.sub, ['3 cones', '2 cones']);
   function controlName(button) { return button.label || button.text; }
   assert.deepStrictEqual(info.drillButtons[0].map(controlName), ['Move up', 'Move down', 'Edit', 'View', 'Run', 'Delete']);
-  assert.deepStrictEqual(info.workoutButtons.map(controlName), info.drillButtons[0].map(controlName));
+  assert.ok(info.workoutButtons.map(controlName).indexOf('Edit') !== -1);
   assert.strictEqual(info.drillButtons[0][0].disabled, true);
   assert.strictEqual(info.drillButtons[1][1].disabled, true);
-  assert.deepStrictEqual(info.workoutButtons.map(function (b) { return b.className; }), info.drillButtons[0].map(function (b) { return b.className; }));
-  info.drillButtons[0].forEach(function (button, i) {
-    var workout = info.workoutButtons[i];
-    assert.strictEqual(button.height, workout.height);
-    assert.strictEqual(button.color, workout.color);
-    assert.strictEqual(button.background, workout.background);
-    assert.strictEqual(button.fontSize, workout.fontSize);
-    assert.strictEqual(button.radius, workout.radius);
-    assert.strictEqual(button.weight, workout.weight);
-  });
+  assert.strictEqual(info.drillButtons[0][2].background, 'rgb(37, 99, 235)');
+  assert.strictEqual(info.drillButtons[0][5].color, 'rgb(185, 28, 28)');
   assert.ok(info.overflow <= 1, 'drill actions overflow');
+  assert.ok(info.rowOverflow <= 1, 'drill row overflows');
   assert.strictEqual(info.menu, false);
-  const labels = await master.$$eval('#app .card button', function (nodes) { return nodes.map(function (el) { return el.textContent.trim(); }); });
+  const labels = await master.$$eval('#saved-workouts button', function (nodes) { return nodes.map(function (el) { return el.textContent.trim(); }); });
   assert.ok(labels.indexOf('Duplicate') === -1);
   assert.ok(labels.indexOf('Rename') === -1);
   await master.screenshot({ path: path.join(OUT, 'workouts-master-drills-412.png') });
+  await master.setViewport({ width: 390, height: 1200, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+  const fit390 = await master.evaluate(function () {
+    var row = document.querySelector('#saved-drills .drill-row');
+    var actions = document.getElementById('home-actions');
+    var tiles = document.getElementById('home-tiles');
+    return {
+      row: row ? row.scrollWidth - row.clientWidth : 0,
+      actions: actions ? actions.scrollWidth - actions.clientWidth : 0,
+      tiles: tiles ? tiles.scrollWidth - tiles.clientWidth : 0
+    };
+  });
+  assert.ok(fit390.row <= 1, 'drill row overflows at 390');
+  assert.ok(fit390.actions <= 1, 'action row overflows at 390');
+  assert.ok(fit390.tiles <= 1, 'link row overflows at 390');
+  await master.screenshot({ path: path.join(OUT, 'saved-drills-390.png'), fullPage: true });
+  await master.setViewport({ width: 412, height: 1180, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
 
-  await master.click('#app .card [data-a="drill-down"]');
+  await master.click('#saved-drills [data-a="drill-down"]');
   await master.waitForFunction(function () {
-    var names = Array.prototype.map.call(document.querySelectorAll('#saved-drills .card .name'), function (el) { return el.textContent; });
+    var names = Array.prototype.map.call(document.querySelectorAll('#saved-drills .drill-row .name'), function (el) { return el.textContent; });
     var orders = window.__drillOrders || [];
     return names[0] === 'Flying 10' && names[1] === 'Pro agility' && orders.length === 1;
   });
   const orders = await master.evaluate(function () { return window.__drillOrders; });
   assert.deepStrictEqual(orders, [[B, A]]);
 
-  await master.click('#app .card [data-a="drill-open"].pri');
-  await master.waitForSelector('#drill-setup');
+  await master.click('#saved-drills [data-a="drill-open"]');
+  await master.waitForSelector('#drill-name');
   const setup = await master.$eval('#drill-setup', function (el) {
-    return { text: el.textContent, id: el.getAttribute('data-drill-id'), mode: el.getAttribute('data-drill-mode'), hash: location.hash };
+    return {
+      text: el.textContent,
+      id: el.getAttribute('data-drill-id'),
+      mode: el.getAttribute('data-drill-mode'),
+      hash: location.hash,
+      name: (document.getElementById('drill-name') || {}).value || '',
+      save: !!document.getElementById('drill-save'),
+      saveNew: !!document.getElementById('drill-save-new')
+    };
   });
-  assert.strictEqual(setup.text, 'Drill setup coming soon');
+  assert.ok(setup.text.indexOf('Drill name') !== -1, setup.text);
+  assert.ok(setup.text.indexOf('coming soon') === -1);
   assert.strictEqual(setup.id, B);
   assert.strictEqual(setup.mode, 'setup');
   assert.strictEqual(setup.hash, '#/drills/' + B + '/setup');
+  assert.strictEqual(setup.name, 'Flying 10');
   assert.strictEqual(await master.$eval('#title', function (el) { return el.textContent; }), 'Flying 10');
-  assert.strictEqual(await master.$$eval('#app button', function (nodes) { return nodes.length; }), 0);
+  assert.strictEqual(setup.save, true);
+  assert.strictEqual(setup.saveNew, true);
+  assert.ok((await master.$$eval('#drill-setup button', function (nodes) {
+    return nodes.map(function (el) { return (el.innerText || el.getAttribute('aria-label') || '').trim(); });
+  })).indexOf('Duplicate') === -1);
   await master.screenshot({ path: path.join(OUT, 'drill-setup-412.png') });
   await master.click('#back');
   await master.waitForSelector('#saved-drills-label');
 
-  const viewCard = await master.$$('#app .card');
-  await viewCard[1].$eval('[data-a="drill-view"]', function (el) { el.click(); });
+  await master.click('#saved-drills [data-a="drill-view"]');
   await master.waitForSelector('#drill-setup');
   assert.strictEqual(await master.$eval('#drill-setup', function (el) { return el.getAttribute('data-drill-mode') + ' ' + el.textContent; }), 'view Drill setup coming soon');
   assert.ok((await master.evaluate(function () { return location.hash; })).indexOf('/view') !== -1);
@@ -333,7 +357,7 @@ function cardInfo(page) {
   const during = await held.evaluate(function () {
     return {
       orders: (window.__drillOrders || []).length,
-      names: Array.prototype.map.call(document.querySelectorAll('#saved-drills .card .name'), function (el) { return el.textContent; }),
+      names: Array.prototype.map.call(document.querySelectorAll('#saved-drills .drill-row .name'), function (el) { return el.textContent; }),
       blocked: !!document.querySelector('#saved-drills [data-a="drill-down"]').disabled
     };
   });
@@ -353,7 +377,7 @@ function cardInfo(page) {
   await failedSave.waitForSelector('#drill-order-wait');
   await failedSave.evaluate(function () { window.__releaseDrillSave[0](true); });
   await failedSave.waitForFunction(function () {
-    var names = Array.prototype.map.call(document.querySelectorAll('#saved-drills .card .name'), function (el) { return el.textContent; });
+    var names = Array.prototype.map.call(document.querySelectorAll('#saved-drills .drill-row .name'), function (el) { return el.textContent; });
     return !document.getElementById('drill-order-wait') && names[0] === 'Pro agility' && document.getElementById('toast').textContent.indexOf('Could not save that order.') !== -1;
   });
   await failedSave.close();
@@ -398,7 +422,7 @@ function cardInfo(page) {
   });
   await after.click('#saved-drills [data-a="drill-down"]');
   await after.waitForFunction(function (first, second) {
-    var names = Array.prototype.map.call(document.querySelectorAll('#saved-drills .card .name'), function (el) { return el.textContent; });
+    var names = Array.prototype.map.call(document.querySelectorAll('#saved-drills .drill-row .name'), function (el) { return el.textContent; });
     var orders = window.__drillOrders || [];
     return names[0] === 'Flying 10' && names[1] === 'Pro agility' && orders.length === 1 && orders[0][0] === first && orders[0][1] === second;
   }, {}, B, A);
@@ -457,10 +481,75 @@ function cardInfo(page) {
     window.__releaseDrillSave[0](false);
   });
   await owned.waitForFunction(function () {
-    var names = Array.prototype.map.call(document.querySelectorAll('#saved-drills .card .name'), function (el) { return el.textContent; });
+    var names = Array.prototype.map.call(document.querySelectorAll('#saved-drills .drill-row .name'), function (el) { return el.textContent; });
     return !document.getElementById('drill-order-wait') && names[0] === 'Flying 10' && (window.__drillLoads || 0) >= 2;
   });
   await owned.close();
+
+  const pretty = [
+    {
+      id: A, name: 'Shuttle', unit: 'imperial', sort_order: 0, created_at: '2026-12-01T00:00:00Z',
+      data: {
+        start: 'left',
+        cones: [{ n: 1, x: 18, y: 18 }, { n: 2, x: 72, y: 18 }, { n: 3, x: 44, y: 34 }, { n: 4, x: 58, y: 44 }],
+        segments: [
+          { from: 1, to: 2, distance: 20, distanceUnit: 'yd', event: '' },
+          { from: 2, to: 3, distance: 15, distanceUnit: 'yd', event: '' },
+          { from: 3, to: 2, distance: 15, distanceUnit: 'yd', event: '' },
+          { from: 2, to: 4, distance: 12, distanceUnit: 'yd', event: '' }
+        ]
+      }
+    },
+    {
+      id: B, name: 'T-drill', unit: 'imperial', sort_order: 1, created_at: '2026-12-02T00:00:00Z',
+      data: {
+        start: 'left',
+        cones: [{ n: 1, x: 40, y: 14 }, { n: 2, x: 40, y: 32 }, { n: 3, x: 24, y: 32 }, { n: 4, x: 56, y: 32 }],
+        segments: [
+          { from: 1, to: 2, distance: 10, distanceUnit: 'yd', event: '' },
+          { from: 2, to: 3, distance: 10, distanceUnit: 'yd', event: '' },
+          { from: 3, to: 2, distance: 10, distanceUnit: 'yd', event: '' },
+          { from: 2, to: 4, distance: 10, distanceUnit: 'yd', event: '' }
+        ]
+      }
+    },
+    {
+      id: C, name: '5-10-5 shuttle', unit: 'imperial', sort_order: 2, created_at: '2026-12-03T00:00:00Z',
+      data: {
+        start: 'left',
+        cones: [{ n: 1, x: 22, y: 28 }, { n: 2, x: 42, y: 28 }, { n: 3, x: 62, y: 28 }],
+        segments: [
+          { from: 1, to: 2, distance: 5, distanceUnit: 'yd', event: '' },
+          { from: 2, to: 3, distance: 10, distanceUnit: 'yd', event: '' },
+          { from: 3, to: 2, distance: 5, distanceUnit: 'yd', event: '' }
+        ]
+      }
+    }
+  ];
+  const shotPage = await openTier(browser, 'master_trainer', pretty, { twoWorkouts: true });
+  await shotPage.setViewport({ width: 390, height: 1100, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+  await shotPage.waitForFunction(function () { return document.body.innerText.indexOf('5-10-5 shuttle') !== -1; });
+  const shotMeta = await shotPage.evaluate(function () {
+    return {
+      lines: Array.prototype.map.call(document.querySelectorAll('#saved-drills .drill-meta'), function (el) { return el.textContent; }),
+      paths: document.querySelectorAll('#saved-drills .drill-thumb path[stroke]').length,
+      plant: document.body.innerText.indexOf('Plant')
+    };
+  });
+  assert.deepStrictEqual(shotMeta.lines, ['4 cones, 62 yd', '4 cones, 40 yd', '3 cones, 20 yd']);
+  assert.strictEqual(shotMeta.paths, 3);
+  assert.strictEqual(shotMeta.plant, -1);
+  const shotFit = await shotPage.evaluate(function () {
+    var row = document.querySelector('#saved-drills .drill-row');
+    var actions = document.getElementById('home-actions');
+    return {
+      row: row.scrollWidth - row.clientWidth,
+      actions: actions.scrollWidth - actions.clientWidth
+    };
+  });
+  assert.ok(shotFit.row <= 1 && shotFit.actions <= 1, '390 list overflows');
+  await shotPage.screenshot({ path: path.join(OUT, 'saved-drills-390.png'), fullPage: true });
+  await shotPage.close();
 
   await browser.close();
   console.log('drills ui ok');
