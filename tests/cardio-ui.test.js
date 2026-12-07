@@ -170,6 +170,26 @@ function fits(box) {
   await page.goto(URL + '#/play/' + workout.id);
   await page.reload();
   await page.waitForSelector('#cd-tap');
+  const cardioReady = await page.evaluate(function () {
+    var S = window.__wbPlayer;
+    var result = S.results[S.idx];
+    return {
+      phase: S.phase,
+      running: !!S.running,
+      tap: document.getElementById('cd-tap').textContent,
+      ro: document.getElementById('ro').textContent,
+      segments: (result.segments || []).length,
+      now: document.getElementById('cd-now').textContent
+    };
+  });
+  assert.strictEqual(cardioReady.phase, 'ready');
+  assert.strictEqual(cardioReady.running, false);
+  assert.strictEqual(cardioReady.tap, 'Tap to start');
+  assert.strictEqual(cardioReady.ro, '20:00');
+  assert.strictEqual(cardioReady.segments, 0);
+  assert.strictEqual(cardioReady.now, '0:00');
+  await page.click('#cd-tap');
+  await page.waitForFunction(function () { return document.getElementById('cd-tap').textContent === 'Tap to pause' && window.__wbPlayer.running && window.__wbPlayer.phase === 'work'; });
   await page.evaluate(function () {
     var orig = performance.now.bind(performance);
     var offset = window.__wbClockOffset || 0;
