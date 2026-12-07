@@ -178,7 +178,8 @@ const data = M.emptyData(); data.workouts.push(w);
   assert.strictEqual(s.idx, 4); assert.strictEqual(s.name, 'Bike sprints');
   // intervals: ready shows mm:ss; carousel says Interval; Start -> 5s standoff -> auto-run all intervals -> stop
   assert.ok(!/Interval \d+ of|Set \d+ of/.test(await p.$eval('.pl-info', e => e.textContent)));
-  assert.ok((await p.$eval('.pl-th', e => e.textContent)).includes('interval 1 of 2'));
+  assert.ok((await p.$eval('.pl-th', e => e.textContent)).includes('1 of 2'));
+  assert.ok((await p.$eval('.pl-th', e => e.textContent)).indexOf('Log') === -1);
   assert.strictEqual(await p.$eval('.pl-chip', e => e.textContent), 'Interval');
   await p.screenshot({ path: '/workspace/player-v2.png' });
   assert.strictEqual((await st()).ro, '0:20'); assert.strictEqual(await p.$$eval('.pl-ci', a => a[5].querySelector('span').textContent), 'Interval 2/2');
@@ -196,7 +197,8 @@ const data = M.emptyData(); data.workouts.push(w);
   await adv(10000); s = await st(); assert.strictEqual(s.idx, 5); assert.strictEqual(s.phase, 'work'); // auto-advanced, no tap
   assert.strictEqual(await p.$('.pl-upnext'), null); // last interval: the following exercise is a different one, so no Up next
   assert.ok(s.results[4].logged); assert.strictEqual(s.results[4].reps, 14);
-  assert.ok((await p.$eval('.pl-th', e => e.textContent)).includes('interval 2 of 2'));
+  assert.ok((await p.$eval('.pl-th', e => e.textContent)).includes('2 of 2'));
+  assert.ok((await p.$eval('.pl-th', e => e.textContent)).indexOf('Log') === -1);
   assert.ok(!/Interval \d+ of/.test(await p.$eval('.pl-info', e => e.textContent)));
   await adv(20100); s = await st(); assert.strictEqual(s.idx, 6); assert.ok(s.results[5].logged); assert.strictEqual(s.name, 'Jump rope');
   await adv(15000); s = await st(); assert.strictEqual(s.phase, 'ready'); assert.strictEqual(s.ro, '0:10'); // next interval exercise does NOT auto-start
