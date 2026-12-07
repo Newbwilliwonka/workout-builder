@@ -107,10 +107,10 @@ fs.writeFileSync(fileB, pngB);
   }
   async function clickCard(name, action) {
     await p.waitForFunction(function (name) {
-      return Array.prototype.some.call(document.querySelectorAll('.card .name'), function (n) { return n.textContent === name; });
+      return Array.prototype.some.call(document.querySelectorAll('.saved-row .name, .card .name'), function (n) { return n.textContent === name; });
     }, {}, name);
     await p.evaluate(function (name, action) {
-      var cards = Array.prototype.slice.call(document.querySelectorAll('.card'));
+      var cards = Array.prototype.slice.call(document.querySelectorAll('.saved-row, .card'));
       var card = cards.filter(function (c) {
         var n = c.querySelector('.name');
         return n && n.textContent === name;
@@ -258,13 +258,13 @@ fs.writeFileSync(fileB, pngB);
   await p.waitForSelector('[data-a=new]');
   await clickCard('Original', 'del');
   await p.waitForFunction(function () {
-    return !Array.prototype.some.call(document.querySelectorAll('.card .name'), function (n) { return n.textContent === 'Original'; });
+    return !Array.prototype.some.call(document.querySelectorAll('.saved-row .name, .card .name'), function (n) { return n.textContent === 'Original'; });
   });
   await wait(200);
   assert.strictEqual(await idbSize(originalKey), pngB.length, 'deleting one workout keeps an image another workout still uses');
   await clickCard('Shares image', 'del');
   await p.waitForFunction(function () {
-    return !Array.prototype.some.call(document.querySelectorAll('.card .name'), function (n) { return n.textContent === 'Shares image'; });
+    return !Array.prototype.some.call(document.querySelectorAll('.saved-row .name, .card .name'), function (n) { return n.textContent === 'Shares image'; });
   });
   assert.strictEqual(await waitIdb(originalKey, 0), 0, 'deleting the last workout removes its image');
 

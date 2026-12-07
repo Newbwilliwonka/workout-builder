@@ -176,7 +176,10 @@ async function shot(page, name) {
   await trainerOnly.waitForSelector('#circuits-open');
   await trainerOnly.click('#circuits-open');
   await trainerOnly.waitForSelector('#level-note');
-  assert.ok((await trainerOnly.$eval('#level-note', function (el) { return el.textContent; })).indexOf('Your plan can:') !== -1);
+  const trainerNote = await trainerOnly.$eval('#level-note', function (el) { return el.textContent; });
+  assert.ok(trainerNote.indexOf('Your plan: Trainer') !== -1, trainerNote);
+  assert.ok(trainerNote.indexOf('Upgrade to Master Trainer to unlock the tools marked Master Trainer below.') !== -1, trainerNote);
+  assert.strictEqual(trainerNote.indexOf('Your plan can:'), -1);
   assert.strictEqual(await trainerOnly.$('#circuit-new'), null);
   await trainerOnly.click('#level-upgrade');
   await trainerOnly.waitForFunction(function () { return location.hash === '#/subscriptions'; });
@@ -224,8 +227,10 @@ async function shot(page, name) {
   });
   assert.deepStrictEqual(home, { text: 'Circuits', tier: 'Master Trainer', action: 'circuits', type: 'button' });
   assert.deepStrictEqual(await page.$$eval('#home-tiles button', function (nodes) { return nodes.map(function (el) { return el.id; }); }), ['circuits-open', 'speed-skills-open']);
-  assert.strictEqual(await page.$eval('#calendar-open', function (el) { return el.parentElement.id; }), 'home-actions');
-  assert.strictEqual(await page.$eval('#send-nav', function (el) { return el.parentElement.id; }), 'home-actions');
+  assert.strictEqual(await page.$eval('#calendar-open', function (el) { return el.closest('#home-actions').id; }), 'home-actions');
+  assert.strictEqual(await page.$eval('#send-nav', function (el) { return el.closest('#home-actions').id; }), 'home-actions');
+  assert.strictEqual(await page.$eval('#new-workout', function (el) { return el.parentElement.className; }), 'home-bundle');
+  assert.strictEqual(await page.$eval('#calendar-open', function (el) { return el.parentElement.className; }), 'home-bundle-rest');
   const tileTouch = await page.evaluate(function () { return getComputedStyle(document.body).touchAction; });
   assert.notStrictEqual(tileTouch, 'none');
   await shot(page, 'home-after.png');

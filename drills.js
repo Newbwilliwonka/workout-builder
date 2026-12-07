@@ -1,0 +1,1630 @@
+/* Speed Skills drill setup. Phone upright: name, units, a 122 by 55 grid,
+   numbered cones, and one row per path including a revisit.
+   Browser: window.WBDrills. Loaded only on the setup route. */
+(function (root) {
+  'use strict';
+
+  var G = null;
+  var ctx = null;
+  var draft = null;
+  var originalName = '';
+  var editingId = '';
+  var preferCones = false;
+  var busy = false;
+  var life = 0;
+  var cam = null;
+  var observer = null;
+  var pointers = {};
+  var active = null;
+  var pinch = null;
+  var pinched = false;
+  var dragging = 0;
+  var layoutTries = 0;
+  var startMark = null;
+  var lastRoute = [];
+  var runPlan = null;
+  var playing = false;
+  var holdDot = '';
+  var playRaf = 0;
+  var playWait = 0;
+  var dotLap = -1;
+  var dotU = 0;
+  var stepLap = -1;
+  var sheetLap = -1;
+  var CONE = '#ea580c';
+  var PATH = '#2563eb';
+  var INK = '#111827';
+
+  function math() {
+    G = root.WBDrillMath || G;
+    return G;
+  }
+  function esc(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function trim(value) {
+    return String(value == null ? '' : value).replace(/^\s+|\s+$/g, '');
+  }
+  function finite(value) {
+    return typeof value === 'number' && isFinite(value);
+  }
+  function spin(label) {
+    return root.WBSpinner ? WBSpinner.html({ label: label || 'Saving' }) : '';
+  }
+  function coneByN(n) {
+    var i;
+    var list = draft && draft.cones || [];
+    for (i = 0; i < list.length; i++) if (list[i].n === n) return list[i];
+    return null;
+  }
+  function nextNumber() {
+    var n = 0;
+    (draft.cones || []).forEach(function (cone) { if (cone.n > n) n = cone.n; });
+    return n + 1;
+  }
+  function pathEnd() {
+    if (!draft || !draft.segments.length) {
+      return draft && draft.cones.length ? draft.cones[0].n : 0;
+    }
+    return draft.segments[draft.segments.length - 1].to;
+  }
+  function pathPoints() {
+    if (!draft || !draft.segments.length) return [];
+    var first = coneByN(draft.segments[0].from);
+    if (!first) return null;
+    var pts = [first];
+    var i;
+    for (i = 0; i < draft.segments.length; i++) {
+      var next = coneByN(draft.segments[i].to);
+      if (!next) return null;
+      pts.push(next);
+    }
+    return pts;
+  }
+  function currentTurns() {
+    var empty = (draft.segments || []).map(function () { return { degrees: 0, side: null }; });
+    var pts = pathPoints();
+    if (!pts || pts.length < 3) return empty;
+    var sides = math().turnSides(pts, draft.start);
+    return draft.segments.map(function (seg, i) {
+      if (i === 0) return { degrees: 0, side: null };
+      return sides[i - 1] || { degrees: null, side: null };
+    });
+  }
+  function degreeLabel(degrees) {
+    if (degrees == null) return '';
+    return Math.round(degrees) + '°';
+  }
+  function angleText(index, turn) {
+    if (index === 0 || !turn || turn.degrees == null) return '–';
+    return degreeLabel(turn.degrees);
+  }
+  function defaultUnit() {
+    return draft && draft.unit === 'metric' ? 'm' : 'yd';
+  }
+  function parseDistance(text) {
+    var raw = trim(text);
+    if (!/^(0|[1-9][0-9]{0,6})(\.[0-9]{1,6})?$/.test(raw)) return null;
+    var n = Number(raw);
+    if (!(n > 0) || n > 10000) return null;
+    return n;
+  }
+  function formatNum(n) {
+    if (!finite(n)) return '';
+    return String(Math.round(n * 1000) / 1000);
+  }
+  function gridCaption() {
+    if (!draft || draft.unit !== 'metric') return '122 × 55 yd';
+    var box = math().grid('m');
+    function one(n) { return String(Math.round(n * 10) / 10); }
+    return one(box.length) + ' × ' + one(box.width) + ' m';
+  }
+  function clampToField(x, y) {
+    var box = math().bounds();
+    var cx = Math.min(box.maxX, Math.max(box.minX, x));
+    var cy = Math.min(box.maxY, Math.max(box.minY, y));
+    return { x: Math.round(cx * 1000000) / 1000000, y: Math.round(cy * 1000000) / 1000000 };
+  }
+  function blank() {
+    return { name: '', unit: 'imperial', start: 'right', cones: [], segments: [], error: '' };
+  }
+  function fromRow(row) {
+    var data = row && row.data || {};
+    var unit = row && row.unit === 'metric' ? 'metric' : 'imperial';
+    var raw = Array.isArray(data.cones) ? data.cones : [];
+    var cones = raw.map(function (cone, i) {
+      var n = cone && finite(cone.n) ? cone.n : i + 1;
+      var x = cone && finite(cone.x) ? cone.x : 24 + i * 14;
+      var y = cone && finite(cone.y) ? cone.y : 27.5;
+      var spot = clampToField(x, y);
+      return { n: n, x: spot.x, y: spot.y };
+    });
+    var segments = (Array.isArray(data.segments) ? data.segments : []).map(function (seg) {
+      var unitName = seg && (seg.distanceUnit === 'ft' || seg.distanceUnit === 'm' || seg.distanceUnit === 'yd')
+        ? seg.distanceUnit
+        : (unit === 'metric' ? 'm' : 'yd');
+      var move = seg && (seg.move === 'shuffle' || seg.move === 'backpedal') ? seg.move : 'sprint';
+      var turnChoice = seg && (seg.turn === 'left' || seg.turn === 'right' || seg.turn === 'back') ? seg.turn : 'auto';
+      return {
+        from: seg.from,
+        to: seg.to,
+        distanceText: seg && seg.distance != null ? String(seg.distance) : '',
+        distanceUnit: unitName,
+        event: seg && seg.event ? String(seg.event) : '',
+        move: move,
+        turnChoice: turnChoice,
+        bad: false
+      };
+    });
+    var start = data.start === 'left' || data.start === 'right'
+      ? data.start
+      : math().startFromSegments(data.segments);
+    return { name: row && row.name ? String(row.name) : '', unit: unit, start: start, cones: cones, segments: segments, error: '' };
+  }
+
+  function canvasEl() { return document.getElementById('drill-canvas'); }
+  function yardToScreen(x, y) {
+    return {
+      x: cam.originX + x * cam.pxPerYard,
+      y: cam.originY + (math().GRID_WIDTH_YD - y) * cam.pxPerYard
+    };
+  }
+  function screenToYard(sx, sy) {
+    return {
+      x: (sx - cam.originX) / cam.pxPerYard,
+      y: math().GRID_WIDTH_YD - (sy - cam.originY) / cam.pxPerYard
+    };
+  }
+  function fieldPx() {
+    var canvas = canvasEl();
+    var w = canvas ? canvas.clientWidth : 0;
+    var h = canvas ? canvas.clientHeight : 0;
+    var fit = math().scale(Math.max(1, w), Math.max(1, h));
+    return fit ? fit.pxPerYard : 2;
+  }
+  function fitField() {
+    var canvas = canvasEl();
+    if (!canvas || !cam) return;
+    var w = canvas.clientWidth;
+    var h = canvas.clientHeight;
+    var fit = math().scale(Math.max(1, w), Math.max(1, h));
+    if (!fit) return;
+    cam.pxPerYard = fit.pxPerYard;
+    // Grid sits on the top and left edges of the panel. Extra space stays at the bottom or right.
+    cam.originX = 0;
+    cam.originY = 0;
+  }
+  function fitCones() {
+    if (!draft || !draft.cones.length) return fitField();
+    var canvas = canvasEl();
+    if (!canvas || !cam) return;
+    var minX = Infinity;
+    var maxX = -Infinity;
+    var minY = Infinity;
+    var maxY = -Infinity;
+    draft.cones.forEach(function (cone) {
+      minX = Math.min(minX, cone.x);
+      maxX = Math.max(maxX, cone.x);
+      minY = Math.min(minY, cone.y);
+      maxY = Math.max(maxY, cone.y);
+    });
+    var span = Math.max(maxX - minX, maxY - minY, 8);
+    var pad = Math.max(4, span * 0.28);
+    var x0 = minX - pad;
+    var x1 = maxX + pad;
+    var y0 = minY - pad;
+    var y1 = maxY + pad;
+    var w = canvas.clientWidth;
+    var h = canvas.clientHeight;
+    function apply(ax, ay, bx, by) {
+      var worldW = Math.max(bx - ax, 1);
+      var worldH = Math.max(by - ay, 1);
+      var margin = 40;
+      var px = Math.min((w - margin * 2) / worldW, (h - margin * 2) / worldH);
+      if (!isFinite(px) || px <= 0) return false;
+      cam.pxPerYard = px;
+      var cx = (ax + bx) / 2;
+      var cy = (ay + by) / 2;
+      cam.originX = w / 2 - cx * px;
+      cam.originY = h / 2 - (math().GRID_WIDTH_YD - cy) * px;
+      return px;
+    }
+    if (!apply(x0, y0, x1, y1)) return fitField();
+    // The cone pad sets the closest zoom. Later passes only enlarge the
+    // frame, so the grid square (1 yard above 4 px/yard, otherwise 5) cannot
+    // get finer and the dot placement stays put.
+    var floorPx = cam.pxPerYard;
+    function enlarge(nx0, ny0, nx1, ny1) {
+      if (nx0 > x0) nx0 = x0;
+      if (ny0 > y0) ny0 = y0;
+      if (nx1 < x1) nx1 = x1;
+      if (ny1 < y1) ny1 = y1;
+      var prev = cam.pxPerYard;
+      var px = apply(nx0, ny0, nx1, ny1);
+      if (!px) return false;
+      // Zooming out across 4 px/yard would switch a 1-yard square to 5.
+      if (floorPx >= 4 && px < 4) {
+        apply(x0, y0, x1, y1);
+        return false;
+      }
+      if (px > prev + 0.001) {
+        apply(x0, y0, x1, y1);
+        return false;
+      }
+      x0 = nx0;
+      y0 = ny0;
+      x1 = nx1;
+      y1 = ny1;
+      return true;
+    }
+    // Pull dots, full flags, cone bodies, and numbers into the frame. Only
+    // grow, and only by the overflow, same as the cone-pad fit.
+    function pullContent() {
+      var plan = buildPlan(true);
+      if (!plan) return false;
+      var slop = 8 / cam.pxPerYard;
+      var nx0 = x0;
+      var ny0 = y0;
+      var nx1 = x1;
+      var ny1 = y1;
+      var grew = false;
+      function pull(sx, sy) {
+        var yrd = screenToYard(sx, sy);
+        if (yrd.x - slop < nx0) { nx0 = yrd.x - slop; grew = true; }
+        if (yrd.x + slop > nx1) { nx1 = yrd.x + slop; grew = true; }
+        if (yrd.y - slop < ny0) { ny0 = yrd.y - slop; grew = true; }
+        if (yrd.y + slop > ny1) { ny1 = yrd.y + slop; grew = true; }
+      }
+      function pullRect(rect) {
+        if (!rect) return;
+        pull(rect.left, rect.top);
+        pull(rect.right, rect.bottom);
+        pull(rect.left, rect.bottom);
+        pull(rect.right, rect.top);
+      }
+      function pullDot(p) {
+        if (!p) return;
+        pull(p.x - 8, p.y - 8);
+        pull(p.x + 8, p.y + 8);
+        pull(p.x - 8, p.y + 8);
+        pull(p.x + 8, p.y - 8);
+      }
+      function pullFlag(flag) {
+        if (!flag) return;
+        // The pole base stays in frame. The cloth is only a grid square, so
+        // it must not pull the field border into the middle of the map.
+        pull(flag.x, flag.y);
+      }
+      draft.cones.forEach(function (cone) { pullRect(coneScreenRect(cone)); });
+      pullDot(plan.start);
+      pullDot(plan.finish);
+      pullFlag(plan.startFlag);
+      pullFlag(plan.finishFlag);
+      if (!grew) return false;
+      return enlarge(nx0, ny0, nx1, ny1);
+    }
+    pullContent();
+    // If a cone, number, dot, or flag would touch the canvas edge or sit
+    // under Fit, play, the scale bar, or the size label, pad that side.
+    // Padding zooms out. It never zooms in.
+    var pass;
+    for (pass = 0; pass < 6; pass++) {
+      var blocks = contentScreenRects();
+      var limit = overlayLimits(w, h, cam.pxPerYard);
+      var nx0 = x0;
+      var ny0 = y0;
+      var nx1 = x1;
+      var ny1 = y1;
+      var grew = false;
+      function pad(side, pixels) {
+        if (pixels <= 0.5) return;
+        var yards = (pixels + 4) / cam.pxPerYard * 2;
+        if (side === 'west') nx0 -= yards;
+        else if (side === 'east') nx1 += yards;
+        else if (side === 'south') ny0 -= yards;
+        else if (side === 'north') ny1 += yards;
+        grew = true;
+      }
+      blocks.forEach(function (rect) {
+        limit.blocks.forEach(function (block) {
+          var overlaps = rect.right > block.x0 && rect.left < block.x1 &&
+            rect.bottom > block.y0 && rect.top < block.y1;
+          if (!overlaps) return;
+          if (block.east) pad('east', rect.right - block.x0);
+          if (block.west) pad('west', block.x1 - rect.left);
+          if (block.north) pad('north', block.y1 - rect.top);
+          if (block.south) pad('south', rect.bottom - block.y0);
+        });
+      });
+      if (!grew || !enlarge(nx0, ny0, nx1, ny1)) break;
+    }
+  }
+  function numberWidth(n) {
+    var canvas = canvasEl();
+    var ctx2 = canvas && canvas.getContext('2d');
+    if (ctx2) {
+      ctx2.font = '700 13px system-ui, sans-serif';
+      var measured = ctx2.measureText(String(n)).width;
+      if (measured > 0) return measured;
+    }
+    return Math.max(1, String(n).length) * 8;
+  }
+  function labelForCone(cone, anchor) {
+    var pts = pathPoints();
+    var screen = [];
+    if (pts && pts.length > 1) {
+      var i;
+      for (i = 0; i < pts.length; i++) {
+        var s = yardToScreen(pts[i].x, pts[i].y);
+        screen.push({ n: pts[i].n, x: s.x, y: s.y });
+      }
+    }
+    var dir = math().labelDirs(screen)[cone.n] || { x: 1, y: 0 };
+    return math().coneLabelAt(anchor, dir, numberWidth(cone.n));
+  }
+  function coneScreenRect(cone) {
+    var p = yardToScreen(cone.x, cone.y);
+    var shape = math().coneShape();
+    var label = labelForCone(cone, p);
+    var textW = numberWidth(cone.n);
+    var textH = 14;
+    return {
+      left: Math.min(p.x - shape.half, label.x - textW / 2),
+      right: Math.max(p.x + shape.half, label.x + textW / 2),
+      top: Math.min(p.y - shape.tip, label.y - textH / 2),
+      bottom: Math.max(p.y + shape.base, label.y + textH / 2)
+    };
+  }
+  function contentScreenRects() {
+    var rects = [];
+    draft.cones.forEach(function (cone) { rects.push(coneScreenRect(cone)); });
+    var plan = buildPlan(true);
+    if (!plan) return rects;
+    function addDot(p) {
+      if (!p) return;
+      rects.push({ left: p.x - 8, right: p.x + 8, top: p.y - 8, bottom: p.y + 8 });
+    }
+    addDot(plan.start);
+    addDot(plan.finish);
+    function addFlag(flag) {
+      if (!flag) return;
+      var box = math().flagBox(flag);
+      rects.push({ left: box.left, right: box.right, top: box.top, bottom: box.bottom });
+    }
+    addFlag(plan.startFlag);
+    addFlag(plan.finishFlag);
+    return rects;
+  }
+  // Screen limits. Corner controls push the safe box in on that corner's sides.
+  function overlayLimits(w, h, px) {
+    var edge = 8;
+    var blocks = [
+      { x0: w - 8 - 76 - 4, y0: 0, x1: w, y1: 8 + 44 + 4, east: true, north: true },
+      { x0: 0, y0: h - 8 - 44 - 4, x1: 8 + (reducedMotion() ? 132 : 44) + 4, y1: h, west: true, south: true },
+      { x0: w - 100, y0: h - 28, x1: w, y1: h, east: true, south: true }
+    ];
+    var bar = scaleBarBox(w, px);
+    if (bar) blocks.push({ x0: 0, y0: 0, x1: bar.right, y1: bar.bottom, west: true, north: true });
+    return { left: edge, top: edge, right: w - edge, bottom: h - edge, blocks: blocks };
+  }
+  function secondCone() {
+    if (!draft) return null;
+    if (draft.segments.length) return coneByN(draft.segments[0].to);
+    return draft.cones.length > 1 ? draft.cones[1] : null;
+  }
+  function startScreen() {
+    if (startMark) return startMark;
+    return placeFlag();
+  }
+  function sideFromPoint(sx, sy) {
+    if (!draft || !draft.cones.length) return draft ? draft.start : 'left';
+    var c1 = draft.cones[0];
+    var c2 = secondCone();
+    var base = yardToScreen(c1.x, c1.y);
+    var dirx = 1;
+    var diry = 0;
+    if (c2) {
+      var next = yardToScreen(c2.x, c2.y);
+      dirx = next.x - base.x;
+      diry = next.y - base.y;
+    }
+    var picked = math().sideOfRun(dirx, diry, sx - base.x, sy - base.y);
+    if (!picked) return draft.start;
+    return picked;
+  }
+  function hitCone(sx, sy) {
+    var best = null;
+    var bestD = 22;
+    (draft.cones || []).forEach(function (cone) {
+      var p = yardToScreen(cone.x, cone.y);
+      var d = Math.max(Math.abs(p.x - sx), Math.abs(p.y - sy));
+      if (d <= bestD) {
+        best = cone;
+        bestD = d;
+      }
+    });
+    return best;
+  }
+
+  function drawGrid(ctx2, w, h) {
+    ctx2.clearRect(0, 0, w, h);
+    ctx2.fillStyle = '#f8fafc';
+    ctx2.fillRect(0, 0, w, h);
+    var origin = yardToScreen(0, math().GRID_WIDTH_YD);
+    var far = yardToScreen(math().GRID_LENGTH_YD, 0);
+    var left = Math.min(origin.x, far.x);
+    var top = Math.min(origin.y, far.y);
+    var gw = Math.abs(far.x - origin.x);
+    var gh = Math.abs(far.y - origin.y);
+    ctx2.save();
+    ctx2.beginPath();
+    ctx2.rect(left, top, gw, gh);
+    ctx2.clip();
+    var fine = cam.pxPerYard >= 4;
+    var x;
+    var y;
+    function vline(at, style, width) {
+      var p = yardToScreen(at, 0);
+      var q = yardToScreen(at, math().GRID_WIDTH_YD);
+      ctx2.beginPath();
+      ctx2.strokeStyle = style;
+      ctx2.lineWidth = width;
+      ctx2.moveTo(p.x + 0.5, p.y);
+      ctx2.lineTo(q.x + 0.5, q.y);
+      ctx2.stroke();
+    }
+    function hline(at, style, width) {
+      var p2 = yardToScreen(0, at);
+      var q2 = yardToScreen(math().GRID_LENGTH_YD, at);
+      ctx2.beginPath();
+      ctx2.strokeStyle = style;
+      ctx2.lineWidth = width;
+      ctx2.moveTo(p2.x, p2.y + 0.5);
+      ctx2.lineTo(q2.x, q2.y + 0.5);
+      ctx2.stroke();
+    }
+    if (fine) {
+      for (x = 0; x <= math().GRID_LENGTH_YD; x += 1) vline(x, '#e7eef5', 1);
+      for (y = 0; y <= math().GRID_WIDTH_YD; y += 1) hline(y, '#e7eef5', 1);
+    }
+    for (x = 0; x <= math().GRID_LENGTH_YD; x += 5) vline(x, '#d5dee8', 1);
+    for (y = 0; y <= math().GRID_WIDTH_YD; y += 5) hline(y, '#d5dee8', 1);
+    ctx2.restore();
+    ctx2.strokeStyle = '#334155';
+    ctx2.lineWidth = 1;
+    ctx2.strokeRect(left + 0.5, top + 0.5, Math.max(0, gw - 1), Math.max(0, gh - 1));
+  }
+  function drawArrow(ctx2, a, b) {
+    var dx = b.x - a.x;
+    var dy = b.y - a.y;
+    var len = Math.hypot(dx, dy);
+    if (len < 28) return;
+    var ux = dx / len;
+    var uy = dy / len;
+    var x = a.x + dx * 0.78;
+    var y = a.y + dy * 0.78;
+    ctx2.beginPath();
+    ctx2.fillStyle = PATH;
+    ctx2.moveTo(x + ux * 7, y + uy * 7);
+    ctx2.lineTo(x - ux * 5 + uy * 4.5, y - uy * 5 - ux * 4.5);
+    ctx2.lineTo(x - ux * 5 - uy * 4.5, y - uy * 5 + ux * 4.5);
+    ctx2.closePath();
+    ctx2.fill();
+  }
+  function drawMapFlag(ctx2, flag, checker) {
+    var sq = math().iconSize();
+    var ax = isFinite(flag.ax) ? flag.ax : 0;
+    var ay = isFinite(flag.ay) ? flag.ay : -1;
+    var len = Math.hypot(ax, ay) || 1;
+    ax /= len;
+    ay /= len;
+    var fly = flag.side < 0 || flag.pennant < 0 ? -1 : 1;
+    var px = -ay * fly;
+    var py = ax * fly;
+    ctx2.save();
+    ctx2.translate(flag.x, flag.y);
+    ctx2.transform(ax, ay, px, py, 0, 0);
+    ctx2.strokeStyle = '#111827';
+    ctx2.lineWidth = sq * 0.06;
+    ctx2.lineCap = 'butt';
+    ctx2.beginPath();
+    ctx2.moveTo(0, 0);
+    ctx2.lineTo(sq * 1.25, 0);
+    ctx2.stroke();
+    var stem = sq * 0.25;
+    if (!checker) {
+      ctx2.fillStyle = '#15803d';
+      ctx2.fillRect(stem, 0, sq, sq);
+    } else {
+      var cell = sq / 4;
+      var r;
+      var c;
+      for (r = 0; r < 4; r++) {
+        for (c = 0; c < 4; c++) {
+          ctx2.fillStyle = (r + c) % 2 ? '#ffffff' : '#111827';
+          ctx2.fillRect(stem + c * cell, r * cell, cell, cell);
+        }
+      }
+    }
+    ctx2.strokeRect(stem, 0, sq, sq);
+    ctx2.restore();
+  }
+  // The 5-yard bar is always drawn at its true length. The label sits beside
+  // it with a fixed gap, so a short bar never runs into the words or into Fit.
+  function scaleBarBox(w, pxPerYard) {
+    if (!(pxPerYard > 0) || !(w > 0)) return null;
+    var length = pxPerYard * (draft && draft.unit === 'metric' ? (5 / 0.9144) : 5);
+    if (!(length > 0)) return null;
+    var label = draft && draft.unit === 'metric' ? '5 m' : '5 yd';
+    var canvas = canvasEl();
+    var ctx2 = canvas && canvas.getContext('2d');
+    var labelW = 28;
+    if (ctx2) {
+      ctx2.save();
+      ctx2.font = '600 12px system-ui, sans-serif';
+      var measured = ctx2.measureText(label).width;
+      ctx2.restore();
+      if (measured > 0) labelW = measured;
+    }
+    var x = 10;
+    var gap = 10;
+    var labelX = x + length + gap;
+    var fitLeft = w - 8 - 76 - 8;
+    if (labelX + labelW > fitLeft) return null;
+    return {
+      length: length,
+      label: label,
+      x: x,
+      labelX: labelX,
+      labelW: labelW,
+      right: Math.ceil(labelX + labelW + 6),
+      bottom: 28
+    };
+  }
+  function drawFieldChrome(ctx2, w, h) {
+    var bar = scaleBarBox(w, cam.pxPerYard);
+    ctx2.save();
+    ctx2.fillStyle = '#1f2937';
+    ctx2.strokeStyle = '#1f2937';
+    ctx2.lineWidth = 1.5;
+    ctx2.lineCap = 'butt';
+    ctx2.font = '600 12px system-ui, sans-serif';
+    if (bar) {
+      var x1 = bar.x + bar.length;
+      ctx2.beginPath();
+      ctx2.moveTo(bar.x, 16);
+      ctx2.lineTo(x1, 16);
+      ctx2.moveTo(bar.x, 12);
+      ctx2.lineTo(bar.x, 20);
+      ctx2.moveTo(x1, 12);
+      ctx2.lineTo(x1, 20);
+      ctx2.stroke();
+      ctx2.textAlign = 'left';
+      ctx2.textBaseline = 'middle';
+      ctx2.fillText(bar.label, bar.labelX, 16);
+    }
+    ctx2.textAlign = 'right';
+    ctx2.textBaseline = 'bottom';
+    ctx2.fillText(gridCaption(), w - 8, h - 6);
+    ctx2.restore();
+  }
+  function drawCone(ctx2, cone, floatIt, bodyOnly) {
+    var shape = math().coneShape();
+    var p = yardToScreen(cone.x, cone.y);
+    var y = floatIt ? p.y - 28 : p.y;
+    if (floatIt) {
+      ctx2.beginPath();
+      ctx2.arc(p.x, p.y, 3, 0, Math.PI * 2);
+      ctx2.fillStyle = CONE;
+      ctx2.fill();
+    }
+    ctx2.beginPath();
+    ctx2.moveTo(p.x, y - shape.tip);
+    ctx2.lineTo(p.x - shape.half, y + shape.base);
+    ctx2.lineTo(p.x + shape.half, y + shape.base);
+    ctx2.closePath();
+    ctx2.fillStyle = CONE;
+    ctx2.fill();
+    if (bodyOnly) return;
+    var label = labelForCone(cone, { x: p.x, y: y });
+    ctx2.fillStyle = INK;
+    ctx2.font = '700 13px system-ui, sans-serif';
+    ctx2.textAlign = 'center';
+    ctx2.textBaseline = 'middle';
+    ctx2.fillText(String(cone.n), label.x, label.y);
+  }
+  function draw() {
+    var canvas = canvasEl();
+    if (!canvas || !draft || !cam) return;
+    var w = canvas.clientWidth;
+    var h = canvas.clientHeight;
+    if (!w || !h) return;
+    var dpr = Math.min(root.devicePixelRatio || 1, 2);
+    var ctx2 = canvas.getContext('2d');
+    var bw = Math.round(w * dpr);
+    var bh = Math.round(h * dpr);
+    if (canvas.width !== bw || canvas.height !== bh) {
+      canvas.width = bw;
+      canvas.height = bh;
+    }
+    ctx2.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawGrid(ctx2, w, h);
+    startMark = null;
+    lastRoute = [];
+    runPlan = buildPlan(true);
+    var plan = runPlan;
+    if (plan && plan.lane) {
+      var i;
+      for (i = 1; i < plan.lane.length; i++) lastRoute.push({ a: plan.lane[i - 1], b: plan.lane[i] });
+    }
+    var dot = plan ? dotPoint(plan) : null;
+    function coneGroundY(cone) {
+      var at = yardToScreen(cone.x, cone.y);
+      return cone.n === dragging ? at.y - 28 : at.y;
+    }
+    function coneCovers(cone) {
+      return !!(dot && math().coneCoversDot(coneGroundY(cone), dot.y));
+    }
+    (draft.cones || []).forEach(function (cone) {
+      if (!coneCovers(cone)) drawCone(ctx2, cone, cone.n === dragging, true);
+    });
+    (draft.cones || []).forEach(function (cone) {
+      drawConeNumber(ctx2, cone, cone.n === dragging);
+    });
+    if (plan && plan.startFlag) startMark = plan.startFlag;
+    else if (draft.cones.length) startMark = placeFlag();
+    if (plan && plan.arrow && !playing && holdDot !== 'finish') drawStartArrow(ctx2, plan.arrow.a, plan.arrow.b);
+    if (startMark) drawMapFlag(ctx2, startMark, false);
+    if (plan && plan.finishFlag) drawMapFlag(ctx2, plan.finishFlag, true);
+    if (dot) drawDot(ctx2, dot);
+    (draft.cones || []).forEach(function (cone) {
+      if (coneCovers(cone)) drawCone(ctx2, cone, cone.n === dragging, true);
+    });
+    drawFieldChrome(ctx2, w, h);
+  }
+  function drawConeNumber(ctx2, cone, floatIt) {
+    var p = yardToScreen(cone.x, cone.y);
+    var y = floatIt ? p.y - 28 : p.y;
+    var label = labelForCone(cone, { x: p.x, y: y });
+    ctx2.fillStyle = INK;
+    ctx2.font = '700 13px system-ui, sans-serif';
+    ctx2.textAlign = 'center';
+    ctx2.textBaseline = 'middle';
+    ctx2.fillText(String(cone.n), label.x, label.y);
+  }
+  function buildPlan(useCam) {
+    var pts = pathPoints();
+    if (!pts || pts.length < 2 || !math()) return null;
+    var screen = pts.map(function (p) {
+      if (useCam && cam) {
+        var s = yardToScreen(p.x, p.y);
+        return { n: p.n, x: s.x, y: s.y };
+      }
+      return { n: p.n, x: p.x, y: -p.y };
+    });
+    var choices = [];
+    draft.segments.forEach(function (seg, i) { choices[i + 1] = seg.turnChoice || 'auto'; });
+    return math().runnerPlan(screen, draft.start, choices, gridSquarePx());
+  }
+  function gridSquarePx() {
+    if (!cam || !(cam.pxPerYard > 0)) return 24;
+    var yards = cam.pxPerYard >= 4 ? 1 : 5;
+    if (draft && draft.unit === 'metric') yards = yards / math().METERS_PER_YARD;
+    return yards * cam.pxPerYard;
+  }
+  function placeFlag() {
+    if (!draft || !draft.cones.length || !cam) return null;
+    var base = yardToScreen(draft.cones[0].x, draft.cones[0].y);
+    var c2 = secondCone();
+    var next = c2 ? yardToScreen(c2.x, c2.y) : null;
+    return math().startFlagAt(base, next, draft.start);
+  }
+  function drawStartArrow(ctx2, a, b) {
+    var dx = b.x - a.x;
+    var dy = b.y - a.y;
+    var len = Math.hypot(dx, dy) || 1;
+    var ux = dx / len;
+    var uy = dy / len;
+    ctx2.save();
+    ctx2.strokeStyle = 'rgba(37,99,235,.8)';
+    ctx2.fillStyle = 'rgba(37,99,235,.8)';
+    ctx2.lineWidth = 1.5;
+    ctx2.lineCap = 'round';
+    ctx2.beginPath();
+    ctx2.moveTo(a.x, a.y);
+    ctx2.lineTo(b.x - ux * 5, b.y - uy * 5);
+    ctx2.stroke();
+    ctx2.beginPath();
+    ctx2.moveTo(b.x, b.y);
+    ctx2.lineTo(b.x - ux * 6 + uy * 3.2, b.y - uy * 6 - ux * 3.2);
+    ctx2.lineTo(b.x - ux * 6 - uy * 3.2, b.y - uy * 6 + ux * 3.2);
+    ctx2.closePath();
+    ctx2.fill();
+    ctx2.restore();
+  }
+  function drawDot(ctx2, p) {
+    if (!p) return;
+    ctx2.save();
+    ctx2.beginPath();
+    ctx2.arc(p.x, p.y, math().DOT_R, 0, Math.PI * 2);
+    ctx2.fillStyle = '#2563eb';
+    ctx2.fill();
+    ctx2.restore();
+  }
+  function dotPoint(plan) {
+    if (holdDot === 'finish' && plan.finish) return plan.finish;
+    if (holdDot === 'start' && plan.start) return plan.start;
+    var legs = plan.legs || [];
+    if (!legs.length) return plan.start;
+    var index = playing ? dotLap : (reducedMotion() ? Math.max(stepLap, -1) : -1);
+    if (index < 0) return plan.start;
+    var leg = legs[Math.min(index, legs.length - 1)] || [];
+    if (!playing || dotU >= 1 || reducedMotion()) return leg[leg.length - 1] || plan.finish;
+    var u = dotU;
+    var eased = -(Math.cos(Math.PI * Math.max(0, Math.min(1, u))) - 1) / 2;
+    var travel = 0;
+    var i;
+    for (i = 1; i < leg.length; i++) travel += Math.hypot(leg[i].x - leg[i - 1].x, leg[i].y - leg[i - 1].y);
+    var need = travel * eased;
+    for (i = 1; i < leg.length; i++) {
+      var step = Math.hypot(leg[i].x - leg[i - 1].x, leg[i].y - leg[i - 1].y);
+      if (need <= step || i === leg.length - 1) {
+        var t = step ? Math.max(0, Math.min(1, need / step)) : 0;
+        return { x: leg[i - 1].x + (leg[i].x - leg[i - 1].x) * t, y: leg[i - 1].y + (leg[i].y - leg[i - 1].y) * t };
+      }
+      need -= step;
+    }
+    return plan.finish;
+  }
+  function reducedMotion() {
+    return !!(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+  function highlightLap(index) {
+    var rows = document.querySelectorAll('#drill-setup .drill-lap-group');
+    Array.prototype.forEach.call(rows, function (row, i) {
+      row.classList.toggle('is-run', i === index);
+    });
+  }
+  function lapMs(seg) {
+    var n = parseDistance(seg.distanceText);
+    var yards = n == null ? 10 : (seg.distanceUnit === 'ft' ? n / 3 : (draft.unit === 'metric' ? n / 0.9144 : n));
+    var speed = seg.move === 'shuffle' ? 9 : (seg.move === 'backpedal' ? 8 : 12);
+    var ms = (yards / speed) * 1000;
+    if (ms < 500) ms = 500;
+    if (ms > 1600) ms = 1600;
+    return ms;
+  }
+  function stopPlay() {
+    playing = false;
+    if (playWait) clearTimeout(playWait);
+    playWait = 0;
+    if (playRaf) cancelAnimationFrame(playRaf);
+    playRaf = 0;
+    dotLap = -1;
+    dotU = 0;
+    highlightLap(-1);
+  }
+  function startPlay() {
+    if (!draft || !draft.segments.length || reducedMotion()) return;
+    holdDot = '';
+    stopPlay();
+    playing = true;
+    var laps = draft.segments.map(lapMs);
+    var t0 = Date.now();
+    function frame() {
+      if (!playing || !draft) return;
+      var elapsed = Date.now() - t0;
+      var acc = 0;
+      var i;
+      var done = true;
+      for (i = 0; i < laps.length; i++) {
+        if (elapsed < acc + laps[i]) {
+          dotLap = i;
+          dotU = (elapsed - acc) / laps[i];
+          done = false;
+          break;
+        }
+        acc += laps[i];
+        if (i < laps.length - 1 && elapsed < acc + 160) {
+          dotLap = i;
+          dotU = 1;
+          done = false;
+          break;
+        }
+        if (i < laps.length - 1) acc += 160;
+      }
+      if (done) {
+        playing = false;
+        dotLap = -1;
+        draw();
+        highlightLap(-1);
+        syncReplay();
+        return;
+      }
+      draw();
+      highlightLap(dotLap);
+      syncReplay();
+      playRaf = requestAnimationFrame(frame);
+    }
+    playRaf = requestAnimationFrame(frame);
+    syncReplay();
+  }
+  function schedulePlay(delay) {
+    clearTimeout(playWait);
+    if (reducedMotion() || !draft || draft.segments.length < 1) return;
+    playWait = setTimeout(startPlay, delay == null ? 700 : delay);
+  }
+  function syncReplay() {
+    var btn = document.getElementById('drill-replay');
+    var step = document.getElementById('drill-stepper');
+    if (btn) {
+      btn.hidden = reducedMotion();
+      btn.setAttribute('aria-label', playing ? 'Stop' : 'Replay');
+      btn.innerHTML = playing ? stopIcon() : playIcon();
+    }
+    if (step) step.hidden = !reducedMotion() || !draft || !draft.segments.length;
+    var count = document.getElementById('drill-step-count');
+    if (count && draft) {
+      var shown = stepLap < 0 ? 0 : stepLap + 1;
+      count.textContent = shown + '/' + draft.segments.length;
+    }
+  }
+  function paintAngles() {
+    var shown = buildPlan(!!cam);
+    var turns = shown && shown.turns ? shown.turns : [];
+    var nodes = document.querySelectorAll('#drill-setup button.drill-turn');
+    Array.prototype.forEach.call(nodes, function (el) {
+      var index = Number(el.getAttribute('data-turn'));
+      if (!isFinite(index)) return;
+      var label = turnLabel(turns[index + 1]);
+      el.innerHTML = turnIcon(label.kind, label.degrees) + '<span>' + label.text + '</span>';
+      el.setAttribute('aria-label', 'Turn ' + label.text);
+    });
+  }
+
+  function toolIcon(kind) {
+    if (kind === 'cone') {
+      return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M12 4.5 19.5 19H4.5z"/></svg>';
+    }
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M7 20.5V4.2M7 4.8h8.2L12.8 8.4 15.2 12H7"/></svg>';
+  }
+  function fitIcon() {
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M9 4.5H5.2V8.2M15 4.5h3.8V8.2M18.8 15.8V19.5H15M9 19.5H5.2v-3.7"/></svg>';
+  }
+  function unitSwitch(i, unit) {
+    if (draft.unit === 'metric') {
+      return '<div class="seg sq seg-fit" aria-label="Meters"><button type="button" class="on" tabindex="-1">Meters</button></div>';
+    }
+    return '<div class="seg sq seg-fit" role="group" aria-label="Yards or feet">' +
+      '<button type="button" data-du="' + i + '" data-v="yd"' + (unit === 'yd' ? ' class="on"' : '') + '>Yards</button>' +
+      '<button type="button" data-du="' + i + '" data-v="ft"' + (unit === 'ft' ? ' class="on"' : '') + '>Feet</button></div>';
+  }
+  function playIcon() {
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13l11-6.5z"/></svg>';
+  }
+  function stopIcon() {
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor"/></svg>';
+  }
+  function moveIcon(kind) {
+    if (kind === 'shuffle') return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4"/></svg>';
+    if (kind === 'backpedal') return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M8 15l4 4 4-4"/></svg>';
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 19V5M8 9l4-4 4 4"/></svg>';
+  }
+  function turnIcon(kind, degrees) {
+    if (kind === 'back') {
+      return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M9 16V7M9 7 6.5 9.5M9 7l2.5 2.5M15 8v9M15 17l-2.5-2.5M15 17l2.5-2.5"/></svg>';
+    }
+    var deg = Math.max(1, Math.min(179, degrees || 90));
+    var sign = kind === 'right' ? 1 : -1;
+    var rad = deg * Math.PI / 180;
+    var x2 = 12 + Math.sin(rad) * sign * 8;
+    var y2 = 12 - Math.cos(rad) * 8;
+    var ux = Math.sin(rad) * sign;
+    var uy = -Math.cos(rad);
+    var ax = x2 - ux * 4.2;
+    var ay = y2 - uy * 4.2;
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 20 V12 L' + x2.toFixed(1) + ' ' + y2.toFixed(1) + '"/><path fill="currentColor" d="M' + x2.toFixed(1) + ' ' + y2.toFixed(1) + ' L' + (ax + uy * 2.4).toFixed(1) + ' ' + (ay - ux * 2.4).toFixed(1) + ' L' + (ax - uy * 2.4).toFixed(1) + ' ' + (ay + ux * 2.4).toFixed(1) + ' Z"/></svg>';
+  }
+  function finishChip() {
+    return '<span class="drill-finish" aria-label="Finish"><svg viewBox="0 0 24 24" aria-hidden="true"><path stroke="#111827" stroke-width="1.6" d="M7 20V4"/><path fill="#111827" d="M7 4h8v2H9v2h6v2H7z"/><path fill="#fff" d="M9 4h2v2H9zM13 6h2v2h-2z"/></svg><span>Finish</span></span>';
+  }
+  function turnLabel(turn) {
+    if (!turn) return { kind: 'left', degrees: 0, text: '0°' };
+    return { kind: turn.kind, degrees: turn.degrees, text: turn.degrees + '°' };
+  }
+  function sheetHtml(index, shown) {
+    var seg = draft.segments[index];
+    if (!seg) return '';
+    var turn = shown && shown.turns ? shown.turns[index + 1] : null;
+    var natural = turn ? turn.natural : 'left';
+    var degrees = turn ? turn.degrees : 0;
+    var move = seg.move === 'shuffle' || seg.move === 'backpedal' ? seg.move : 'sprint';
+    var chosen = seg.turnChoice && seg.turnChoice !== 'auto' ? seg.turnChoice : natural;
+    function choice(kind, label) {
+      var disabled = kind !== natural;
+      var on = chosen === kind;
+      var auto = kind === natural ? '<span class="drill-auto">Auto</span>' : '';
+      return '<button type="button" data-set-turn="' + kind + '"' + (on ? ' class="on"' : '') + (disabled ? ' disabled' : '') + '>' + label + auto + '</button>';
+    }
+    function moveBtn(kind, label) {
+      return '<button type="button" data-set-move="' + kind + '"' + (move === kind ? ' class="on"' : '') + '>' + label + '</button>';
+    }
+    return '<div class="drill-sheet" id="drill-sheet" role="dialog" aria-label="Lap ' + esc(seg.from) + ' to ' + esc(seg.to) + '">' +
+      '<div class="drill-sheet-card">' +
+      '<p class="drill-sheet-label">Move</p>' +
+      '<div class="seg sq drill-sheet-seg">' + moveBtn('sprint', 'Sprint') + moveBtn('shuffle', 'Shuffle') + moveBtn('backpedal', 'Backpedal') + '</div>' +
+      '<p class="drill-sheet-label">Turn at cone ' + esc(seg.to) + ' · ' + degrees + '°</p>' +
+      '<div class="seg sq drill-sheet-seg">' + choice('left', 'Around left') + choice('right', 'Around right') + choice('back', 'Pass and back') + '</div>' +
+      '<button type="button" class="pri" id="drill-turn-done">Done</button></div></div>';
+  }
+  function html() {
+    var h = '';
+    h += '<label for="drill-name">Drill name</label>';
+    h += '<input id="drill-name" maxlength="80" autocomplete="off" placeholder="e.g. 5-10-5 shuttle" value="' + esc(draft.name) + '">';
+    h += '<label id="drill-units-label">Units</label>';
+    h += '<div class="seg sq" role="group" aria-labelledby="drill-units-label">';
+    h += '<button type="button" data-unit="imperial"' + (draft.unit === 'imperial' ? ' class="on"' : '') + '>Imperial (yards, feet)</button>';
+    h += '<button type="button" data-unit="metric"' + (draft.unit === 'metric' ? ' class="on"' : '') + '>Metric (meters)</button></div>';
+    h += '<div class="drill-canvas-wrap">';
+    h += '<canvas id="drill-canvas" aria-label="Drill grid"></canvas>';
+    h += '<button type="button" id="drill-fit">' + fitIcon() + 'Fit</button>';
+    h += '<button type="button" id="drill-replay" aria-label="Replay">' + playIcon() + '</button>';
+    h += '<div id="drill-stepper" class="drill-stepper"' + (reducedMotion() ? '' : ' hidden') + '>';
+    h += '<button type="button" id="drill-step-prev" aria-label="Previous lap">‹</button>';
+    h += '<span id="drill-step-count">0/0</span>';
+    h += '<button type="button" id="drill-step-next" aria-label="Next lap">›</button></div></div>';
+    h += '<div class="seg sq drill-tools" role="group" aria-label="Tools">';
+    h += '<button type="button" id="drill-tool-cone" class="on" aria-pressed="true">' + toolIcon('cone') + '<span>Cone</span></button>';
+    h += '<button type="button" id="drill-start-side">' + toolIcon('flag') + '<span>Start side</span></button>';
+    h += '</div>';
+    var shown = buildPlan(!!cam);
+    if (draft.segments.length) {
+      h += '<div class="drill-laps">';
+      h += '<div class="drill-lap-head"><span>Lap</span><span>Distance</span><span>Turn</span></div>';
+      draft.segments.forEach(function (seg, i) {
+        var unit = seg.distanceUnit === 'ft' ? 'ft' : (draft.unit === 'metric' ? 'm' : 'yd');
+        var distCls = 'deci drill-dist' + (seg.bad ? ' is-empty' : '');
+        var last = i === draft.segments.length - 1;
+        var turn = shown && shown.turns ? shown.turns[i + 1] : null;
+        var label = turnLabel(turn);
+        var move = seg.move === 'shuffle' || seg.move === 'backpedal' ? seg.move : 'sprint';
+        h += '<div class="drill-lap-group' + (dotLap === i ? ' is-run' : '') + '">';
+        h += '<div class="drill-lap">';
+        h += '<span class="drill-lap-name">' + esc(seg.from) + ' → ' + esc(seg.to) + '</span>';
+        h += '<span class="drill-lap-dist"><input class="' + distCls + '" id="drill-dist-' + i + '" data-dist="' + i + '" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="Distance from cone ' + esc(seg.from) + ' to cone ' + esc(seg.to) + '" value="' + esc(seg.distanceText) + '">';
+        h += unitSwitch(i, unit) + '</span>';
+        if (last) h += finishChip();
+        else h += '<button type="button" class="drill-turn" id="drill-angle-' + i + '" data-turn="' + i + '" aria-label="Turn ' + esc(label.text) + '">' + turnIcon(label.kind, label.degrees) + '<span>' + esc(label.text) + '</span></button>';
+        h += '</div>';
+        h += '<div class="drill-event-row">';
+        h += '<button type="button" class="drill-move" data-move="' + i + '" aria-label="' + (move === 'shuffle' ? 'Shuffle' : (move === 'backpedal' ? 'Backpedal' : 'Sprint')) + '">' + moveIcon(move) + '</button>';
+        h += '<input class="drill-event" id="drill-event-' + i + '" data-event="' + i + '" maxlength="80" autocomplete="off" placeholder="Event (optional)" aria-label="Event from cone ' + esc(seg.from) + ' to cone ' + esc(seg.to) + '" value="' + esc(seg.event) + '">';
+        h += '</div></div>';
+      });
+      h += '</div>';
+    }
+    if (sheetLap >= 0) h += sheetHtml(sheetLap, shown);
+    h += '<p class="errs" id="drill-error"' + (draft.error ? '' : ' hidden') + '>' + esc(draft.error || '') + '</p>';
+    h += '<div class="drill-savebar">';
+    if (editingId) h += '<button type="button" id="drill-save-new">Save as new</button>';
+    h += '<button type="button" class="pri" id="drill-save">Save</button></div>';
+    if (busy) h += '<div class="drill-wait" id="drill-wait">' + spin('Saving') + '</div>';
+    return h;
+  }
+  function syncFromDom() {
+    if (!draft) return;
+    var name = document.getElementById('drill-name');
+    if (name) draft.name = name.value;
+    var i;
+    for (i = 0; i < draft.segments.length; i++) {
+      var dist = document.getElementById('drill-dist-' + i);
+      var ev = document.getElementById('drill-event-' + i);
+      if (dist) draft.segments[i].distanceText = dist.value;
+      if (ev) draft.segments[i].event = ev.value;
+    }
+  }
+  function paint() {
+    var rootEl = document.getElementById('drill-setup');
+    if (!rootEl || !draft) return;
+    rootEl.classList.toggle('is-busy', !!busy);
+    rootEl.setAttribute('aria-busy', busy ? 'true' : 'false');
+    rootEl.innerHTML = html();
+    layoutTries = 0;
+    requestAnimationFrame(layoutCam);
+  }
+  function layoutCam() {
+    if (!draft) return;
+    var canvas = canvasEl();
+    if (!canvas || !canvas.clientWidth) {
+      if (layoutTries++ < 8) requestAnimationFrame(layoutCam);
+      return;
+    }
+    layoutTries = 0;
+    if (observer) observer.disconnect();
+    observer = new root.ResizeObserver(function () { draw(); });
+    observer.observe(canvas);
+    if (!cam) {
+      cam = { pxPerYard: 1, originX: 0, originY: 0 };
+      if (preferCones && draft.cones.length) fitCones();
+      else fitField();
+    }
+    if (!canvas.__bound) {
+      canvas.__bound = true;
+      canvas.addEventListener('pointerdown', onPointerDown);
+      canvas.addEventListener('pointermove', onPointerMove);
+      canvas.addEventListener('pointerup', onPointerUp);
+      canvas.addEventListener('pointercancel', onPointerCancel);
+      canvas.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
+    }
+    draw();
+    syncReplay();
+  }
+  function localPoint(e) {
+    var rect = canvasEl().getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top, cx: e.clientX, cy: e.clientY };
+  }
+  function onPointerDown(e) {
+    if (busy || !cam || !draft) return;
+    if (e.cancelable) e.preventDefault();
+    // A new primary contact means the previous pinch has ended, even if a
+    // touchend never arrived.
+    if (e.isPrimary && !pointers[e.pointerId] && Object.keys(pointers).length) {
+      pointers = {};
+      pinched = false;
+      pinch = null;
+      active = null;
+      dragging = 0;
+    }
+    try { canvasEl().setPointerCapture(e.pointerId); } catch (err) {}
+    var p = localPoint(e);
+    pointers[e.pointerId] = p;
+    if (Object.keys(pointers).length >= 2) {
+      pinched = true;
+      active = null;
+      dragging = 0;
+      pinch = null;
+      applyPinch();
+      return;
+    }
+    var mark = startScreen();
+    var finishMark = runPlan && runPlan.finishFlag;
+    var kind = 'empty';
+    var coneN = 0;
+    var hit = hitCone(p.x, p.y);
+    var flags = [];
+    if (mark) flags.push({ flag: mark, kind: 'start' });
+    if (finishMark) flags.push({ flag: finishMark, kind: 'finish' });
+    var flagPick = null;
+    var flagD = 99;
+    flags.forEach(function (item) {
+      if (!math().flagContains(item.flag, p.x, p.y)) return;
+      var d = math().flagDistance(item.flag, p.x, p.y);
+      if (!flagPick || d < flagD) {
+        flagPick = item.kind;
+        flagD = d;
+      }
+    });
+    var coneD = 99;
+    if (hit) {
+      var cp = yardToScreen(hit.x, hit.y);
+      coneD = Math.hypot(cp.x - p.x, cp.y - p.y);
+    }
+    if (hit && flagD > coneD) {
+      kind = 'cone';
+      coneN = hit.n;
+    } else if (flagPick) {
+      kind = flagPick;
+    } else if (hit) {
+      kind = 'cone';
+      coneN = hit.n;
+    }
+    active = { id: e.pointerId, x: p.x, y: p.y, kind: kind, moved: false, coneN: coneN };
+  }
+  function applyPinch() {
+    var ids = Object.keys(pointers);
+    if (ids.length < 2 || !cam) return;
+    var a = pointers[ids[0]];
+    var b = pointers[ids[1]];
+    var dist = Math.max(1, Math.hypot(b.cx - a.cx, b.cy - a.cy));
+    var rect = canvasEl().getBoundingClientRect();
+    var sx = (a.cx + b.cx) / 2 - rect.left;
+    var sy = (a.cy + b.cy) / 2 - rect.top;
+    if (!pinch) {
+      pinch = { dist: dist, px: cam.pxPerYard, yard: screenToYard(sx, sy) };
+      return;
+    }
+    var next = Math.max(fieldPx() * 0.8, Math.min(48, pinch.px * (dist / pinch.dist)));
+    cam.pxPerYard = next;
+    cam.originX = sx - pinch.yard.x * next;
+    cam.originY = sy - (math().GRID_WIDTH_YD - pinch.yard.y) * next;
+    draw();
+  }
+  function moveCone(n, sx, sy) {
+    var cone = coneByN(n);
+    if (!cone) return;
+    var yard = screenToYard(sx, sy);
+    var spot = clampToField(yard.x, yard.y);
+    cone.x = spot.x;
+    cone.y = spot.y;
+    dragging = n;
+    draw();
+    paintAngles();
+  }
+  function onPointerMove(e) {
+    if (!pointers[e.pointerId] || busy) return;
+    if (e.cancelable) e.preventDefault();
+    pointers[e.pointerId] = localPoint(e);
+    if (Object.keys(pointers).length >= 2) {
+      pinched = true;
+      active = null;
+      dragging = 0;
+      applyPinch();
+      return;
+    }
+    if (!active || String(active.id) !== String(e.pointerId)) return;
+    var p = pointers[e.pointerId];
+    if (Math.hypot(p.x - active.x, p.y - active.y) >= 8) active.moved = true;
+    if (!active.moved) return;
+    if (active.kind === 'cone') moveCone(active.coneN, p.x, p.y);
+    else if (active.kind === 'start' || active.kind === 'finish') {
+      draft.start = sideFromPoint(p.x, p.y);
+      draw();
+      paintAngles();
+    }
+  }
+  function placeCone(yard) {
+    if (draft.cones.length >= 40) {
+      draft.error = 'Too many cones.';
+      paint();
+      return;
+    }
+    if (draft.segments.length >= 80) {
+      draft.error = 'Too many segments.';
+      paint();
+      return;
+    }
+    var spot = clampToField(yard.x, yard.y);
+    var n = nextNumber();
+    var from = 0;
+    if (draft.segments.length) from = draft.segments[draft.segments.length - 1].to;
+    else if (draft.cones.length) from = draft.cones[0].n;
+    draft.cones.push({ n: n, x: spot.x, y: spot.y });
+    if (from && from !== n) {
+      draft.segments.push({ from: from, to: n, distanceText: '', distanceUnit: defaultUnit(), event: '', bad: false });
+    }
+    draft.error = '';
+    paint();
+    schedulePlay(700);
+  }
+  function addRevisit(n) {
+    var from = pathEnd();
+    if (!from || from === n) return;
+    if (draft.segments.length >= 80) {
+      draft.error = 'Too many segments.';
+      paint();
+      return;
+    }
+    draft.segments.push({ from: from, to: n, distanceText: '', distanceUnit: defaultUnit(), event: '', bad: false });
+    draft.error = '';
+    paint();
+    schedulePlay(700);
+  }
+  function onPointerCancel(e) {
+    delete pointers[e.pointerId];
+    if (active && String(active.id) === String(e.pointerId)) active = null;
+    dragging = 0;
+    pinch = null;
+    if (!Object.keys(pointers).length) pinched = false;
+    draw();
+  }
+  function onPointerUp(e) {
+    var p = pointers[e.pointerId];
+    delete pointers[e.pointerId];
+    if (pinched) {
+      active = null;
+      dragging = 0;
+      pinch = null;
+      if (!Object.keys(pointers).length) pinched = false;
+      draw();
+      return;
+    }
+    if (!active || String(active.id) !== String(e.pointerId)) return;
+    var act = active;
+    active = null;
+    dragging = 0;
+    if (!draft) return;
+    if (act.moved) {
+      draw();
+      schedulePlay(700);
+      return;
+    }
+    if (act.kind === 'start' || act.kind === 'finish') {
+      draft.start = draft.start === 'left' ? 'right' : 'left';
+      draw();
+      paintAngles();
+      return;
+    }
+    if (act.kind === 'cone') {
+      addRevisit(act.coneN);
+      return;
+    }
+    var at = p || { x: act.x, y: act.y };
+    placeCone(screenToYard(at.x, at.y));
+  }
+
+  function setUnit(next) {
+    if ((next !== 'imperial' && next !== 'metric') || !draft || draft.unit === next || busy) return;
+    syncFromDom();
+    draft.segments.forEach(function (seg) {
+      var target = next === 'metric' ? 'm' : 'yd';
+      var n = parseDistance(seg.distanceText);
+      if (n != null && seg.distanceUnit !== target) {
+        var converted = math().convert(n, seg.distanceUnit, target);
+        if (converted != null) seg.distanceText = formatNum(converted);
+      }
+      seg.distanceUnit = target;
+    });
+    draft.unit = next;
+    paint();
+  }
+  function setSegmentUnit(i, target) {
+    if (!draft || draft.unit !== 'imperial' || busy) return;
+    if (target !== 'yd' && target !== 'ft') return;
+    syncFromDom();
+    var seg = draft.segments[i];
+    if (!seg || seg.distanceUnit === target) return;
+    var n = parseDistance(seg.distanceText);
+    if (n != null) {
+      var converted = math().convert(n, seg.distanceUnit, target);
+      if (converted != null) seg.distanceText = formatNum(converted);
+    }
+    seg.distanceUnit = target;
+    paint();
+  }
+  function onClick(e) {
+    if (busy || !draft) return;
+    if (e.target && e.target.id === 'drill-sheet') {
+      sheetLap = -1;
+      paint();
+      return;
+    }
+    var t = e.target.closest('button');
+    if (!t) return;
+    if (t.id === 'drill-fit') {
+      if (draft.cones.length) fitCones();
+      else fitField();
+      draw();
+      return;
+    }
+    if (t.id === 'drill-save') return save(false);
+    if (t.id === 'drill-save-new') return save(true);
+    if (t.id === 'drill-start-side') {
+      syncFromDom();
+      var c1 = draft.cones[0];
+      var next = draft.segments.length ? coneByN(draft.segments[0].to) : secondCone();
+      if (c1 && next && (c1.x !== next.x || c1.y !== next.y)) {
+        var moved = math().mirrorCones(draft.cones, c1, { x: next.x - c1.x, y: next.y - c1.y });
+        draft.cones.forEach(function (cone) {
+          var spot = null;
+          var i;
+          for (i = 0; i < moved.length; i++) if (moved[i].n === cone.n) spot = moved[i];
+          if (!spot) return;
+          cone.x = spot.x;
+          cone.y = spot.y;
+        });
+      }
+      draft.start = draft.start === 'left' ? 'right' : 'left';
+      draft.segments.forEach(function (seg) {
+        if (seg.turnChoice === 'left') seg.turnChoice = 'right';
+        else if (seg.turnChoice === 'right') seg.turnChoice = 'left';
+      });
+      sheetLap = -1;
+      paint();
+      schedulePlay(700);
+      return;
+    }
+    if (t.id === 'drill-replay') {
+      if (playing) { stopPlay(); draw(); syncReplay(); }
+      else startPlay();
+      return;
+    }
+    if (t.id === 'drill-step-prev' || t.id === 'drill-step-next') {
+      var count = draft.segments.length;
+      if (t.id === 'drill-step-next') stepLap = Math.min(count - 1, stepLap + 1);
+      else stepLap = Math.max(-1, stepLap - 1);
+      highlightLap(stepLap);
+      draw();
+      syncReplay();
+      return;
+    }
+    if (t.id === 'drill-turn-done' || t.id === 'drill-sheet') {
+      sheetLap = -1;
+      paint();
+      return;
+    }
+    if (t.dataset.turn != null || t.dataset.move != null) {
+      syncFromDom();
+      sheetLap = Number(t.dataset.turn != null ? t.dataset.turn : t.dataset.move);
+      paint();
+      return;
+    }
+    if (t.dataset.setTurn) {
+      var segT = draft.segments[sheetLap];
+      if (segT && !t.disabled) {
+        segT.turnChoice = t.dataset.setTurn;
+        paint();
+        schedulePlay(700);
+      }
+      return;
+    }
+    if (t.dataset.setMove) {
+      var segM = draft.segments[sheetLap];
+      if (segM) {
+        segM.move = t.dataset.setMove;
+        paint();
+      }
+      return;
+    }
+    if (t.dataset.unit) return setUnit(t.dataset.unit);
+    if (t.dataset.du != null) return setSegmentUnit(Number(t.dataset.du), t.dataset.v);
+  }
+  function shownDistance(raw, previous) {
+    var text = String(raw == null ? '' : raw);
+    var prev = String(previous == null ? '' : previous);
+    if (text === prev && !/^\d{0,3}(\.\d+)?$/.test(text)) return text;
+    // A yard/foot or metric conversion can leave one decimal. Keep it.
+    // Stripping the point would glue 3.333 into 333.
+    if (text.indexOf('.') !== -1) {
+      var bits = text.split('.');
+      var whole = bits[0].replace(/\D/g, '').slice(0, 3).replace(/^0+(?=\d)/, '');
+      var frac = bits.slice(1).join('').replace(/\D/g, '').slice(0, 3);
+      if (!whole) whole = frac ? '0' : '';
+      return frac ? whole + '.' + frac : whole;
+    }
+    var digits = text.replace(/\D/g, '').slice(0, 3);
+    return digits.replace(/^0+(?=\d)/, '');
+  }
+  function onBeforeInput(e) {
+    var t = e.target;
+    if (!t || !t.dataset || t.dataset.dist == null) return;
+    if (!e.inputType || e.inputType.indexOf('delete') === 0) return;
+    if (e.inputType !== 'insertText') return;
+    var data = e.data == null ? '' : String(e.data);
+    if (!/^\d{0,3}$/.test(String(t.value))) return;
+    if (/\D/.test(data)) {
+      e.preventDefault();
+      return;
+    }
+    var start = t.selectionStart == null ? String(t.value).length : t.selectionStart;
+    var end = t.selectionEnd == null ? String(t.value).length : t.selectionEnd;
+    var next = String(t.value).slice(0, start) + data + String(t.value).slice(end);
+    if (next.replace(/\D/g, '').length > 3) e.preventDefault();
+  }
+  function onInput(e) {
+    if (busy || !draft) return;
+    var t = e.target;
+    if (t.id === 'drill-name') draft.name = t.value;
+    if (t.dataset && t.dataset.dist != null) {
+      var i = Number(t.dataset.dist);
+      var seg = draft.segments[i];
+      if (seg) {
+        var next = shownDistance(t.value, seg.distanceText);
+        if (next !== t.value) t.value = next;
+        seg.distanceText = t.value;
+      }
+      t.classList.remove('is-empty');
+    }
+    if (t.dataset && t.dataset.event != null) draft.segments[Number(t.dataset.event)].event = t.value;
+  }
+  function fail(message) {
+    draft.error = message;
+    paint();
+  }
+  function save(asNew) {
+    if (busy || !draft) return;
+    syncFromDom();
+    var name = asNew ? math().editedName(originalName, draft.name) : trim(draft.name);
+    if (!name || name.indexOf('@') >= 0) return fail('Name this drill.');
+    if (name.length > 80) return fail('That name is too long.');
+    if (draft.cones.length < 2 || !draft.segments.length) return fail('Place at least two cones.');
+    var parsed = [];
+    var missing = false;
+    draft.segments.forEach(function (seg) {
+      var distance = parseDistance(seg.distanceText);
+      var eventName = trim(seg.event);
+      seg.bad = distance == null;
+      if (distance == null) missing = true;
+      seg.badEvent = eventName.length > 80 || eventName.indexOf('@') >= 0;
+      parsed.push({
+        from: seg.from,
+        to: seg.to,
+        distance: distance || 0,
+        distanceUnit: draft.unit === 'metric' ? 'm' : (seg.distanceUnit === 'ft' ? 'ft' : 'yd'),
+        event: eventName,
+        move: seg.move === 'shuffle' || seg.move === 'backpedal' ? seg.move : 'sprint',
+        turn: seg.turnChoice === 'left' || seg.turnChoice === 'right' || seg.turnChoice === 'back' ? seg.turnChoice : 'auto'
+      });
+    });
+    if (missing) return fail('Enter the distance.');
+    var badEvent = draft.segments.some(function (seg) { return seg.badEvent; });
+    if (badEvent) return fail('That event name could not be saved.');
+    var laid = math().layoutDrill(draft.cones, parsed, draft.start);
+    if (!laid) return fail('Move the cones apart.');
+    if (laid.mismatch) return fail('That return does not match the cones.');
+    if (laid.scaled) return fail('That drill does not fit on the field.');
+    var payload = {
+      name: name,
+      unit: draft.unit,
+      data: { cones: laid.cones, segments: laid.segments, start: laid.start }
+    };
+    if (!asNew && editingId) payload.id = editingId;
+    var token = life;
+    busy = true;
+    draft.error = '';
+    paint();
+    var job;
+    try {
+      job = ctx.saveDrill ? ctx.saveDrill(payload) : Promise.reject(new Error('Saved drills are not available yet.'));
+    } catch (err) {
+      job = Promise.reject(err);
+    }
+    Promise.resolve(job).then(function (row) {
+      if (token !== life) return;
+      busy = false;
+      if (ctx.toast) ctx.toast('Saved');
+      if (ctx.onSaved) ctx.onSaved(row);
+    }, function (err) {
+      if (token !== life) return;
+      busy = false;
+      fail((err && err.message) || 'That drill could not be saved.');
+    });
+  }
+
+  function cleanup() {
+    if (observer) {
+      observer.disconnect();
+      observer = null;
+    }
+    pointers = {};
+    active = null;
+    pinch = null;
+    pinched = false;
+    dragging = 0;
+    cam = null;
+    busy = false;
+    startMark = null;
+    stopPlay();
+    clearTimeout(playWait);
+    sheetLap = -1;
+    stepLap = -1;
+  }
+  function begin(row, token) {
+    if (token !== life || !math()) return;
+    cleanup();
+    draft = row ? fromRow(row) : blank();
+    originalName = row && row.name ? trim(row.name) : '';
+    editingId = row && row.id ? String(row.id) : '';
+    preferCones = !!(row && draft.cones.length);
+    if (ctx.titleEl) ctx.titleEl.textContent = editingId ? (draft.name || 'Drill') : 'New drill';
+    document.body.classList.add('field-page');
+    ctx.app.innerHTML = '<div id="drill-setup" class="ex-form" data-drill-mode="setup" data-drill-id="' + esc(editingId) + '"></div>';
+    var rootEl = document.getElementById('drill-setup');
+    rootEl.addEventListener('click', onClick);
+    rootEl.addEventListener('beforeinput', onBeforeInput);
+    rootEl.addEventListener('input', onInput);
+    paint();
+    schedulePlay(400);
+  }
+  function mount(opts) {
+    ctx = opts || {};
+    var token = ++life;
+    cleanup();
+    draft = null;
+    if (!math()) {
+      ctx.titleEl.textContent = 'Drill';
+      ctx.app.innerHTML = '<p class="errs" id="drill-setup">Drill setup is not available yet.</p>';
+      return;
+    }
+    if (ctx.id && !ctx.row) {
+      if (ctx.titleEl) ctx.titleEl.textContent = 'Drill';
+      ctx.app.innerHTML = '<div id="drill-setup" data-drill-mode="setup" data-drill-id="' + esc(ctx.id) + '"><div class="drill-wait">' + spin('Loading') + '</div></div>';
+      var pending;
+      try { pending = ctx.loadDrill ? ctx.loadDrill(ctx.id) : Promise.resolve(null); }
+      catch (err) { pending = Promise.reject(err); }
+      Promise.resolve(pending).then(function (row) {
+        if (token !== life) return;
+        if (!row) {
+          ctx.app.innerHTML = '<p class="mute" id="drill-setup" data-drill-mode="setup">That drill was not found.</p>';
+          return;
+        }
+        begin(row, token);
+      }, function () {
+        if (token !== life) return;
+        ctx.app.innerHTML = '<p class="errs" id="drill-setup">Could not load drills.</p>';
+      });
+      return;
+    }
+    begin(ctx.row || null, token);
+  }
+  function stop() {
+    life++;
+    cleanup();
+    draft = null;
+    ctx = null;
+  }
+  function snapshot() {
+    if (!draft) return null;
+    var turns = currentTurns();
+    return {
+      name: draft.name,
+      unit: draft.unit,
+      start: draft.start,
+      editing: editingId,
+      cones: draft.cones.map(function (cone) { return { n: cone.n, x: cone.x, y: cone.y }; }),
+      segments: draft.segments.map(function (seg, i) {
+        var turn = turns[i] || {};
+        return {
+          from: seg.from,
+          to: seg.to,
+          distanceText: seg.distanceText,
+          distanceUnit: seg.distanceUnit,
+          event: seg.event,
+          degrees: turn.degrees,
+          side: turn.side
+        };
+      }),
+      zoom: cam ? cam.pxPerYard : 0,
+      startFlag: startMark ? {
+        x: startMark.x,
+        y: startMark.y,
+        ax: startMark.ax,
+        ay: startMark.ay,
+        pennant: startMark.pennant,
+        side: startMark.side,
+        square: startMark.square,
+        kind: startMark.kind
+      } : null,
+      finishFlag: runPlan && runPlan.finishFlag ? {
+        x: runPlan.finishFlag.x,
+        y: runPlan.finishFlag.y,
+        ax: runPlan.finishFlag.ax,
+        ay: runPlan.finishFlag.ay,
+        pennant: runPlan.finishFlag.pennant,
+        side: runPlan.finishFlag.side,
+        square: runPlan.finishFlag.square,
+        kind: runPlan.finishFlag.kind
+      } : null,
+      anchors: (draft.cones || []).map(function (cone) {
+        var at = cam ? yardToScreen(cone.x, cone.y) : { x: 0, y: 0 };
+        return { n: cone.n, x: at.x, y: at.y };
+      }),
+      dot: runPlan ? dotPoint(runPlan) : null,
+      route: (lastRoute || []).map(function (seg) {
+        return { a: { x: seg.a.x, y: seg.a.y }, b: { x: seg.b.x, y: seg.b.y } };
+      })
+    };
+  }
+  function yardToClient(x, y) {
+    var canvas = canvasEl();
+    if (!canvas || !cam) return null;
+    var rect = canvas.getBoundingClientRect();
+    var p = yardToScreen(x, y);
+    return { x: rect.left + p.x, y: rect.top + p.y };
+  }
+
+  var api = {
+    mount: mount,
+    stop: stop,
+    snapshot: snapshot,
+    yardToClient: yardToClient,
+    showDot: function (which) {
+      clearTimeout(playWait);
+      stopPlay();
+      holdDot = which === 'finish' ? 'finish' : 'start';
+      draw();
+    }
+  };
+  if (root) root.WBDrills = api;
+})(typeof window !== 'undefined' ? window : globalThis);

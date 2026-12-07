@@ -165,16 +165,17 @@ assert.ok(html.indexOf('id="feedback-open" hidden') !== -1);
       height: style.height,
       radius: style.borderRadius,
       bg: style.backgroundColor,
-      pos: style.position
+      pos: style.position,
+      color: style.color
     };
   });
   assert.strictEqual(fab.label, 'Feedback');
   assert.strictEqual(fab.text, '');
-  assert.strictEqual(fab.width, '48px');
-  assert.strictEqual(fab.height, '48px');
-  assert.strictEqual(fab.bg, 'rgb(37, 99, 235)');
-  assert.strictEqual(fab.pos, 'fixed');
-  assert.ok(fab.radius === '50%' || fab.radius === '24px');
+  assert.strictEqual(fab.width, '44px');
+  assert.strictEqual(fab.height, '44px');
+  assert.strictEqual(fab.bg, 'rgba(0, 0, 0, 0)');
+  assert.strictEqual(fab.pos, 'static');
+  assert.strictEqual(fab.color, 'rgb(156, 163, 175)');
   await p.screenshot({ path: ART + '/feedback-button.png' });
 
   const runHidden = await p.evaluate(function () {
@@ -184,9 +185,9 @@ assert.ok(html.indexOf('id="feedback-open" hidden') !== -1);
     var hidden = document.getElementById('feedback-open').hidden;
     history.replaceState(null, '', before || '#/workouts');
     window.WBFeedback.sync({ signedIn: true });
-    return hidden && !document.getElementById('feedback-open').hidden;
+    return hidden;
   });
-  assert.strictEqual(runHidden, true);
+  assert.strictEqual(runHidden, false);
 
   await p.click('#feedback-open');
   await p.waitForSelector('#fb-sheet');
@@ -253,7 +254,7 @@ assert.ok(html.indexOf('id="feedback-open" hidden') !== -1);
 
   await p.click('[data-a=run]');
   await p.waitForSelector('.pl-screen');
-  assert.strictEqual(await p.$eval('#feedback-open', function (el) { return el.hidden; }), true);
+  assert.strictEqual(await p.$eval('#feedback-open', function (el) { return el.hidden; }), false);
 
   await p.evaluate(function () {
     window.__mode = 'admin';

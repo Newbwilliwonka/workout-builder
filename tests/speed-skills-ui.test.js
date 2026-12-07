@@ -66,7 +66,7 @@ async function layout(page) {
     var title = getComputedStyle(document.getElementById('title'));
     var nav = document.querySelector('.nav-links a');
     var navCs = nav ? getComputedStyle(nav) : null;
-    var card = document.querySelector('#app .card');
+    var card = document.querySelector('#saved-workouts .saved-row');
     var workouts = document.getElementById('saved-workouts-label');
     var drills = document.getElementById('saved-drills-label');
     return {
@@ -184,12 +184,34 @@ async function layout(page) {
   assert.ok(Math.abs(narrow.send.top - narrow.neu.top) < 2, 'row 2 wraps at 360');
   assert.ok(Math.abs(narrow.calendar.top - narrow.neu.top) < 2, 'calendar leaves row 2 at 360');
   assert.ok(narrow.send.text.indexOf('Send workouts') !== -1);
+  await trainer.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+  const at390 = await layout(trainer);
+  assert.ok(at390.tileScroll <= 1, 'nav row overflows at 390');
+  assert.ok(at390.actionScroll <= 1, 'action row overflows at 390');
+  const gaps = await trainer.evaluate(function () {
+    var c = document.getElementById('circuits-open').getBoundingClientRect();
+    var s = document.getElementById('speed-skills-open').getBoundingClientRect();
+    return {
+      left: Math.round((c.left) * 10) / 10,
+      between: Math.round((s.left - c.right) * 10) / 10,
+      right: Math.round((window.innerWidth - s.right) * 10) / 10
+    };
+  });
+  console.log('Circuits/Speed Skills gaps at 390', JSON.stringify(gaps));
+  assert.ok(Math.abs(gaps.left - gaps.between) <= 1.5, 'left gap ' + gaps.left + ' between ' + gaps.between);
+  assert.ok(Math.abs(gaps.between - gaps.right) <= 1.5, 'between ' + gaps.between + ' right ' + gaps.right);
+  assert.ok(at390.speed.left > at390.circuits.right);
+  assert.ok(Math.abs(at390.send.top - at390.neu.top) < 2, 'row 2 wraps at 390');
   await trainer.setViewport({ width: 412, height: 1180, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
   await trainer.click('#speed-skills-open');
   await trainer.waitForSelector('#level-note');
   const note = await trainer.$eval('#level-note', function (el) { return el.innerText; });
-  assert.ok(note.indexOf('Trainer') !== -1, note);
-  assert.ok(note.indexOf('Your plan can:') !== -1, note);
+  assert.ok(note.indexOf('Your plan: Trainer') !== -1, note);
+  assert.ok(note.indexOf('Upgrade to Master Trainer to unlock the tools marked Master Trainer below.') !== -1, note);
+  assert.strictEqual(note.indexOf('Your plan can:'), -1, note);
+  await trainer.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+  await trainer.screenshot({ path: path.join(OUT, 'trainer-upgrade-390.png') });
+  await trainer.setViewport({ width: 412, height: 1180, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
   assert.ok(await trainer.$('#level-upgrade'));
   assert.ok(await trainer.$('#level-dismiss'));
   assert.strictEqual(await trainer.evaluate(function () { return location.hash; }), '#/workouts');
@@ -231,17 +253,15 @@ async function layout(page) {
   assert.strictEqual(dark.titleSelect, 'none');
   await master.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }]);
   await master.click('#speed-skills-open');
-  await master.waitForSelector('#toast.show');
-  const toast = await master.$eval('#toast', function (el) {
-    var r = el.getBoundingClientRect();
-    return { text: el.textContent, height: r.height };
-  });
-  assert.strictEqual(toast.text, 'Speed Skills — Coming soon');
-  assert.ok(toast.height < 48, 'coming soon note wraps');
-  assert.strictEqual(await master.evaluate(function () { return location.hash; }), '#/workouts');
+  await master.waitForSelector('#drill-name');
+  assert.strictEqual(await master.evaluate(function () { return location.hash; }), '#/drills/new');
+  assert.strictEqual(await master.$eval('#title', function (el) { return el.textContent; }), 'New drill');
   assert.strictEqual(await master.$('#level-note'), null);
-  await new Promise(function (r) { setTimeout(r, 250); });
-  await master.screenshot({ path: path.join(OUT, 'workouts-master-coming-soon-412.png') });
+  assert.strictEqual(await master.$('#drill-save-new'), null);
+  assert.ok(await master.$('#drill-save'));
+  await master.screenshot({ path: path.join(OUT, 'workouts-master-setup-412.png') });
+  await master.click('#back');
+  await master.waitForSelector('#circuits-open');
   await master.click('#circuits-open');
   await master.waitForFunction(function () { return location.hash.indexOf('#/circuits') === 0; });
   assert.strictEqual(master.__errors.length, 0, master.__errors.join('\n'));

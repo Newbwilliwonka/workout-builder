@@ -132,6 +132,1099 @@
     if (!finite(x) || !finite(y) || !finite(pxPerYard) || pxPerYard <= 0) return null;
     return { x: x * pxPerYard, y: y * pxPerYard };
   }
+  function trim(value) {
+    return String(value == null ? '' : value).replace(/^\s+|\s+$/g, '');
+  }
+  function oppositeSide(side) {
+    return side === 'right' ? 'left' : 'right';
+  }
+  function normalizeStart(side) {
+    return side === 'right' ? 'right' : 'left';
+  }
+  // One side per corner, including a full turnaround.
+  // startSide is the side of cone 1 the runner starts on, relative to the
+  // first step. Left is counterclockwise. The runner goes around every cone.
+  // A straight corner has no side. A partial turn uses the geometric side,
+  // which is the way that corner bends. A turnaround has no geometric side,
+  // so it uses the current hand. The hand starts as startSide and flips
+  // after every turnaround, because reversing swaps left and right. A
+  // shuttle therefore cannot come out mirrored.
+  function turnSides(points, startSide) {
+    var turns = turnsAlong(points);
+    var hand = normalizeStart(startSide);
+    var out = [];
+    var i;
+    for (i = 0; i < turns.length; i++) {
+      var item = turns[i] || {};
+      if (item.degrees == null || item.degrees === 0) {
+        out.push({ degrees: item.degrees === 0 ? 0 : null, side: null });
+        continue;
+      }
+      if (item.degrees === 180) {
+        out.push({ degrees: 180, side: hand });
+        hand = oppositeSide(hand);
+        continue;
+      }
+      out.push({ degrees: item.degrees, side: item.side || hand });
+    }
+    return out;
+  }
+  // The first stored turnaround remembers the hand. Each earlier turnaround
+  // flipped it once. Drills saved before start was stored can be reopened.
+  function startFromSegments(segments) {
+    var prior = 0;
+    var list = segments || [];
+    var i;
+    for (i = 0; i < list.length; i++) {
+      var seg = list[i];
+      if (!seg || Number(seg.angle) !== 180) continue;
+      if (seg.side !== 'left' && seg.side !== 'right') {
+        prior++;
+        continue;
+      }
+      var side = seg.side;
+      while (prior > 0) {
+        side = oppositeSide(side);
+        prior--;
+      }
+      return side;
+    }
+    return 'left';
+  }
+  // Keep the original when the name changed. Otherwise append " (edited)",
+  // shortening the front so the result still fits in 80 characters.
+  function editedName(original, typed) {
+    var name = trim(typed);
+    var base = trim(original);
+    if (name !== base) return name;
+    var suffix = ' (edited)';
+    var next = name + suffix;
+    if (next.length > 80) next = name.slice(0, 80 - suffix.length).replace(/\s+$/, '') + suffix;
+    return trim(next);
+  }
+  function round6(value) {
+    return Math.round(value * 1000000) / 1000000;
+  }
+  // Reflect every cone across the line through origin in direction dir, then
+  // slide the whole figure by one shift so it sits inside the inner field.
+  // Distances and the mirrored turn angles stay the same.
+  function mirrorCones(cones, origin, dir) {
+    var list = cones || [];
+    if (!origin || !dir) return list.map(function (cone) { return { n: cone.n, x: cone.x, y: cone.y }; });
+    var len = Math.hypot(dir.x, dir.y) || 1;
+    var ux = dir.x / len;
+    var uy = dir.y / len;
+    var mirrored = list.map(function (cone) {
+      var vx = cone.x - origin.x;
+      var vy = cone.y - origin.y;
+      var along = vx * ux + vy * uy;
+      return {
+        n: cone.n,
+        x: origin.x + 2 * along * ux - vx,
+        y: origin.y + 2 * along * uy - vy
+      };
+    });
+    var box = bounds();
+    var minX = Infinity;
+    var maxX = -Infinity;
+    var minY = Infinity;
+    var maxY = -Infinity;
+    mirrored.forEach(function (cone) {
+      if (cone.x < minX) minX = cone.x;
+      if (cone.x > maxX) maxX = cone.x;
+      if (cone.y < minY) minY = cone.y;
+      if (cone.y > maxY) maxY = cone.y;
+    });
+    // The inner field is 120 by 53 1/3 yards, so a mirrored drill fits by
+    // sliding. Move it in x and in y, and never scale it.
+    var dx = 0;
+    var dy = 0;
+    if (minX < box.minX) dx = box.minX - minX;
+    else if (maxX > box.maxX) dx = box.maxX - maxX;
+    if (minY < box.minY) dy = box.minY - minY;
+    else if (maxY > box.maxY) dy = box.maxY - maxY;
+    return mirrored.map(function (cone) {
+      return { n: cone.n, x: round6(cone.x + dx), y: round6(cone.y + dy) };
+    });
+  }
+  function clampCone(x, y) {
+    var box = bounds();
+    var cx = Math.min(box.maxX, Math.max(box.minX, x));
+    var cy = Math.min(box.maxY, Math.max(box.minY, y));
+    return { x: round6(cx), y: round6(cy) };
+  }
+  function coneByNumber(cones, n) {
+    var i;
+    var list = cones || [];
+    for (i = 0; i < list.length; i++) {
+      if (list[i] && list[i].n === n) return list[i];
+    }
+    return null;
+  }
+  // Angles and sides for the path currently on the grid. Null when a corner
+  // has no direction (two cones in the same spot).
+  function annotateSegments(cones, segments, startSide) {
+    var list = segments || [];
+    if (!list.length) return [];
+    var pts = [];
+    var first = coneByNumber(cones, list[0].from);
+    if (!first) return null;
+    pts.push(first);
+    var i;
+    for (i = 0; i < list.length; i++) {
+      var next = coneByNumber(cones, list[i].to);
+      if (!next) return null;
+      pts.push(next);
+    }
+    var sides = turnSides(pts, startSide);
+    var out = [];
+    for (i = 0; i < list.length; i++) {
+      var seg = list[i];
+      var turn = i === 0 ? { degrees: 0, side: null } : sides[i - 1];
+      if (!turn || turn.degrees == null) return null;
+      var saved = {
+        from: seg.from,
+        to: seg.to,
+        distance: seg.distance,
+        distanceUnit: seg.distanceUnit,
+        angle: turn.degrees,
+        side: turn.side,
+        event: seg.event || ''
+      };
+      if (seg.move === 'sprint' || seg.move === 'shuffle' || seg.move === 'backpedal') saved.move = seg.move;
+      if (seg.turn === 'auto' || seg.turn === 'left' || seg.turn === 'right' || seg.turn === 'back') saved.turn = seg.turn;
+      out.push(saved);
+    }
+    return out;
+  }
+  // Rebuild cone spots from the typed distances and the turn sides.
+  // The first step runs along +x. Later steps turn by the stored angle.
+  // A cone that is visited again keeps the spot it was given the first time.
+  // The figure is then centered on the inner field. scaled is true when the
+  // true distances do not fit in that field.
+  function layoutDrill(cones, segments, startSide) {
+    var start = normalizeStart(startSide);
+    var source = Array.isArray(cones) ? cones : [];
+    if (!segments || !segments.length) {
+      var kept = [];
+      source.forEach(function (cone) {
+        if (!cone || !finite(cone.x) || !finite(cone.y)) return;
+        var spot = clampCone(cone.x, cone.y);
+        kept.push({ n: cone.n, x: spot.x, y: spot.y });
+      });
+      kept.sort(function (a, b) { return a.n - b.n; });
+      return { cones: kept, segments: [], start: start, scaled: false };
+    }
+    var annotated = annotateSegments(source, segments, start);
+    if (!annotated) return null;
+    var pos = {};
+    var heading = 0;
+    var mismatch = false;
+    pos[annotated[0].from] = { x: 0, y: 0 };
+    var s;
+    for (s = 0; s < annotated.length; s++) {
+      var seg = annotated[s];
+      var deg = seg.angle;
+      if (deg > 0 && seg.side === 'left') heading += deg * Math.PI / 180;
+      else if (deg > 0 && seg.side === 'right') heading -= deg * Math.PI / 180;
+      var yards = toYards(seg.distance, seg.distanceUnit);
+      var from = pos[seg.from];
+      if (!from || yards == null) return null;
+      if (!Object.prototype.hasOwnProperty.call(pos, seg.to)) {
+        pos[seg.to] = {
+          x: from.x + yards * Math.cos(heading),
+          y: from.y + yards * Math.sin(heading)
+        };
+      } else {
+        var dx = pos[seg.to].x - from.x;
+        var dy = pos[seg.to].y - from.y;
+        var gap = Math.sqrt(dx * dx + dy * dy);
+        // A revisit stays on the cone already placed. The typed length has
+        // to match that gap, or the saved distance would disagree with it.
+        if (Math.abs(gap - yards) > 0.05) mismatch = true;
+        if (dx !== 0 || dy !== 0) heading = Math.atan2(dy, dx);
+      }
+    }
+    var keys = Object.keys(pos);
+    var minX = Infinity;
+    var maxX = -Infinity;
+    var minY = Infinity;
+    var maxY = -Infinity;
+    keys.forEach(function (key) {
+      minX = Math.min(minX, pos[key].x);
+      maxX = Math.max(maxX, pos[key].x);
+      minY = Math.min(minY, pos[key].y);
+      maxY = Math.max(maxY, pos[key].y);
+    });
+    var bw = maxX - minX;
+    var bh = maxY - minY;
+    var box = bounds();
+    var availW = box.maxX - box.minX;
+    var availH = box.maxY - box.minY;
+    var fit = 1;
+    if (bw > availW + EDGE || bh > availH + EDGE) {
+      var sx = bw > EDGE ? availW / bw : 1;
+      var sy = bh > EDGE ? availH / bh : 1;
+      fit = Math.min(sx, sy);
+      if (fit < 1) fit *= 0.999;
+    }
+    var cx = (minX + maxX) / 2;
+    var cy = (minY + maxY) / 2;
+    var destX = (box.minX + box.maxX) / 2;
+    var destY = (box.minY + box.maxY) / 2;
+    var placed = keys.map(function (key) {
+      var spot = clampCone(destX + (pos[key].x - cx) * fit, destY + (pos[key].y - cy) * fit);
+      return { n: Number(key), x: spot.x, y: spot.y };
+    });
+    placed.sort(function (a, b) { return a.n - b.n; });
+    // Angles are taken from the cones after they move, so a saved row matches
+    // the picture instead of the rough drawing from before Save.
+    var matched = annotateSegments(placed, annotated, start) || annotated;
+    return { cones: placed, segments: matched, start: start, scaled: fit < 1, mismatch: mismatch };
+  }
+
+  // The drawn cone used to be 18px wide and 20px tall (tip 12 above the
+  // anchor, base 8 below, half-width 9). It is now 62.5% of that, 37.5%
+  // smaller: 11.25 by 12.5. The tip is the point a route may touch.
+  var CONE_TIP = 7;
+  var CONE_BASE = 5;
+  var CONE_HALF = 5.5;
+  // Blue disk inside the old 2px white stroke. That stroke was centered on a
+  // radius of 6, so the blue inside the ring is 5. Flag gaps use this edge.
+  var DOT_R = 5;
+  var FLAG_POLE = 20;
+  // Screen y grows downward. A dot above a cone's base is behind that cone.
+  function coneCoversDot(coneBaseY, dotGroundY) {
+    return dotGroundY < coneBaseY;
+  }
+  function coneShape() {
+    return {
+      tip: CONE_TIP,
+      base: CONE_BASE,
+      half: CONE_HALF,
+      width: CONE_HALF * 2,
+      height: CONE_TIP + CONE_BASE,
+      oldWidth: 18,
+      oldHeight: 20
+    };
+  }
+  // Every map icon (cone, flag, hurdle, blocking mark) uses this height, in
+  // screen pixels, so zoom does not change their size relative to each other.
+  // The player dot does not.
+  function iconSize() {
+    return coneShape().height;
+  }
+  function markShape() {
+    var height = iconSize();
+    return {
+      pole: height,
+      pennant: 6,
+      pennantDrop: 4,
+      finishPole: height,
+      finishCell: 2
+    };
+  }
+  function rightPerp(d) { return { x: -d.y, y: d.x }; }
+  function leftPerp(d) { return { x: d.y, y: -d.x }; }
+  // Runner stands on this side of cone 1. Right puts the cone on the
+  // runner's left, so the first around-turn is left.
+  function startPerp(dir, side) {
+    return side === 'left' ? leftPerp(dir) : rightPerp(dir);
+  }
+  // Screen y grows downward. Positive cross is the runner's right, the same
+  // side startPerp uses for a 'right' start (below an eastbound leg).
+  function sideOfRun(dirx, diry, dx, dy) {
+    var cross = dirx * dy - diry * dx;
+    if (!cross) return '';
+    return cross > 0 ? 'right' : 'left';
+  }
+  // A -> B -> C. Same cone coming back is a there-and-back. A different
+  // cone is a weave. A straight line is neither.
+  function routeCorner(a, b, c) {
+    if (!a || !b || !c) return 'straight';
+    if (a.n != null && c.n != null && a.n === c.n) return 'back';
+    var bend = turn(a, b, c);
+    if (!bend || !(bend.degrees > 0)) return 'straight';
+    return 'around';
+  }
+  function unitVec(x, y) {
+    var l = Math.hypot(x, y) || 1;
+    return { x: x / l, y: y / l };
+  }
+  function pathSide(dir, side) {
+    if (side === 'right') return { x: dir.y, y: -dir.x };
+    return { x: -dir.y, y: dir.x };
+  }
+  function lowerHalf(anchor) {
+    var midY = anchor.y - CONE_TIP + (CONE_TIP + CONE_BASE) / 2;
+    var midH = CONE_HALF * 0.5;
+    var baseY = anchor.y + CONE_BASE;
+    return [
+      { x: anchor.x - midH, y: midY },
+      { x: anchor.x + midH, y: midY },
+      { x: anchor.x + CONE_HALF, y: baseY },
+      { x: anchor.x - CONE_HALF, y: baseY }
+    ];
+  }
+  function coneTriangle(anchor) {
+    return [
+      { x: anchor.x, y: anchor.y - CONE_TIP },
+      { x: anchor.x - CONE_HALF, y: anchor.y + CONE_BASE },
+      { x: anchor.x + CONE_HALF, y: anchor.y + CONE_BASE }
+    ];
+  }
+  function orient(a, b, c) {
+    return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  }
+  function onSegment(a, b, p) {
+    return p.x >= Math.min(a.x, b.x) - 1e-6 && p.x <= Math.max(a.x, b.x) + 1e-6 &&
+      p.y >= Math.min(a.y, b.y) - 1e-6 && p.y <= Math.max(a.y, b.y) + 1e-6;
+  }
+  function segmentsCross(a, b, c, d) {
+    function sgn(v) { return v > 1e-6 ? 1 : (v < -1e-6 ? -1 : 0); }
+    var o1 = sgn(orient(a, b, c));
+    var o2 = sgn(orient(a, b, d));
+    var o3 = sgn(orient(c, d, a));
+    var o4 = sgn(orient(c, d, b));
+    if (o1 === 0 && onSegment(a, b, c)) return true;
+    if (o2 === 0 && onSegment(a, b, d)) return true;
+    if (o3 === 0 && onSegment(c, d, a)) return true;
+    if (o4 === 0 && onSegment(c, d, b)) return true;
+    return o1 !== o2 && o1 !== 0 && o2 !== 0 && o3 !== o4 && o3 !== 0 && o4 !== 0;
+  }
+  function pointInPoly(p, poly) {
+    var i;
+    var j = poly.length - 1;
+    var inside = false;
+    for (i = 0; i < poly.length; j = i++) {
+      var a = poly[i];
+      var b = poly[j];
+      if (Math.abs(orient(a, b, p)) <= 1e-6 && onSegment(a, b, p)) return true;
+      var hit = ((a.y > p.y) !== (b.y > p.y)) &&
+        (p.x < (b.x - a.x) * (p.y - a.y) / ((b.y - a.y) || 1e-12) + a.x);
+      if (hit) inside = !inside;
+    }
+    return inside;
+  }
+  function segmentHitsPoly(a, b, poly) {
+    if (!a || !b || !poly) return false;
+    if (pointInPoly(a, poly) || pointInPoly(b, poly)) return true;
+    var i;
+    for (i = 0; i < poly.length; i++) {
+      if (segmentsCross(a, b, poly[i], poly[(i + 1) % poly.length])) return true;
+    }
+    return false;
+  }
+  function polysHit(a, b) {
+    var i;
+    var j;
+    for (i = 0; i < a.length; i++) if (pointInPoly(a[i], b)) return true;
+    for (i = 0; i < b.length; i++) if (pointInPoly(b[i], a)) return true;
+    for (i = 0; i < a.length; i++) {
+      for (j = 0; j < b.length; j++) {
+        if (segmentsCross(a[i], a[(i + 1) % a.length], b[j], b[(j + 1) % b.length])) return true;
+      }
+    }
+    return false;
+  }
+  function segmentHitsLowerHalf(a, b, anchor) {
+    return segmentHitsPoly(a, b, lowerHalf(anchor));
+  }
+  // A point on the way from `from` to `to` that stays off every cone base.
+  // It sits between the two ends, on the shorter side-step, so the runner
+  // does not back up and does not run past the finish.
+  function joinWaypoint(from, to, cones) {
+    var list = cones || [];
+    function hit(a, b) {
+      var c;
+      for (c = 0; c < list.length; c++) {
+        if (segmentHitsLowerHalf(a, b, list[c])) return true;
+      }
+      return false;
+    }
+    if (!from || !to || !hit(from, to)) return null;
+    var vx = to.x - from.x;
+    var vy = to.y - from.y;
+    var len2 = vx * vx + vy * vy || 1;
+    var cone = null;
+    var c;
+    for (c = 0; c < list.length; c++) {
+      if (segmentHitsLowerHalf(from, to, list[c])) { cone = list[c]; break; }
+    }
+    if (!cone) return null;
+    var best = null;
+    var bestLen = Infinity;
+    var radii = [8, 12, 18, 28];
+    var a;
+    var s;
+    for (a = 0; a < radii.length; a++) {
+      var reach = radii[a];
+      for (s = 0; s < 24; s++) {
+        var ang = Math.PI * 2 * s / 24;
+        var hop = { x: cone.x + Math.cos(ang) * reach, y: cone.y + Math.sin(ang) * reach };
+        var t = ((hop.x - from.x) * vx + (hop.y - from.y) * vy) / len2;
+        if (t < 0 || t > 1) continue;
+        if (hit(from, hop) || hit(hop, to)) continue;
+        var len = Math.hypot(hop.x - from.x, hop.y - from.y) + Math.hypot(to.x - hop.x, to.y - hop.y);
+        if (len < bestLen) {
+          best = hop;
+          bestLen = len;
+        }
+      }
+    }
+    return best;
+  }
+  function loopCenter(anchor, radius) {
+    var tipY = anchor.y - CONE_TIP;
+    var lowerTop = anchor.y - CONE_TIP + (CONE_TIP + CONE_BASE) / 2;
+    var maxBottom = lowerTop - 1.5;
+    var cy = maxBottom - radius;
+    if (cy > tipY) cy = tipY;
+    return { x: anchor.x, y: cy };
+  }
+  function externalTangent(c1, r1, c2, r2, hint) {
+    var dx = c2.x - c1.x;
+    var dy = c2.y - c1.y;
+    var dist = Math.hypot(dx, dy) || 1;
+    var ang = Math.atan2(dy, dx);
+    var hx = hint ? hint.x : 0;
+    var hy = hint ? hint.y : 1;
+    var cosB = (r1 - r2) / dist;
+    if (cosB > 1 || cosB < -1) {
+      var n0 = unitVec(hx, hy);
+      return {
+        a: { x: c1.x + n0.x * r1, y: c1.y + n0.y * r1 },
+        b: { x: c2.x + n0.x * r2, y: c2.y + n0.y * r2 }
+      };
+    }
+    var beta = Math.acos(cosB);
+    var nA = { x: Math.cos(ang + beta), y: Math.sin(ang + beta) };
+    var nB = { x: Math.cos(ang - beta), y: Math.sin(ang - beta) };
+    var n = (nA.x * hx + nA.y * hy) >= (nB.x * hx + nB.y * hy) ? nA : nB;
+    return {
+      a: { x: c1.x + n.x * r1, y: c1.y + n.y * r1 },
+      b: { x: c2.x + n.x * r2, y: c2.y + n.y * r2 }
+    };
+  }
+  function hairpinAt(anchor, dir, sideName) {
+    var tip = { x: anchor.x, y: anchor.y - CONE_TIP };
+    var side = pathSide(dir, sideName === 'right' ? 'right' : 'left');
+    var radius = 3;
+    var along = 7;
+    var mouth = { x: tip.x + dir.x * along, y: tip.y + dir.y * along };
+    var limit = anchor.y - CONE_TIP + (CONE_TIP + CONE_BASE) / 2 - 1.5 - radius;
+    if (mouth.y > limit) mouth = { x: tip.x, y: Math.min(tip.y - along, limit) };
+    function lift(p) {
+      return { x: p.x, y: p.y > limit ? limit : p.y };
+    }
+    return {
+      mouth: mouth,
+      inn: lift({ x: mouth.x + side.x * radius, y: mouth.y + side.y * radius }),
+      out: lift({ x: mouth.x - side.x * radius, y: mouth.y - side.y * radius }),
+      radius: radius
+    };
+  }
+  function sampleArc(cx, cy, radius, a0, a1) {
+    var d = a1 - a0;
+    while (d <= -Math.PI) d += Math.PI * 2;
+    while (d > Math.PI) d -= Math.PI * 2;
+    var steps = Math.max(6, Math.ceil(Math.abs(d) / (Math.PI / 10)));
+    var pts = [];
+    var s;
+    for (s = 0; s <= steps; s++) {
+      var a = a0 + d * (s / steps);
+      pts.push({ x: cx + Math.cos(a) * radius, y: cy + Math.sin(a) * radius });
+    }
+    return pts;
+  }
+  function dodgePoints(pts, anchors) {
+    var list = pts.slice();
+    var guard = 0;
+    while (guard++ < 16) {
+      var hit = null;
+      var i;
+      var k;
+      for (i = 0; i < list.length - 1 && !hit; i++) {
+        for (k = 0; k < anchors.length; k++) {
+          if (segmentHitsLowerHalf(list[i], list[i + 1], anchors[k])) {
+            hit = { i: i, anchor: anchors[k] };
+            break;
+          }
+        }
+      }
+      if (!hit) break;
+      var anchor = hit.anchor;
+      var a = list[hit.i];
+      var b = list[hit.i + 1];
+      var side = (a.x + b.x) * 0.5 >= anchor.x ? 1 : -1;
+      if (Math.abs(b.x - a.x) < 6 && Math.abs(b.y - a.y) > Math.abs(b.x - a.x)) side = a.x <= anchor.x ? -1 : 1;
+      list.splice(hit.i + 1, 0, {
+        x: anchor.x + side * (CONE_HALF + 6),
+        y: anchor.y - CONE_TIP - 4
+      });
+    }
+    return list;
+  }
+  function toSegments(pts, arrow) {
+    var out = [];
+    var i;
+    var best = -1;
+    var bestLen = 0;
+    for (i = 0; i < pts.length - 1; i++) {
+      var len = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+      if (len > bestLen) {
+        bestLen = len;
+        best = i;
+      }
+      out.push({ a: pts[i], b: pts[i + 1], arrow: false });
+    }
+    if (arrow && best >= 0 && bestLen >= 28) out[best].arrow = true;
+    return out;
+  }
+  // Screen points, y growing downward. cornerSides[i] is the athletic side
+  // at that cone, from the yard-space turn. Returns stroked pieces.
+  function routeLines(points, startSide, cornerSides) {
+    var list = points || [];
+    var start = startSide === 'right' ? 'right' : 'left';
+    var empty = { segments: [], finish: null, dir0: { x: 1, y: 0 } };
+    if (list.length < 2) return empty;
+    var n = list.length;
+    var dirs = [];
+    var i;
+    for (i = 0; i < n - 1; i++) {
+      dirs.push(unitVec(list[i + 1].x - list[i].x, list[i + 1].y - list[i].y));
+    }
+    var derived = null;
+    if (!cornerSides) derived = turnSides(list, start);
+    function sideAt(index) {
+      var given = cornerSides && cornerSides[index];
+      if (given === 'right' || given === 'left') return given;
+      if (derived && derived[index - 1] && derived[index - 1].side === 'right') return 'right';
+      if (derived && derived[index - 1] && derived[index - 1].side === 'left') return 'left';
+      return start;
+    }
+    var seen = {};
+    var corners = [];
+    for (i = 0; i < n; i++) corners.push(null);
+    for (i = 1; i < n - 1; i++) {
+      var style = routeCorner(list[i - 1], list[i], list[i + 1]);
+      var side = sideAt(i);
+      if (style === 'back') {
+        corners[i] = { kind: 'back', R: 0, side: side };
+      } else if (style === 'straight') {
+        corners[i] = { kind: 'straight', R: 0, side: null };
+      } else {
+        var deg = (turn(list[i - 1], list[i], list[i + 1]) || {}).degrees || 0;
+        if (deg === 180) {
+          corners[i] = { kind: 'plant', R: 8, side: side };
+        } else {
+          var pass = seen[list[i].n] || 0;
+          seen[list[i].n] = pass + 1;
+          corners[i] = { kind: 'wrap', R: pass ? 14 : 8, pass: pass, side: side };
+        }
+      }
+    }
+    function hintFor(seg) {
+      if (seg === 0) return pathSide(dirs[0], start);
+      var leftBehind = corners[seg];
+      if (leftBehind && leftBehind.kind === 'plant') {
+        var approach = pathSide(dirs[seg - 1], leftBehind.side);
+        return { x: -approach.x, y: -approach.y };
+      }
+      if (leftBehind && leftBehind.side) return pathSide(dirs[seg], leftBehind.side);
+      return pathSide(dirs[seg], start);
+    }
+    function centerFor(index, radius, kind) {
+      if (!radius || kind === 'back' || kind === 'straight') {
+        return { x: list[index].x, y: list[index].y - CONE_TIP };
+      }
+      return loopCenter(list[index], radius);
+    }
+    var legs = [];
+    for (i = 0; i < n - 1; i++) {
+      var leave = corners[i];
+      var arrive = i < n - 1 ? corners[i + 1] : null;
+      var rDep = leave ? leave.R : 0;
+      var rArr = arrive ? arrive.R : 0;
+      if (i === 0) rDep = rArr || 8;
+      if (i === n - 2) rArr = rDep || 8;
+      var cDep = centerFor(i, rDep, leave ? leave.kind : '');
+      var cArr = centerFor(i + 1, rArr, arrive ? arrive.kind : '');
+      var tan = externalTangent(cDep, rDep, cArr, rArr, hintFor(i));
+      if (leave && leave.kind === 'back') {
+        tan.a = hairpinAt(list[i], dirs[i - 1], leave.side).out;
+      }
+      if (arrive && arrive.kind === 'back') {
+        tan.b = hairpinAt(list[i + 1], dirs[i], arrive.side).inn;
+      }
+      legs.push(tan);
+    }
+    var anchors = list;
+    var segments = [];
+    for (i = 0; i < legs.length; i++) {
+      var cleared = dodgePoints([legs[i].a, legs[i].b], anchors);
+      segments = segments.concat(toSegments(cleared, true));
+    }
+    for (i = 1; i < n - 1; i++) {
+      var corner = corners[i];
+      if (!corner || corner.kind === 'straight' || corner.kind === 'back' || !corner.R) continue;
+      var incoming = legs[i - 1].b;
+      var outgoing = legs[i].a;
+      var center = centerFor(i, corner.R, corner.kind);
+      var a0 = Math.atan2(incoming.y - center.y, incoming.x - center.x);
+      var a1 = Math.atan2(outgoing.y - center.y, outgoing.x - center.x);
+      var arcPts = sampleArc(center.x, center.y, corner.R, a0, a1);
+      // Keep the bend behind the tip. If the short arc dips, take the other way
+      // only when that way stays above the cone's lower half.
+      var dipped = false;
+      var s;
+      for (s = 0; s < arcPts.length - 1; s++) {
+        if (segmentHitsLowerHalf(arcPts[s], arcPts[s + 1], list[i])) dipped = true;
+      }
+      if (dipped) {
+        var alt = sampleArc(center.x, center.y, corner.R, a1, a0);
+        var altDips = false;
+        for (s = 0; s < alt.length - 1; s++) {
+          if (segmentHitsLowerHalf(alt[s], alt[s + 1], list[i])) altDips = true;
+        }
+        if (!altDips) arcPts = alt;
+      }
+      var safeArc = dodgePoints(arcPts, anchors);
+      segments = segments.concat(toSegments(safeArc, false));
+    }
+    for (i = 1; i < n - 1; i++) {
+      if (!corners[i] || corners[i].kind !== 'back') continue;
+      var pin = hairpinAt(list[i], dirs[i - 1], corners[i].side);
+      var pinPts = dodgePoints([pin.inn, pin.mouth, pin.out], anchors);
+      segments = segments.concat(toSegments(pinPts, false));
+    }
+    var finish = legs[legs.length - 1].b;
+    var dL = dirs[dirs.length - 1];
+    var across = { x: -dL.y, y: dL.x };
+    var arm = 6;
+    var dashA = { x: finish.x - across.x * arm, y: finish.y - across.y * arm };
+    var dashB = { x: finish.x + across.x * arm, y: finish.y + across.y * arm };
+    while (arm > 1) {
+      var badDash = false;
+      for (i = 0; i < anchors.length; i++) {
+        if (segmentHitsLowerHalf(dashA, dashB, anchors[i])) badDash = true;
+      }
+      if (!badDash) break;
+      arm -= 1;
+      dashA = { x: finish.x - across.x * arm, y: finish.y - across.y * arm };
+      dashB = { x: finish.x + across.x * arm, y: finish.y + across.y * arm };
+    }
+    var dashBad = false;
+    for (i = 0; i < anchors.length; i++) {
+      if (segmentHitsLowerHalf(dashA, dashB, anchors[i])) dashBad = true;
+    }
+    if (!dashBad) segments.push({ a: dashA, b: dashB, arrow: false, finish: true });
+    return { segments: segments, finish: finish, dir0: dirs[0] };
+  }
+  // (x, y) is the pole base. ax, ay point away from the dot. The pole is
+  // 1.25 grid squares that way; the cloth is the outer square, so a
+  // quarter-square stem sits between the base and the cloth.
+  function flagAxes(flag) {
+    var ax = isFinite(flag.ax) ? flag.ax : 0;
+    var ay = isFinite(flag.ay) ? flag.ay : -1;
+    var len = Math.hypot(ax, ay) || 1;
+    ax /= len;
+    ay /= len;
+    var fly = flag.pennant < 0 || flag.side < 0 ? -1 : 1;
+    return { ax: ax, ay: ay, px: -ay * fly, py: ax * fly };
+  }
+  function flagPolys(flag) {
+    var sq = iconSize();
+    var axis = flagAxes(flag);
+    var stem = sq * 0.25;
+    var cloth = sq;
+    var thick = sq * 0.06;
+    var half = thick * 0.5;
+    var tipX = flag.x + axis.ax * sq * 1.25;
+    var tipY = flag.y + axis.ay * sq * 1.25;
+    var ox = flag.x + axis.ax * stem;
+    var oy = flag.y + axis.ay * stem;
+    function corner(along, across) {
+      return {
+        x: ox + axis.ax * along + axis.px * across,
+        y: oy + axis.ay * along + axis.py * across
+      };
+    }
+    return [
+      [
+        { x: flag.x - axis.px * half, y: flag.y - axis.py * half },
+        { x: flag.x + axis.px * half, y: flag.y + axis.py * half },
+        { x: tipX + axis.px * half, y: tipY + axis.py * half },
+        { x: tipX - axis.px * half, y: tipY - axis.py * half }
+      ],
+      [corner(0, 0), corner(cloth, 0), corner(cloth, cloth), corner(0, cloth)]
+    ];
+  }
+  function flagHitsCone(flag, anchor) {
+    if (!flag || !anchor) return false;
+    var parts = flagPolys(flag);
+    var tri = coneTriangle(anchor);
+    return polysHit(parts[0], tri) || polysHit(parts[1], tri);
+  }
+  function startFlagAt(cone, next, side) {
+    var plan = runnerPlan([cone, next || { n: 0, x: cone.x + 40, y: cone.y }], side === 'left' ? 'left' : 'right');
+    return plan.startFlag;
+  }
+  function turnBetween(a, b, c) {
+    var incoming = unitVec(b.x - a.x, b.y - a.y);
+    var outgoing = unitVec(c.x - b.x, c.y - b.y);
+    var cross = incoming.x * outgoing.y - incoming.y * outgoing.x;
+    var dot = incoming.x * outgoing.x + incoming.y * outgoing.y;
+    var degrees = Math.round(Math.abs(Math.atan2(cross, dot)) * 180 / Math.PI);
+    if (degrees > 180) degrees = 180;
+    var natural = degrees >= 150 ? 'back' : (cross < 0 ? 'left' : 'right');
+    return { degrees: degrees, natural: natural };
+  }
+  function sameSpot(a, b) {
+    return Math.hypot(a.x - b.x, a.y - b.y) < 8;
+  }
+  function distPointToSeg(p, a, b) {
+    var dx = b.x - a.x;
+    var dy = b.y - a.y;
+    var len2 = dx * dx + dy * dy;
+    if (len2 < 1e-8) return Math.hypot(p.x - a.x, p.y - a.y);
+    var t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2;
+    if (t < 0) t = 0;
+    else if (t > 1) t = 1;
+    return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
+  }
+  function flagBox(flag) {
+    var parts = flagPolys(flag);
+    var minX = Infinity;
+    var maxX = -Infinity;
+    var minY = Infinity;
+    var maxY = -Infinity;
+    var p;
+    var i;
+    for (p = 0; p < parts.length; p++) {
+      for (i = 0; i < parts[p].length; i++) {
+        var pt = parts[p][i];
+        if (pt.x < minX) minX = pt.x;
+        if (pt.x > maxX) maxX = pt.x;
+        if (pt.y < minY) minY = pt.y;
+        if (pt.y > maxY) maxY = pt.y;
+      }
+    }
+    return { left: minX, right: maxX, top: minY, bottom: maxY };
+  }
+  // Touch target for a drawn flag. The box is the pole and cloth, then a
+  // small margin, and at least a 44px target. flagBox is the geometry the
+  // map draws, so the target cannot drift from the picture.
+  function flagHitBox(flag) {
+    var box = flagBox(flag);
+    var pad = 8;
+    var left = box.left - pad;
+    var right = box.right + pad;
+    var top = box.top - pad;
+    var bottom = box.bottom + pad;
+    var width = right - left;
+    var height = bottom - top;
+    if (width < 44) {
+      var growX = (44 - width) / 2;
+      left -= growX;
+      right += growX;
+    }
+    if (height < 44) {
+      var growY = (44 - height) / 2;
+      top -= growY;
+      bottom += growY;
+    }
+    return { left: left, right: right, top: top, bottom: bottom };
+  }
+  function flagContains(flag, x, y) {
+    if (!flag || !isFinite(x) || !isFinite(y)) return false;
+    var box = flagHitBox(flag);
+    return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+  }
+  function flagDistance(flag, x, y) {
+    var box = flagBox(flag);
+    var dx = x < box.left ? box.left - x : (x > box.right ? x - box.right : 0);
+    var dy = y < box.top ? box.top - y : (y > box.bottom ? y - box.bottom : 0);
+    return Math.hypot(dx, dy);
+  }
+  // Which way a cone's number sits. Cone 1 is behind the first lap. Every
+  // other cone, including the final cone, is on the incoming side of the
+  // first lap that reaches it. The vector points from the cone toward the number.
+  function labelDirs(points) {
+    var dirs = {};
+    var list = points || [];
+    if (list.length < 2) return dirs;
+    var opening = unitVec(list[1].x - list[0].x, list[1].y - list[0].y);
+    dirs[list[0].n] = { x: -opening.x, y: -opening.y };
+    var i;
+    for (i = 1; i < list.length; i++) {
+      var cone = list[i];
+      if (dirs[cone.n]) continue;
+      var incoming = unitVec(cone.x - list[i - 1].x, cone.y - list[i - 1].y);
+      dirs[cone.n] = { x: -incoming.x, y: -incoming.y };
+    }
+    return dirs;
+  }
+  // The number is centered on that line, the same 3px past the cone edge.
+  function coneLabelAt(anchor, dir, textWidth) {
+    var toward = dir && isFinite(dir.x) && isFinite(dir.y) ? unitVec(dir.x, dir.y) : { x: 1, y: 0 };
+    var textW = textWidth > 0 ? textWidth : 8;
+    var textH = 14;
+    var back = textW / 2 * Math.abs(toward.x) + textH / 2 * Math.abs(toward.y);
+    var reach = coneSupport(toward) + 3 + back;
+    return {
+      x: anchor.x + toward.x * reach,
+      y: anchor.y + toward.y * reach,
+      align: 'center'
+    };
+  }
+  // How far the cone triangle reaches from its anchor along a unit direction.
+  function coneSupport(dir) {
+    var verts = [
+      { x: 0, y: -CONE_TIP },
+      { x: -CONE_HALF, y: CONE_BASE },
+      { x: CONE_HALF, y: CONE_BASE }
+    ];
+    var best = 0;
+    var i;
+    for (i = 0; i < verts.length; i++) {
+      var d = verts[i].x * dir.x + verts[i].y * dir.y;
+      if (d > best) best = d;
+    }
+    return best;
+  }
+  // Screen points, y growing downward. 'right' means the runner stands on
+  // the right of cone 1, so the cone is on the runner's left.
+  function runnerPlan(points, startSide, choices, squareSize) {
+    var list = points || [];
+    var side = startSide === 'left' ? 'left' : 'right';
+    var empty = { lane: [], turns: [], start: null, finish: null, arrow: null, startFlag: null, finishFlag: null };
+    if (list.length < 2) return empty;
+    var dirs = [];
+    var i;
+    for (i = 0; i < list.length - 1; i++) dirs.push(unitVec(list[i + 1].x - list[i].x, list[i + 1].y - list[i].y));
+    var turns = [];
+    for (i = 1; i < list.length - 1; i++) {
+      var info = turnBetween(list[i - 1], list[i], list[i + 1]);
+      var pick = choices && choices[i];
+      var kind = info.natural;
+      if (pick === 'left' || pick === 'right' || pick === 'back') {
+        if (pick === 'back' && info.degrees < 150) kind = info.natural;
+        else if ((pick === 'left' || pick === 'right') && pick !== info.natural) kind = info.natural;
+        else kind = pick;
+      }
+      turns[i] = { kind: kind, degrees: kind === 'back' ? 180 : info.degrees, natural: info.natural };
+    }
+    var square = finite(squareSize) && squareSize > 0 ? squareSize : 24;
+    var laneVec = startPerp(dirs[0], side);
+    var lane = { x: laneVec.x * 15, y: laneVec.y * 15 };
+    var pts = [];
+    var legs = [];
+    function push(p) {
+      var prev = pts[pts.length - 1];
+      if (prev && Math.hypot(prev.x - p.x, prev.y - p.y) < 0.4) return;
+      var spot = { x: p.x, y: p.y };
+      pts.push(spot);
+      if (legs.length) legs[legs.length - 1].push(spot);
+    }
+    // Placement: docs/speed-skills-map-rules.md
+    // The route still begins one square straight back. The resting dot is also
+    // one square to the start side (right start = runner's right = first turn
+    // left; an eastward lap then sits one square down). Diagonal from cone 1.
+    var routeStart = {
+      x: list[0].x - dirs[0].x * square,
+      y: list[0].y - dirs[0].y * square
+    };
+    var sideVec = startPerp(dirs[0], side);
+    var start = {
+      x: routeStart.x + sideVec.x * square,
+      y: routeStart.y + sideVec.y * square
+    };
+    var lastCone = list[list.length - 1];
+    var finDir = dirs[dirs.length - 1];
+    var routeFinish = {
+      x: lastCone.x + finDir.x * square,
+      y: lastCone.y + finDir.y * square
+    };
+    var finish = routeFinish;
+    var lead0 = Math.max(14, coneSupport(dirs[0]) + 8);
+    function inBase(p, cone) {
+      return segmentHitsLowerHalf(p, p, cone);
+    }
+    function pushClear(p, cone) {
+      var prev = pts[pts.length - 1];
+      if (prev && cone && segmentHitsLowerHalf(prev, p, cone)) {
+        var tip = { x: cone.x, y: cone.y - CONE_TIP - 1 };
+        if (!inBase(prev, cone) && !segmentHitsLowerHalf(prev, tip, cone)) push(tip);
+        if (!segmentHitsLowerHalf(pts[pts.length - 1], p, cone)) push(p);
+        return;
+      }
+      push(p);
+    }
+    if (inBase(routeStart, list[0])) push({ x: list[0].x, y: list[0].y - CONE_TIP - 1 });
+    else push(routeStart);
+    for (i = 0; i < dirs.length; i++) {
+      legs.push(pts.length ? [pts[pts.length - 1]] : []);
+      var dir = dirs[i];
+      if (i === 0) {
+        var gate0 = square > lead0 + 0.5 ? lead0 : square;
+        var gate = {
+          x: list[0].x - dirs[0].x * gate0,
+          y: list[0].y - dirs[0].y * gate0
+        };
+        if (square > lead0 + 0.5) pushClear(gate, list[0]);
+        pushClear({ x: gate.x + lane.x, y: gate.y + lane.y }, list[0]);
+        pushClear({ x: list[0].x + lane.x, y: list[0].y + lane.y }, list[0]);
+      }
+      var cone = list[i + 1];
+      var at = { x: cone.x + lane.x, y: cone.y + lane.y };
+      push(at);
+      var turn = turns[i + 1];
+      if (!turn) {
+        var leadN = Math.max(14, coneSupport(dir) + 8);
+        var past = Math.min(leadN, square);
+        pushClear({ x: at.x + dir.x * past, y: at.y + dir.y * past }, cone);
+        pushClear({ x: cone.x + dir.x * past, y: cone.y + dir.y * past }, cone);
+        if (square > leadN + 0.5) pushClear(routeFinish, cone);
+        // Finish side: start on the right of a left first turn (and the reverse).
+        // A left turn leaves the runner on the right of the new heading, a right
+        // turn leaves them on the left, and a 180 flips that hand.
+        var hand = side;
+        var k;
+        for (k = 1; k < list.length - 1; k++) {
+          var corner = turns[k];
+          if (!corner) continue;
+          if (corner.kind === 'back') hand = hand === 'left' ? 'right' : 'left';
+          else if (corner.kind === 'left') hand = 'right';
+          else if (corner.kind === 'right') hand = 'left';
+        }
+        var finishSide = startPerp(finDir, hand);
+        finish = {
+          x: routeFinish.x + finishSide.x * square,
+          y: routeFinish.y + finishSide.y * square
+        };
+        break;
+      }
+      if (turn.kind === 'back') {
+        push({ x: at.x + dir.x * 10, y: at.y + dir.y * 10 });
+        continue;
+      }
+      var nextDir = dirs[i + 1];
+      var nextUnit = turn.kind === 'left' ? rightPerp(nextDir) : leftPerp(nextDir);
+      var nextLane = { x: nextUnit.x * 15, y: nextUnit.y * 15 };
+      var fromAng = Math.atan2(lane.y, lane.x);
+      var toAng = Math.atan2(nextLane.y, nextLane.x);
+      var sweep = toAng - fromAng;
+      while (sweep > Math.PI) sweep -= Math.PI * 2;
+      while (sweep < -Math.PI) sweep += Math.PI * 2;
+      var steps = Math.max(4, Math.ceil(Math.abs(sweep) / (Math.PI / 8)));
+      var s;
+      for (s = 1; s <= steps; s++) {
+        var ang = fromAng + sweep * (s / steps);
+        push({ x: cone.x + Math.cos(ang) * 15, y: cone.y + Math.sin(ang) * 15 });
+      }
+      lane = nextLane;
+    }
+    // Playback starts on the resting start dot and ends on the resting finish
+    // dot. If the straight join would cross a cone base, step away from that
+    // cone first so the run stays off the base.
+    function samePoint(a, b) {
+      return a && b && Math.hypot(a.x - b.x, a.y - b.y) < 0.4;
+    }
+    // A waypoint on the way from `from` to `to`, never past `to`. Stepping
+    // away from `to` would run the dot beyond the finish and then back.
+    function hopOff(from, to) {
+      return joinWaypoint(from, to, list);
+    }
+    if (legs.length && legs[0].length) {
+      if (!samePoint(legs[0][0], start)) {
+        var hopIn = hopOff(start, legs[0][0]);
+        if (hopIn) {
+          legs[0].unshift(hopIn);
+          pts.unshift(hopIn);
+        }
+        legs[0].unshift({ x: start.x, y: start.y });
+        pts.unshift({ x: start.x, y: start.y });
+      }
+      var tail = legs[legs.length - 1];
+      if (tail.length && !samePoint(tail[tail.length - 1], finish)) {
+        var hopOut = hopOff(tail[tail.length - 1], finish);
+        if (hopOut) {
+          tail.push(hopOut);
+          pts.push(hopOut);
+        }
+        tail.push({ x: finish.x, y: finish.y });
+        pts.push({ x: finish.x, y: finish.y });
+      }
+    }
+    // Pole base is half a grid square past the dot's border, on the run line.
+    // The pole stands upright. The cloth hangs to the side, away from the
+    // dot when the two sides differ, and away from cone 1 when they do not,
+    // so cone 1's number is not covered. The dot may still overlap the flag;
+    // that overlap is left as drawn.
+    function lineFlag(center, dir, sign, kind) {
+      var alongX = dir.x * sign;
+      var alongY = dir.y * sign;
+      var reach = DOT_R + square * 0.5;
+      var x = center.x + alongX * reach;
+      var y = center.y + alongY * reach;
+      var ax = 0;
+      var ay = -1;
+      var cloth = iconSize();
+      function clothCenter(fly, target) {
+        var px = -ay * fly;
+        var py = ax * fly;
+        return {
+          x: x + ax * cloth * 0.75 + px * cloth * 0.5,
+          y: y + ay * cloth * 0.75 + py * cloth * 0.5,
+          tx: target.x,
+          ty: target.y
+        };
+      }
+      function apart(fly, target) {
+        var c = clothCenter(fly, target);
+        return Math.hypot(c.x - c.tx, c.y - c.ty);
+      }
+      var rightOfDot = apart(1, center);
+      var leftOfDot = apart(-1, center);
+      var fly;
+      if (Math.abs(rightOfDot - leftOfDot) > 0.5) {
+        fly = rightOfDot > leftOfDot ? 1 : -1;
+      } else {
+        var cone1 = list[0];
+        fly = apart(1, cone1) >= apart(-1, cone1) ? 1 : -1;
+      }
+      return {
+        x: x,
+        y: y,
+        ax: ax,
+        ay: ay,
+        px: alongX,
+        py: alongY,
+        pennant: fly,
+        side: fly,
+        kind: kind,
+        square: cloth
+      };
+    }
+    var startFoot = lineFlag(start, dirs[0], -1, 'start');
+    var finishFoot = lineFlag(finish, finDir, 1, 'finish');
+    var finishPerp = finDir;
+    var arrowFrom = { x: start.x + dirs[0].x * 8, y: start.y + dirs[0].y * 8 };
+    return {
+      lane: pts,
+      legs: legs,
+      turns: turns,
+      start: start,
+      finish: finish,
+      square: square,
+      startFlag: startFoot,
+      finishDir: finDir,
+      finishPerp: finishPerp,
+      finishFlag: finishFoot,
+      arrow: { a: arrowFrom, b: { x: arrowFrom.x + dirs[0].x * 22, y: arrowFrom.y + dirs[0].y * 22 } }
+    };
+  }
 
   var api = {
     GRID_LENGTH_YD: GRID_LENGTH_YD,
@@ -154,7 +1247,33 @@
     turn: turn,
     turnsAlong: turnsAlong,
     scale: scale,
-    toPixels: toPixels
+    toPixels: toPixels,
+    turnSides: turnSides,
+    sideOfRun: sideOfRun,
+    startFromSegments: startFromSegments,
+    editedName: editedName,
+    annotateSegments: annotateSegments,
+    mirrorCones: mirrorCones,
+    layoutDrill: layoutDrill,
+    coneShape: coneShape,
+    iconSize: iconSize,
+    coneCoversDot: coneCoversDot,
+    markShape: markShape,
+    DOT_R: DOT_R,
+    routeCorner: routeCorner,
+    routeLines: routeLines,
+    segmentHitsLowerHalf: segmentHitsLowerHalf,
+    joinWaypoint: joinWaypoint,
+    startFlagAt: startFlagAt,
+    flagHitsCone: flagHitsCone,
+    flagBox: flagBox,
+    flagHitBox: flagHitBox,
+    flagContains: flagContains,
+    flagDistance: flagDistance,
+    coneLabelAt: coneLabelAt,
+    labelDirs: labelDirs,
+    runnerPlan: runnerPlan,
+    turnBetween: turnBetween
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.WBDrillMath = api;

@@ -1916,6 +1916,20 @@
         if (!res.data || !res.data.length) throw new Error('That drill was not found.');
         return true;
       });
+    },
+    saveDrill: function (row) {
+      row = row || {};
+      var payload = { name: row.name, unit: row.unit, data: row.data };
+      var updating = isUuid(row.id);
+      return db().then(function (c) {
+        var query = updating
+          ? c.from('saved_drills').update(payload).eq('id', row.id)
+          : c.from('saved_drills').insert(payload);
+        return query.select('id,name,unit,sort_order,data,created_at,updated_at').single();
+      }).then(function (res) {
+        if (res.error) throw drillError(res.error);
+        return res.data;
+      });
     }
   };
   function kickGoogleCalendar() {
@@ -2076,6 +2090,7 @@
       'Enter a turn from 0 to 180.',
       'Mark the turn left or right.',
       'A straight path has no turn.',
+      'Put the start on the left or right.',
       'That event name could not be saved.',
       'This drill is too large.',
       'That drill could not be saved.',
