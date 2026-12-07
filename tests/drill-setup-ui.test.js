@@ -619,7 +619,21 @@ async function tapYard(page, x, y) {
   const tRaw = path.join(OUT, 'tdrill-finish-map-2x-raw.png');
   await page.screenshot({ path: tRaw, clip: tBox });
   require('child_process').execFileSync('ffmpeg', ['-y', '-i', tRaw, '-vf', 'scale=iw*2:ih*2:flags=neighbor', path.join(OUT, 'tdrill-finish-map-2x.png')], { stdio: 'ignore' });
-  await page.evaluate(function () { WBDrills.showDot('start'); });
+  await page.evaluate(function () {
+    WBDrills.showDot('start');
+    window.scrollTo(0, 0);
+  });
+  await page.screenshot({ path: path.join(OUT, 'tdrill-start-full-390.png'), fullPage: true });
+  await page.evaluate(function () {
+    document.getElementById('drill-canvas').scrollIntoView({ block: 'center' });
+  });
+  const tStartBox = await page.$eval('#drill-canvas', function (el) {
+    var r = el.getBoundingClientRect();
+    return { x: r.x, y: r.y, width: r.width, height: r.height };
+  });
+  const tStartRaw = path.join(OUT, 'tdrill-start-map-2x-raw.png');
+  await page.screenshot({ path: tStartRaw, clip: tStartBox });
+  require('child_process').execFileSync('ffmpeg', ['-y', '-i', tStartRaw, '-vf', 'scale=iw*2:ih*2:flags=neighbor', path.join(OUT, 'tdrill-start-map-2x.png')], { stdio: 'ignore' });
   await page.evaluate(function () { window.scrollTo(0, 0); });
   await page.screenshot({ path: path.join(OUT, 'setup-tdrill-right.png') });
   await page.tap('#drill-start-side');

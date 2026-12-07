@@ -948,16 +948,52 @@
       lane = nextLane;
     }
     // Pole base is half a grid square past the dot's edge, on the run line.
-    // Behind the start dot, and beyond the finish dot. Start side only
-    // chooses how the runner approaches cone 1.
+    // Behind the start dot, and beyond the finish dot. The flag stands up
+    // the screen, so a downward lap (a backpedal home, or the start flag
+    // behind an upward first lap) would grow the pole back into the dot
+    // and the gap would vanish. Step the base out until the top of the
+    // pole, the near edge of the flag, keeps that half-square gap.
     function lineFlag(center, dir, sign, kind) {
-      var reach = DOT_R + square * 0.5;
-      var cloth = dir.x * sign < -0.2 ? -1 : 1;
+      var alongX = dir.x * sign;
+      var alongY = dir.y * sign;
+      var shape = markShape();
+      var pole = kind === 'finish' ? shape.finishPole : shape.pole;
+      var clothW = kind === 'finish' ? shape.finishCell * 4 : shape.pennant;
+      var clothH = kind === 'finish' ? shape.finishCell * 3 : shape.pennantDrop;
+      var cloth = alongX < -0.2 ? -1 : 1;
+      var need = DOT_R + square * 0.5;
+      var reach = need;
+      var guard;
+      for (guard = 0; guard < 6; guard++) {
+        var bx = center.x + alongX * reach;
+        var by = center.y + alongY * reach;
+        var top = by - pole;
+        var x0 = cloth < 0 ? bx - clothW : bx;
+        var x1 = x0 + clothW;
+        var nearY = center.y < top ? top : (center.y > by ? by : center.y);
+        var samples = [
+          { x: bx, y: by },
+          { x: bx, y: top },
+          { x: bx, y: nearY },
+          { x: x0, y: top },
+          { x: x1, y: top },
+          { x: x0, y: top + clothH },
+          { x: x1, y: top + clothH }
+        ];
+        var short = 0;
+        var s;
+        for (s = 0; s < samples.length; s++) {
+          var gap = need - Math.hypot(samples[s].x - center.x, samples[s].y - center.y);
+          if (gap > short) short = gap;
+        }
+        if (short <= 0.25) break;
+        reach += short;
+      }
       return {
-        x: center.x + dir.x * reach * sign,
-        y: center.y + dir.y * reach * sign,
-        px: dir.x * sign,
-        py: dir.y * sign,
+        x: center.x + alongX * reach,
+        y: center.y + alongY * reach,
+        px: alongX,
+        py: alongY,
         pennant: cloth,
         side: cloth,
         kind: kind

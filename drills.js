@@ -253,10 +253,12 @@
       if (!flag) return;
       pull(flag);
       var box = math().flagBox(flag);
-      pull({ x: box.left, y: box.top });
-      pull({ x: box.right, y: box.bottom });
-      pull({ x: box.left, y: box.bottom });
-      pull({ x: box.right, y: box.top });
+      // Keep the whole cloth inside the frame, not flush with the border.
+      var m = 16;
+      pull({ x: box.left - m, y: box.top - m });
+      pull({ x: box.right + m, y: box.bottom + m });
+      pull({ x: box.left - m, y: box.bottom + m });
+      pull({ x: box.right + m, y: box.top - m });
     }
     pullFlag(plan.startFlag);
     pullFlag(plan.finishFlag);

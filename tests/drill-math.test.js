@@ -285,15 +285,23 @@ assertRouteClear([{ n: 1, x: 140, y: 70 }, { n: 2, x: 140, y: 190 }], 'left');
 function assertFlagClear(cone, next, side) {
   const plan = G.runnerPlan([cone, next], side, null, 28);
   const flag = plan.startFlag;
-  const gap = Math.hypot(flag.x - plan.start.x, flag.y - plan.start.y) - G.DOT_R;
-  assert.ok(Math.abs(gap - 14) < 0.6, 'half a square behind the dot edge, gap=' + gap);
   const dx = next.x - cone.x;
   const dy = next.y - cone.y;
   const len = Math.hypot(dx, dy) || 1;
-  const along = (flag.x - plan.start.x) * dx / len + (flag.y - plan.start.y) * dy / len;
-  const cross = (flag.x - plan.start.x) * -dy / len + (flag.y - plan.start.y) * dx / len;
-  assert.ok(Math.abs(along + G.DOT_R + 14) < 0.6, 'start flag is behind the dot, along=' + along);
+  const ux = dx / len;
+  const uy = dy / len;
+  const awayY = -uy;
+  const gap = Math.hypot(flag.x - plan.start.x, flag.y - plan.start.y) - G.DOT_R;
+  assert.ok(gap + 0.6 >= 14, 'at least half a square behind the dot edge, gap=' + gap);
+  if (awayY <= 0.05) assert.ok(Math.abs(gap - 14) < 0.6, 'level lap keeps the base at half a square, gap=' + gap);
+  if (awayY >= 0.99) assert.ok(Math.abs(gap - (14 + G.markShape().pole)) < 0.6, 'downward flag steps out by the pole, gap=' + gap);
+  const along = (flag.x - plan.start.x) * ux + (flag.y - plan.start.y) * uy;
+  const cross = (flag.x - plan.start.x) * -uy + (flag.y - plan.start.y) * ux;
+  assert.ok(along < -(G.DOT_R + 14) + 0.6, 'start flag is behind the dot, along=' + along);
   assert.ok(Math.abs(cross) < 0.6, 'start flag stays on the run line');
+  const poleTop = flag.y - G.markShape().pole;
+  const topGap = Math.hypot(flag.x - plan.start.x, poleTop - plan.start.y) - G.DOT_R;
+  assert.ok(topGap + 0.6 >= 14, 'upright flag stays half a square clear, topGap=' + topGap);
 }
 assertFlagClear({ x: 140, y: 180 }, { x: 140, y: 60 }, 'left');
 assertFlagClear({ x: 140, y: 180 }, { x: 140, y: 60 }, 'right');
@@ -325,7 +333,9 @@ assert.ok(rightRun.start.x > teeRun[0].x, 'right start stands one square to the 
 assert.ok(rightRun.start.y > teeRun[0].y, 'right start stands one square back from an upward lap');
 assert.ok(rightRun.finish.x < teeRun[0].x, 'T finish is on the opposite side of cone 1');
 assert.ok(rightRun.finish.y > teeRun[0].y, 'T finish is one square past cone 1');
-assert.ok(rightRun.startFlag.y > rightRun.start.y, 'start flag is behind the upward start dot');
+assert.ok(Math.abs(rightRun.finishFlag.x - rightRun.finish.x) < 0.6, 'T finish flag is in line with the downward lap');
+assert.ok(rightRun.finishFlag.y - G.markShape().finishPole > rightRun.finish.y + G.DOT_R, 'T finish flag is below the dot, not on it');
+assert.ok(rightRun.startFlag.y - G.markShape().pole > rightRun.start.y + G.DOT_R, 'T start flag is below its dot');
 assert.strictEqual(leftRun.turns[1].kind, 'right');
 assert.ok(leftRun.start.x < 150, 'left start stands one square to the runner\'s left');
 rightRun.lane.forEach(function (pt, index) {
@@ -373,14 +383,20 @@ function assertDotAndFlags(points, side, square) {
   }
   [plan.startFlag, plan.finishFlag].forEach(function (flag, index) {
     const dot = index === 0 ? plan.start : plan.finish;
-    const edgeGap = Math.hypot(flag.x - dot.x, flag.y - dot.y) - G.DOT_R;
-    assert.ok(Math.abs(edgeGap - square * 0.5) < 0.6, 'half a square from the dot edge to the pole base, gap=' + edgeGap);
     const dir = index === 0 ? first : fin;
+    const sign = index === 0 ? -1 : 1;
+    const alongY = dir.y * sign;
+    const pole = index === 0 ? G.markShape().pole : G.markShape().finishPole;
+    const edgeGap = Math.hypot(flag.x - dot.x, flag.y - dot.y) - G.DOT_R;
+    assert.ok(edgeGap + 0.6 >= square * 0.5, 'pole base is at least half a square out, gap=' + edgeGap);
+    if (alongY <= 0.05) assert.ok(Math.abs(edgeGap - square * 0.5) < 0.6, 'flag growing away keeps half a square, gap=' + edgeGap);
+    if (alongY >= 0.99) assert.ok(Math.abs(edgeGap - (square * 0.5 + pole)) < 0.6, 'downward flag steps out by the pole, gap=' + edgeGap);
     const along = (flag.x - dot.x) * dir.x + (flag.y - dot.y) * dir.y;
-    const expect = index === 0 ? -(G.DOT_R + square * 0.5) : (G.DOT_R + square * 0.5);
     const cross = (flag.x - dot.x) * -dir.y + (flag.y - dot.y) * dir.x;
-    assert.ok(Math.abs(along - expect) < 0.6, 'flag is in line with the run, along=' + along);
+    assert.ok(sign * along + 0.6 >= G.DOT_R + square * 0.5, 'flag is in line with the run, along=' + along);
     assert.ok(Math.abs(cross) < 0.6, 'flag is not offset sideways');
+    const topGap = Math.hypot(flag.x - dot.x, (flag.y - pole) - dot.y) - G.DOT_R;
+    assert.ok(topGap + 0.6 >= square * 0.5, 'upright flag stays half a square clear of the dot, topGap=' + topGap);
   });
   const labelGap = G.coneShape().half + 3;
   points.forEach(function (cone) {
