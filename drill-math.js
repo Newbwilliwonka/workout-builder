@@ -829,9 +829,18 @@
     var startAway = unitVec(start.x - list[0].x, start.y - list[0].y);
     var startFoot = { x: start.x + startAway.x * 12, y: start.y + startAway.y * 12 };
     var last = list[list.length - 1];
-    var finAway = unitVec(finish.x - last.x, finish.y - last.y);
-    var finishFoot = { x: finish.x + finAway.x * 12, y: finish.y + finAway.y * 12 };
-    if (sameSpot(startFoot, finishFoot)) finishFoot = { x: finishFoot.x + finAway.x * 16, y: finishFoot.y + finAway.y * 16 };
+    var prev = list[list.length - 2];
+    var finDir = unitVec(last.x - prev.x, last.y - prev.y);
+    // Past the final cone, continuing along the last leg. A small step to the
+    // runner's side keeps the flag off the cone and off the number.
+    var laneUnit = unitVec(lane.x, lane.y);
+    var finishFoot = {
+      x: last.x + finDir.x * 26 + laneUnit.x * 10,
+      y: last.y + finDir.y * 26 + laneUnit.y * 10
+    };
+    if (sameSpot(startFoot, finishFoot)) {
+      finishFoot = { x: finishFoot.x + finDir.x * 16, y: finishFoot.y + finDir.y * 16 };
+    }
     var arrowFrom = { x: start.x + dirs[0].x * 11, y: start.y + dirs[0].y * 11 };
     return {
       lane: pts,
@@ -840,6 +849,7 @@
       start: start,
       finish: finish,
       startFlag: { x: startFoot.x, y: startFoot.y, pennant: list[0].x <= startFoot.x ? 1 : -1 },
+      finishDir: finDir,
       finishFlag: { x: finishFoot.x, y: finishFoot.y },
       arrow: { a: arrowFrom, b: { x: arrowFrom.x + dirs[0].x * 22, y: arrowFrom.y + dirs[0].y * 22 } }
     };

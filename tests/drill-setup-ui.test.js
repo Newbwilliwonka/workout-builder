@@ -712,6 +712,7 @@ async function tapYard(page, x, y) {
   assert.strictEqual(reloaded.shuffle, true);
   assert.ok(reloaded.chip.indexOf('180') !== -1, reloaded.chip);
   await page.screenshot({ path: path.join(OUT, 'reload-after.png') });
+  await page.screenshot({ path: path.join(OUT, 'shuttle-finish-390.png') });
   await page.evaluate(function () { location.hash = '#/workouts'; });
   await page.waitForSelector('#feedback-open:not([hidden])');
   await page.evaluate(function () {

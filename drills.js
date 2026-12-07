@@ -221,7 +221,7 @@
     var worldW = Math.max(maxX - minX, 1);
     var worldH = Math.max(maxY - minY, 1);
     // Keep every cone, including the last, fully inside the panel.
-    var margin = 22;
+    var margin = 40;
     var px = Math.min((w - margin * 2) / worldW, (h - margin * 2) / worldH);
     if (!isFinite(px) || px <= 0) return fitField();
     cam.pxPerYard = px;
@@ -358,8 +358,26 @@
     ctx2.fill();
     ctx2.restore();
   }
-  function drawFinishFlag(ctx2, x, y) {
+  function clampFinishFlag(foot, dir, w, h) {
+    if (!foot) return foot;
+    var travel = dir || { x: 1, y: 0 };
+    var sign = travel.x < -0.25 ? -1 : 1;
+    var x = foot.x;
+    var y = foot.y;
+    var left = Math.min(x, x + sign * 16) - 2;
+    var right = Math.max(x, x + sign * 16) + 2;
+    var top = y - 22;
+    var bot = y + 2;
+    if (left < 2) x += 2 - left;
+    if (right > w - 2) x -= right - (w - 2);
+    if (top < 2) y += 2 - top;
+    if (bot > h - 2) y -= bot - (h - 2);
+    return { x: x, y: y };
+  }
+  function drawFinishFlag(ctx2, x, y, dir) {
     var mark = math().markShape();
+    var travel = dir || { x: 1, y: 0 };
+    var sign = travel.x < -0.25 ? -1 : 1;
     ctx2.save();
     ctx2.strokeStyle = INK;
     ctx2.lineWidth = 1.4;
@@ -376,11 +394,12 @@
     for (r = 0; r < rows; r++) {
       for (c = 0; c < cols; c++) {
         ctx2.fillStyle = (r + c) % 2 ? '#fff' : INK;
-        ctx2.fillRect(x + c * s, y - mark.finishPole + r * s, s, s);
+        var cx = sign > 0 ? x + c * s : x - (c + 1) * s;
+        ctx2.fillRect(cx, y - mark.finishPole + r * s, s, s);
       }
     }
     ctx2.lineWidth = 0.7;
-    ctx2.strokeRect(x, y - mark.finishPole, cols * s, rows * s);
+    ctx2.strokeRect(sign > 0 ? x : x - cols * s, y - mark.finishPole, cols * s, rows * s);
     ctx2.restore();
   }
   function drawFieldChrome(ctx2, w, h) {
@@ -471,7 +490,10 @@
       startMark = placeFlag();
       if (startMark) drawStartFlag(ctx2, startMark.x, startMark.y, startMark.pennant);
     }
-    if (plan && plan.finishFlag) drawFinishFlag(ctx2, plan.finishFlag.x, plan.finishFlag.y);
+    if (plan && plan.finishFlag) {
+      var flag = clampFinishFlag(plan.finishFlag, plan.finishDir, w, h);
+      drawFinishFlag(ctx2, flag.x, flag.y, plan.finishDir);
+    }
     if (plan && plan.arrow && !playing) drawStartArrow(ctx2, plan.arrow.a, plan.arrow.b);
     if (plan) drawDot(ctx2, dotPoint(plan));
     drawFieldChrome(ctx2, w, h);

@@ -336,3 +336,23 @@ const shuttleBack = G.runnerPlan([
 ], 'right');
 assert.strictEqual(shuttleBack.turns[1].kind, 'back');
 assert.strictEqual(shuttleBack.turns[1].degrees, 180);
+
+function flagPast(points, side) {
+  const plan = G.runnerPlan(points, side || 'right');
+  const prev = points[points.length - 2];
+  const cone = points[points.length - 1];
+  const dx = cone.x - prev.x;
+  const dy = cone.y - prev.y;
+  const fx = plan.finishFlag.x - cone.x;
+  const fy = plan.finishFlag.y - cone.y;
+  const along = fx * dx + fy * dy;
+  assert.ok(along > 0, 'finish flag is past the final cone, along=' + along);
+  return plan;
+}
+flagPast([{ n: 1, x: 40, y: 100 }, { n: 2, x: 160, y: 100 }]);
+flagPast([{ n: 1, x: 160, y: 100 }, { n: 2, x: 40, y: 100 }]);
+flagPast([{ n: 1, x: 100, y: 160 }, { n: 2, x: 100, y: 40 }]);
+flagPast([{ n: 1, x: 100, y: 40 }, { n: 2, x: 100, y: 160 }]);
+const teeFlag = flagPast(teeRun, 'right');
+assert.ok(teeFlag.finishFlag.y > teeRun[0].y, 'T-drill finish is past cone 1');
+assert.ok((teeFlag.finishFlag.x - teeRun[0].x) * (teeFlag.start.x - teeRun[0].x) < 0, 'T-drill finish is opposite the start');
