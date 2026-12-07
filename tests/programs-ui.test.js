@@ -298,7 +298,7 @@ async function stub(page, extra) {
   await enthusiast.click('[data-view-wo]');
   await enthusiast.waitForSelector('.pl-screen');
   await enthusiast.waitForSelector('#pv-not-tracked');
-  assert.strictEqual(await enthusiast.$eval('#pv-not-tracked', function (el) { return el.textContent; }), 'Preview - not tracked');
+  assert.strictEqual(await enthusiast.$eval('#pv-not-tracked', function (el) { return el.textContent; }), 'Preview, not tracked');
   assert.strictEqual(await enthusiast.evaluate(function () { return window.__wbPlayer.track; }), false);
   const duringView = await enthusiast.evaluate(function (key) { return localStorage.getItem(key); }, M.STORAGE_KEY);
   await enthusiast.evaluate(function () { document.querySelector('[data-p=end]').click(); });
