@@ -628,9 +628,11 @@
       return cardioBits.join(' \u00b7 ');
     }
     if (c.repsType === 'static') {
-      var hold = weightBit ? 'Hold \u00d7 ' + weightBit : 'Static hold';
-      if ((ex.mode === 'timer' || ex.mode === 'intervals') && c.workSec) return M.fmtTime(c.workSec) + ' \u00b7 ' + hold;
-      return hold;
+      if ((ex.mode === 'timer' || ex.mode === 'intervals') && c.workSec) {
+        if (weightBit) return M.fmtTime(c.workSec) + ' \u00b7 Hold \u00d7 ' + weightBit;
+        return M.fmtTime(c.workSec) + ' hold';
+      }
+      return weightBit ? 'Hold \u00d7 ' + weightBit : 'Static hold';
     }
     if (ex.mode === 'reps') {
       if (reps && weightBit) return reps + ' \u00d7 ' + weightBit;
@@ -793,14 +795,16 @@
       (showRO ? '<div class="pl-ro" id="ro">' + readout() + '</div>' : '');
     if (!sw && pausedIntervalWork()) h += pausedWorkControls();
     h += '<div class="pl-bar"><i id="pg"></i></div></div>'; // end screen
-    h += '<div class="pl-info"><div class="pl-name">' + esc(ex.name) + '</div></div>';
+    if (!sw) h += '<div class="pl-info"><div class="pl-name">' + esc(ex.name) + '</div></div>';
     h += '</div></div>'; // end pl-main + stage
     if (sw) h += '<button class="pl-go" data-p="primary">' + esc(primaryLabel(ex)) + '</button>';
     // tracking bar — during a shared superset rest, stack every round member's fields
     function trackBlock(mi, multi) {
       var exT = exOf(mi), stT = S.queue[mi], rT = res(mi), out = '';
       var noun = exT.mode === 'stopwatch' ? 'attempt' : exT.mode === 'intervals' ? 'interval' : 'set';
-      var who = multi ? '<b>' + esc(exT.name) + '</b> · ' : '';
+      // The big title already names this exercise. A stopwatch has no title, so the name lives here.
+      // Stacked partners still need their own name; the titled exercise is not repeated.
+      var who = (sw || (multi && exT.id !== ex.id)) ? '<b>' + esc(exT.name) + '</b> · ' : '';
       out += '<div class="pl-th"><span>' + who + 'Log ' + noun + ' ' + stT.set + ' of ' + stT.of + '</span>' + (rT.logged ? '<span class="pl-ok">✓ Logged</span>' : (S.track === false ? '<span class="mute">Not tracked</span>' : '<span class="mute">Tracking</span>')) + '</div><div class="pl-fields">';
       if (rT.reps !== undefined) out += stepper('reps', 'Reps', rT.reps, 1, mi);
       if (rT.holdSec !== undefined) out += stepper('holdSec', 'Hold (s)', rT.holdSec, 5, mi);
