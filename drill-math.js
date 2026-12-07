@@ -531,7 +531,8 @@
     return segmentHitsPoly(a, b, lowerHalf(anchor));
   }
   // A point on the way from `from` to `to` that stays off every cone base.
-  // It is never past `to`, so a finish join cannot run beyond the finish dot.
+  // It sits between the two ends, on the shorter side-step, so the runner
+  // does not back up and does not run past the finish.
   function joinWaypoint(from, to, cones) {
     var list = cones || [];
     function hit(a, b) {
@@ -551,6 +552,8 @@
       if (segmentHitsLowerHalf(from, to, list[c])) { cone = list[c]; break; }
     }
     if (!cone) return null;
+    var best = null;
+    var bestLen = Infinity;
     var radii = [8, 12, 18, 28];
     var a;
     var s;
@@ -560,11 +563,16 @@
         var ang = Math.PI * 2 * s / 24;
         var hop = { x: cone.x + Math.cos(ang) * reach, y: cone.y + Math.sin(ang) * reach };
         var t = ((hop.x - from.x) * vx + (hop.y - from.y) * vy) / len2;
-        if (t > 1.02) continue;
-        if (!hit(from, hop) && !hit(hop, to)) return hop;
+        if (t < 0 || t > 1) continue;
+        if (hit(from, hop) || hit(hop, to)) continue;
+        var len = Math.hypot(hop.x - from.x, hop.y - from.y) + Math.hypot(to.x - hop.x, to.y - hop.y);
+        if (len < bestLen) {
+          best = hop;
+          bestLen = len;
+        }
       }
     }
-    return null;
+    return best;
   }
   function loopCenter(anchor, radius) {
     var tipY = anchor.y - CONE_TIP;
