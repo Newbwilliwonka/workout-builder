@@ -756,6 +756,65 @@
   function sameSpot(a, b) {
     return Math.hypot(a.x - b.x, a.y - b.y) < 8;
   }
+  // How far the cone triangle reaches from its anchor along a unit direction.
+  function coneSupport(dir) {
+    var verts = [
+      { x: 0, y: -CONE_TIP },
+      { x: -CONE_HALF, y: CONE_BASE },
+      { x: CONE_HALF, y: CONE_BASE }
+    ];
+    var best = 0;
+    var i;
+    for (i = 0; i < verts.length; i++) {
+      var d = verts[i].x * dir.x + verts[i].y * dir.y;
+      if (d > best) best = d;
+    }
+    return best;
+  }
+  function finishParts(foot, dir) {
+    var mark = markShape();
+    var sign = dir.x < -0.25 ? -1 : 1;
+    var top = foot.y - mark.finishPole;
+    var wide = mark.finishCell * 4;
+    var tall = mark.finishCell * 3;
+    var x0 = sign > 0 ? foot.x : foot.x - wide;
+    return [
+      [
+        { x: foot.x - 0.8, y: foot.y },
+        { x: foot.x + 0.8, y: foot.y },
+        { x: foot.x + 0.8, y: top },
+        { x: foot.x - 0.8, y: top }
+      ],
+      [
+        { x: x0, y: top },
+        { x: x0 + wide, y: top },
+        { x: x0 + wide, y: top + tall },
+        { x: x0, y: top + tall }
+      ]
+    ];
+  }
+  function finishHitsBase(foot, dir, cone) {
+    var base = lowerHalf(cone);
+    var parts = finishParts(foot, dir);
+    return polysHit(parts[0], base) || polysHit(parts[1], base);
+  }
+  // Pole foot sits one cone-width past the edge. A short sideways step is
+  // used only when the upright flag would cover the cone's base.
+  function finishFlagAt(cone, dir) {
+    var gap = CONE_HALF * 2;
+    var reach = coneSupport(dir) + gap;
+    var foot = { x: cone.x + dir.x * reach, y: cone.y + dir.y * reach };
+    if (!finishHitsBase(foot, dir, cone)) return foot;
+    var perp = { x: -dir.y, y: dir.x };
+    var step;
+    for (step = 1; step <= 14; step++) {
+      var a = { x: foot.x + perp.x * step, y: foot.y + perp.y * step };
+      var b = { x: foot.x - perp.x * step, y: foot.y - perp.y * step };
+      if (!finishHitsBase(a, dir, cone)) return a;
+      if (!finishHitsBase(b, dir, cone)) return b;
+    }
+    return foot;
+  }
   // Screen points, y growing downward. 'right' means the runner stands on
   // the right of cone 1, so the cone is on the runner's left.
   function runnerPlan(points, startSide, choices) {
@@ -831,15 +890,11 @@
     var last = list[list.length - 1];
     var prev = list[list.length - 2];
     var finDir = unitVec(last.x - prev.x, last.y - prev.y);
-    // Past the final cone, continuing along the last leg. A small step to the
-    // runner's side keeps the flag off the cone and off the number.
-    var laneUnit = unitVec(lane.x, lane.y);
-    var finishFoot = {
-      x: last.x + finDir.x * 26 + laneUnit.x * 10,
-      y: last.y + finDir.y * 26 + laneUnit.y * 10
-    };
+    // One cone-width past the cone's edge, continuing along the last leg.
+    var finishFoot = finishFlagAt(last, finDir);
     if (sameSpot(startFoot, finishFoot)) {
-      finishFoot = { x: finishFoot.x + finDir.x * 16, y: finishFoot.y + finDir.y * 16 };
+      var aside = { x: -finDir.y, y: finDir.x };
+      finishFoot = { x: finishFoot.x + aside.x * 8, y: finishFoot.y + aside.y * 8 };
     }
     var arrowFrom = { x: start.x + dirs[0].x * 11, y: start.y + dirs[0].y * 11 };
     return {

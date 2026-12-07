@@ -429,7 +429,7 @@
     ctx2.fillText(gridCaption(), w - 8, h - 6);
     ctx2.restore();
   }
-  function drawCone(ctx2, cone, floatIt) {
+  function drawCone(ctx2, cone, floatIt, labelFlag, labelDir) {
     var shape = math().coneShape();
     var p = yardToScreen(cone.x, cone.y);
     var y = floatIt ? p.y - 28 : p.y;
@@ -446,11 +446,46 @@
     ctx2.closePath();
     ctx2.fillStyle = CONE;
     ctx2.fill();
+    placeConeLabel(ctx2, { x: p.x, y: y }, String(cone.n), labelFlag, labelDir);
+  }
+  function boxesHit(a, b) {
+    return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  }
+  function finishScreenBox(flag, dir) {
+    var mark = math().markShape();
+    var sign = dir && dir.x < -0.25 ? -1 : 1;
+    var wide = mark.finishCell * 4;
+    var top = flag.y - mark.finishPole;
+    var left = sign > 0 ? flag.x - 1 : flag.x - wide - 1;
+    var right = sign > 0 ? flag.x + wide + 1 : flag.x + 1;
+    return { left: left, right: right, top: top - 1, bottom: flag.y + 1 };
+  }
+  function placeConeLabel(ctx2, anchor, text, flag, dir) {
+    var shape = math().coneShape();
     ctx2.fillStyle = INK;
     ctx2.font = '700 13px system-ui, sans-serif';
-    ctx2.textAlign = 'left';
     ctx2.textBaseline = 'middle';
-    ctx2.fillText(String(cone.n), p.x + shape.half + 3, y - 1);
+    var tw = Math.ceil(ctx2.measureText(text).width);
+    var th = 14;
+    var spots = [
+      { align: 'left', x: anchor.x + shape.half + 3, y: anchor.y - 1 },
+      { align: 'right', x: anchor.x - shape.half - 3, y: anchor.y - 1 },
+      { align: 'center', x: anchor.x, y: anchor.y + shape.base + 11 },
+      { align: 'center', x: anchor.x, y: anchor.y - shape.tip - 12 }
+    ];
+    var spot = spots[0];
+    if (flag) {
+      var box = finishScreenBox(flag, dir);
+      var i;
+      for (i = 0; i < spots.length; i++) {
+        var s = spots[i];
+        var left = s.align === 'left' ? s.x : (s.align === 'right' ? s.x - tw : s.x - tw / 2);
+        var rect = { left: left - 1, right: left + tw + 1, top: s.y - th / 2, bottom: s.y + th / 2 };
+        if (!boxesHit(rect, box)) { spot = s; break; }
+      }
+    }
+    ctx2.textAlign = spot.align;
+    ctx2.fillText(text, spot.x, spot.y);
   }
   function draw() {
     var canvas = canvasEl();
@@ -476,12 +511,15 @@
       var i;
       for (i = 1; i < plan.lane.length; i++) lastRoute.push({ a: plan.lane[i - 1], b: plan.lane[i] });
     }
+    var finishN = pathEnd();
+    var flag = plan && plan.finishFlag;
+    var flagDir = plan && plan.finishDir;
     (draft.cones || []).forEach(function (cone) {
-      if (cone.n !== dragging) drawCone(ctx2, cone, false);
+      if (cone.n !== dragging) drawCone(ctx2, cone, false, cone.n === finishN ? flag : null, flagDir);
     });
     if (dragging) {
       var held = coneByN(dragging);
-      if (held) drawCone(ctx2, held, true);
+      if (held) drawCone(ctx2, held, true, held.n === finishN ? flag : null, flagDir);
     }
     if (plan && plan.startFlag) {
       startMark = plan.startFlag;

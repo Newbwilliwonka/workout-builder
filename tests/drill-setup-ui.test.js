@@ -711,8 +711,31 @@ async function tapYard(page, x, y) {
   });
   assert.strictEqual(reloaded.shuffle, true);
   assert.ok(reloaded.chip.indexOf('180') !== -1, reloaded.chip);
+  const lapRows = await page.evaluate(function () {
+    return Array.prototype.map.call(document.querySelectorAll('.drill-lap-group'), function (g) {
+      var name = g.querySelector('.drill-lap-name');
+      var dist = g.querySelector('.drill-dist');
+      var unit = g.querySelector('[data-du].on');
+      var turn = g.querySelector('.drill-turn');
+      var move = g.querySelector('.drill-move');
+      return {
+        lap: name ? name.textContent.replace(/\s+/g, ' ').trim() : '',
+        distance: dist ? dist.value : '',
+        unit: unit ? unit.textContent.trim() : '',
+        turn: turn ? turn.textContent.replace(/\s+/g, ' ').trim() : 'finish',
+        move: move ? move.getAttribute('aria-label') : ''
+      };
+    });
+  });
+  assert.deepStrictEqual(lapRows.map(function (row) { return row.lap; }), ['1 → 2', '2 → 3', '3 → 2', '2 → 4']);
+  await page.evaluate(function () {
+    window.scrollTo(0, 0);
+    var bar = document.querySelector('#drill-setup .drill-savebar');
+    if (bar) bar.style.position = 'static';
+  });
   await page.screenshot({ path: path.join(OUT, 'reload-after.png') });
   await page.screenshot({ path: path.join(OUT, 'shuttle-finish-390.png') });
+  await page.screenshot({ path: path.join(OUT, 'shuttle-finish-full-390.png'), fullPage: true });
   await page.evaluate(function () { location.hash = '#/workouts'; });
   await page.waitForSelector('#feedback-open:not([hidden])');
   await page.evaluate(function () {
