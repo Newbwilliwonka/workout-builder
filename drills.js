@@ -872,17 +872,16 @@
     }
   }
   function paintAngles() {
-    var turns = currentTurns();
-    var i;
-    for (i = 0; i < turns.length; i++) {
-      var el = document.getElementById('drill-angle-' + i);
-      if (!el) continue;
-      var text = angleText(i + 1, turns[i + 1]);
-      var label = el.querySelector('span');
-      if (label) label.textContent = text;
-      else el.textContent = text;
-      el.setAttribute('aria-label', 'Turn ' + text);
-    }
+    var shown = buildPlan(!!cam);
+    var turns = shown && shown.turns ? shown.turns : [];
+    var nodes = document.querySelectorAll('#drill-setup button.drill-turn');
+    Array.prototype.forEach.call(nodes, function (el) {
+      var index = Number(el.getAttribute('data-turn'));
+      if (!isFinite(index)) return;
+      var label = turnLabel(turns[index + 1]);
+      el.innerHTML = turnIcon(label.kind, label.degrees) + '<span>' + label.text + '</span>';
+      el.setAttribute('aria-label', 'Turn ' + label.text);
+    });
   }
 
   function toolIcon(kind) {
@@ -1304,9 +1303,14 @@
     if (t.id === 'drill-start-side') {
       syncFromDom();
       var c1 = draft.cones[0];
-      if (c1 && draft.cones.length > 1) {
+      var next = draft.segments.length ? coneByN(draft.segments[0].to) : secondCone();
+      if (c1 && next && (c1.x !== next.x || c1.y !== next.y)) {
+        var moved = math().mirrorCones(draft.cones, c1, { x: next.x - c1.x, y: next.y - c1.y });
         draft.cones.forEach(function (cone) {
-          var spot = clampToField(2 * c1.x - cone.x, cone.y);
+          var spot = null;
+          var i;
+          for (i = 0; i < moved.length; i++) if (moved[i].n === cone.n) spot = moved[i];
+          if (!spot) return;
           cone.x = spot.x;
           cone.y = spot.y;
         });

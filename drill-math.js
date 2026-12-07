@@ -205,6 +205,46 @@
   function round6(value) {
     return Math.round(value * 1000000) / 1000000;
   }
+  // Reflect every cone across the line through origin in direction dir, then
+  // slide the whole figure by one shift so it sits inside the inner field.
+  // Distances and the mirrored turn angles stay the same.
+  function mirrorCones(cones, origin, dir) {
+    var list = cones || [];
+    if (!origin || !dir) return list.map(function (cone) { return { n: cone.n, x: cone.x, y: cone.y }; });
+    var len = Math.hypot(dir.x, dir.y) || 1;
+    var ux = dir.x / len;
+    var uy = dir.y / len;
+    var mirrored = list.map(function (cone) {
+      var vx = cone.x - origin.x;
+      var vy = cone.y - origin.y;
+      var along = vx * ux + vy * uy;
+      return {
+        n: cone.n,
+        x: origin.x + 2 * along * ux - vx,
+        y: origin.y + 2 * along * uy - vy
+      };
+    });
+    var box = bounds();
+    var minX = Infinity;
+    var maxX = -Infinity;
+    var minY = Infinity;
+    var maxY = -Infinity;
+    mirrored.forEach(function (cone) {
+      if (cone.x < minX) minX = cone.x;
+      if (cone.x > maxX) maxX = cone.x;
+      if (cone.y < minY) minY = cone.y;
+      if (cone.y > maxY) maxY = cone.y;
+    });
+    var dx = 0;
+    var dy = 0;
+    if (minX < box.minX) dx = box.minX - minX;
+    if (maxX + dx > box.maxX) dx += box.maxX - (maxX + dx);
+    if (minY < box.minY) dy = box.minY - minY;
+    if (maxY + dy > box.maxY) dy += box.maxY - (maxY + dy);
+    return mirrored.map(function (cone) {
+      return { n: cone.n, x: round6(cone.x + dx), y: round6(cone.y + dy) };
+    });
+  }
   function clampCone(x, y) {
     var box = bounds();
     var cx = Math.min(box.maxX, Math.max(box.minX, x));
@@ -1180,6 +1220,7 @@
     startFromSegments: startFromSegments,
     editedName: editedName,
     annotateSegments: annotateSegments,
+    mirrorCones: mirrorCones,
     layoutDrill: layoutDrill,
     coneShape: coneShape,
     iconSize: iconSize,

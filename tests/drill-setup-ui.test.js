@@ -914,8 +914,26 @@ async function tapYard(page, x, y) {
   await page.mouse.move(slip.toX, slip.toY, { steps: 6 });
   await page.mouse.up();
   assert.strictEqual(await page.evaluate(function () { return WBDrills.snapshot().start; }), slip.expect, 'dragging the finish flag sets the start side');
-  const chip = await page.$eval('#drill-angle-0', function (el) { return el.innerHTML; });
-  assert.ok(chip.indexOf('<svg') !== -1, 'turn chip keeps its icon');
+  const cone3 = await page.evaluate(function () {
+    var cone = WBDrills.snapshot().anchors.filter(function (item) { return item.n === 3; })[0];
+    var canvas = document.getElementById('drill-canvas').getBoundingClientRect();
+    return { x: canvas.left + cone.x, y: canvas.top + cone.y };
+  });
+  await page.mouse.move(cone3.x, cone3.y);
+  await page.mouse.down();
+  await page.mouse.move(cone3.x + 70, cone3.y + 50, { steps: 5 });
+  await page.mouse.up();
+  const turned = await page.$eval('#drill-angle-0', function (el) {
+    var span = el.querySelector('span');
+    return { text: span ? span.textContent.replace(/\s+/g, '') : '', html: el.innerHTML };
+  });
+  if (turned.text === '180°') {
+    assert.ok(turned.html.indexOf('M9 16V7') !== -1, 'a 180 keeps the reversal arrow');
+  } else {
+    assert.ok(turned.html.indexOf('M9 16V7') === -1, 'the turn arrow follows the new angle');
+    assert.ok(turned.html.indexOf('M12 20') !== -1, 'the turn arrow is redrawn');
+    assert.ok(turned.text.length > 0, 'the degree text is still there');
+  }
   await page.evaluate(function () { location.hash = '#/workouts'; });
   await page.waitForSelector('#feedback-open:not([hidden])');
   await page.evaluate(function () {

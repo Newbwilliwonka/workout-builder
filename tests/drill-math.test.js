@@ -542,3 +542,47 @@ assertFlagHit('finish flag', hitPlan.finishFlag);
 const zoomed = G.runnerPlan(teeRun, 'right', null, SQUARE * 4);
 assert.strictEqual(zoomed.startFlag.square, hitPlan.startFlag.square, 'flag size does not follow the grid square');
 assert.strictEqual(zoomed.finishFlag.square, G.iconSize(), 'finish flag uses the shared icon size');
+
+function byN(list, n) {
+  return list.filter(function (cone) { return cone.n === n; })[0];
+}
+function pairGap(list, a, b) {
+  return G.yardsBetween(byN(list, a), byN(list, b));
+}
+const sideline = [
+  { n: 1, x: 118, y: 10 },
+  { n: 2, x: 120, y: 10 },
+  { n: 3, x: 120, y: 20 }
+];
+const runDir = { x: 1, y: 0 };
+const mirrored = G.mirrorCones(sideline, sideline[0], runDir);
+const fieldBox = G.bounds();
+mirrored.forEach(function (cone) {
+  assert.ok(cone.x >= fieldBox.minX - 1e-6 && cone.x <= fieldBox.maxX + 1e-6, 'mirrored cone stays in the field ' + cone.n);
+  assert.ok(cone.y >= fieldBox.minY - 1e-6 && cone.y <= fieldBox.maxY + 1e-6, 'mirrored cone stays in the field ' + cone.n);
+});
+assert.ok(Math.abs(pairGap(mirrored, 1, 3) - pairGap(sideline, 1, 3)) < 1e-4, 'a sideline mirror keeps the distances');
+assert.ok(Math.abs((byN(mirrored, 1).y - byN(mirrored, 3).y) - 10) < 1e-4, 'the whole drill shifts instead of clamping one cone');
+const beforeTurn = G.turn(sideline[0], sideline[1], sideline[2]);
+const afterTurn = G.turn(byN(mirrored, 1), byN(mirrored, 2), byN(mirrored, 3));
+assert.strictEqual(afterTurn.degrees, beforeTurn.degrees, 'a mirror keeps the turn angle');
+assert.strictEqual(beforeTurn.side, 'left');
+assert.strictEqual(afterTurn.side, 'right', 'a mirror flips the turn side');
+const saved = G.annotateSegments(mirrored, [
+  { from: 1, to: 2, distance: 2, distanceUnit: 'yd' },
+  { from: 2, to: 3, distance: pairGap(sideline, 2, 3), distanceUnit: 'yd' }
+], 'right');
+assert.strictEqual(saved[1].angle, beforeTurn.degrees, 'save reads the mirrored angle');
+assert.strictEqual(saved[1].side, 'right', 'save reads the mirrored side');
+const roundTrip = G.mirrorCones(mirrored, byN(mirrored, 1), runDir);
+function rel(list) {
+  const origin = byN(list, 1);
+  return [2, 3].map(function (n) {
+    const cone = byN(list, n);
+    return { x: cone.x - origin.x, y: cone.y - origin.y };
+  });
+}
+const backRel = rel(roundTrip);
+const startRel = rel(sideline);
+assert.ok(Math.abs(backRel[0].x - startRel[0].x) < 1e-4 && Math.abs(backRel[0].y - startRel[0].y) < 1e-4, 'a second mirror restores cone 2');
+assert.ok(Math.abs(backRel[1].x - startRel[1].x) < 1e-4 && Math.abs(backRel[1].y - startRel[1].y) < 1e-4, 'a second mirror restores the shape');
