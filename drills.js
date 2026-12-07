@@ -519,53 +519,37 @@
     ctx2.closePath();
     ctx2.fill();
   }
-  function drawStartFlag(ctx2, x, y, pennant) {
-    var mark = math().markShape();
-    var dir = pennant < 0 ? -1 : 1;
-    var top = y - mark.pole;
+  function drawMapFlag(ctx2, flag, checker) {
+    var sq = flag.square > 0 ? flag.square : 24;
+    var x = flag.x;
+    var y = flag.y;
+    var cloth = sq;
+    var top = y - sq * 1.25;
+    var fly = flag.side < 0 || flag.pennant < 0 ? -1 : 1;
+    var x0 = fly < 0 ? x - cloth : x;
     ctx2.save();
-    ctx2.strokeStyle = '#15803d';
-    ctx2.fillStyle = '#15803d';
-    ctx2.lineWidth = 1.1;
-    ctx2.lineCap = 'round';
-    ctx2.lineJoin = 'round';
+    ctx2.strokeStyle = '#111827';
+    ctx2.lineWidth = sq * 0.06;
+    ctx2.lineCap = 'butt';
     ctx2.beginPath();
     ctx2.moveTo(x, y);
     ctx2.lineTo(x, top);
     ctx2.stroke();
-    ctx2.beginPath();
-    ctx2.moveTo(x, top);
-    ctx2.lineTo(x + dir * mark.pennant, top + mark.pennantDrop * 0.5);
-    ctx2.lineTo(x, top + mark.pennantDrop);
-    ctx2.closePath();
-    ctx2.fill();
-    ctx2.restore();
-  }
-  function drawFinishFlag(ctx2, x, y, side) {
-    var mark = math().markShape();
-    var sign = side < 0 ? -1 : 1;
-    ctx2.save();
-    ctx2.strokeStyle = INK;
-    ctx2.lineWidth = 1.1;
-    ctx2.lineCap = 'round';
-    ctx2.beginPath();
-    ctx2.moveTo(x, y);
-    ctx2.lineTo(x, y - mark.finishPole);
-    ctx2.stroke();
-    var s = mark.finishCell;
-    var cols = 4;
-    var rows = 3;
-    var r;
-    var c;
-    for (r = 0; r < rows; r++) {
-      for (c = 0; c < cols; c++) {
-        ctx2.fillStyle = (r + c) % 2 ? '#fff' : INK;
-        var cx = sign > 0 ? x + c * s : x - (c + 1) * s;
-        ctx2.fillRect(cx, y - mark.finishPole + r * s, s, s);
+    if (!checker) {
+      ctx2.fillStyle = '#15803d';
+      ctx2.fillRect(x0, top, cloth, cloth);
+    } else {
+      var cell = cloth / 4;
+      var r;
+      var c;
+      for (r = 0; r < 4; r++) {
+        for (c = 0; c < 4; c++) {
+          ctx2.fillStyle = (r + c) % 2 ? '#ffffff' : '#111827';
+          ctx2.fillRect(x0 + c * cell, top + r * cell, cell, cell);
+        }
       }
     }
-    ctx2.lineWidth = 0.7;
-    ctx2.strokeRect(sign > 0 ? x : x - cols * s, y - mark.finishPole, cols * s, rows * s);
+    ctx2.strokeRect(x0, top, cloth, cloth);
     ctx2.restore();
   }
   function drawFieldChrome(ctx2, w, h) {
@@ -655,8 +639,8 @@
     if (plan && plan.arrow && !playing && holdDot !== 'finish') drawStartArrow(ctx2, plan.arrow.a, plan.arrow.b);
     if (plan) drawDot(ctx2, dotPoint(plan));
     // Flags are drawn last. The pole base is the anchor on the dot's edge, and the cloth extends up from it.
-    if (startMark) drawStartFlag(ctx2, startMark.x, startMark.y, startMark.pennant);
-    if (plan && plan.finishFlag) drawFinishFlag(ctx2, plan.finishFlag.x, plan.finishFlag.y, plan.finishFlag.side);
+    if (startMark) drawMapFlag(ctx2, startMark, false);
+    if (plan && plan.finishFlag) drawMapFlag(ctx2, plan.finishFlag, true);
     drawFieldChrome(ctx2, w, h);
   }
   function buildPlan(useCam) {
@@ -1534,7 +1518,14 @@
         };
       }),
       zoom: cam ? cam.pxPerYard : 0,
-      startFlag: startMark ? { x: startMark.x, y: startMark.y, pennant: startMark.pennant } : null,
+      startFlag: startMark ? {
+        x: startMark.x,
+        y: startMark.y,
+        pennant: startMark.pennant,
+        side: startMark.side,
+        square: startMark.square,
+        kind: startMark.kind
+      } : null,
       anchors: (draft.cones || []).map(function (cone) {
         var at = cam ? yardToScreen(cone.x, cone.y) : { x: 0, y: 0 };
         return { n: cone.n, x: at.x, y: at.y };

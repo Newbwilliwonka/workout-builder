@@ -290,18 +290,12 @@ function assertFlagClear(cone, next, side) {
   const len = Math.hypot(dx, dy) || 1;
   const ux = dx / len;
   const uy = dy / len;
-  const awayY = -uy;
   const gap = Math.hypot(flag.x - plan.start.x, flag.y - plan.start.y) - G.DOT_R;
-  assert.ok(gap + 0.6 >= 14, 'at least half a square behind the dot edge, gap=' + gap);
-  if (awayY <= 0.05) assert.ok(Math.abs(gap - 14) < 0.6, 'level lap keeps the base at half a square, gap=' + gap);
-  if (awayY >= 0.99) assert.ok(Math.abs(gap - (14 + G.markShape().pole)) < 0.6, 'downward flag steps out by the pole, gap=' + gap);
+  assert.ok(Math.abs(gap - 14) < 0.6, 'pole base is half a square behind the dot edge, gap=' + gap);
   const along = (flag.x - plan.start.x) * ux + (flag.y - plan.start.y) * uy;
   const cross = (flag.x - plan.start.x) * -uy + (flag.y - plan.start.y) * ux;
-  assert.ok(along < -(G.DOT_R + 14) + 0.6, 'start flag is behind the dot, along=' + along);
+  assert.ok(Math.abs(along + G.DOT_R + 14) < 0.6, 'start flag is behind the dot, along=' + along);
   assert.ok(Math.abs(cross) < 0.6, 'start flag stays on the run line');
-  const poleTop = flag.y - G.markShape().pole;
-  const topGap = Math.hypot(flag.x - plan.start.x, poleTop - plan.start.y) - G.DOT_R;
-  assert.ok(topGap + 0.6 >= 14, 'upright flag stays half a square clear, topGap=' + topGap);
 }
 assertFlagClear({ x: 140, y: 180 }, { x: 140, y: 60 }, 'left');
 assertFlagClear({ x: 140, y: 180 }, { x: 140, y: 60 }, 'right');
@@ -339,8 +333,8 @@ assert.ok(teeDirs[4].x < -0.9, 'cone 4 number is on the incoming side');
 assert.ok(rightRun.finish.x < teeRun[0].x, 'T finish is on the opposite side of cone 1');
 assert.ok(rightRun.finish.y > teeRun[0].y, 'T finish is one square past cone 1');
 assert.ok(Math.abs(rightRun.finishFlag.x - rightRun.finish.x) < 0.6, 'T finish flag is in line with the downward lap');
-assert.ok(rightRun.finishFlag.y - G.markShape().finishPole > rightRun.finish.y + G.DOT_R, 'T finish flag is below the dot, not on it');
-assert.ok(rightRun.startFlag.y - G.markShape().pole > rightRun.start.y + G.DOT_R, 'T start flag is below its dot');
+assert.ok(rightRun.finishFlag.y > rightRun.finish.y + G.DOT_R, 'finish pole base is past the dot edge');
+assert.ok(rightRun.startFlag.y > rightRun.start.y + G.DOT_R, 'start pole base is behind the dot edge');
 assert.strictEqual(leftRun.turns[1].kind, 'right');
 assert.ok(leftRun.start.x < 150, 'left start stands one square to the runner\'s left');
 rightRun.lane.forEach(function (pt, index) {
@@ -390,18 +384,13 @@ function assertDotAndFlags(points, side, square) {
     const dot = index === 0 ? plan.start : plan.finish;
     const dir = index === 0 ? first : fin;
     const sign = index === 0 ? -1 : 1;
-    const alongY = dir.y * sign;
-    const pole = index === 0 ? G.markShape().pole : G.markShape().finishPole;
     const edgeGap = Math.hypot(flag.x - dot.x, flag.y - dot.y) - G.DOT_R;
-    assert.ok(edgeGap + 0.6 >= square * 0.5, 'pole base is at least half a square out, gap=' + edgeGap);
-    if (alongY <= 0.05) assert.ok(Math.abs(edgeGap - square * 0.5) < 0.6, 'flag growing away keeps half a square, gap=' + edgeGap);
-    if (alongY >= 0.99) assert.ok(Math.abs(edgeGap - (square * 0.5 + pole)) < 0.6, 'downward flag steps out by the pole, gap=' + edgeGap);
+    assert.ok(Math.abs(edgeGap - square * 0.5) < 0.6, 'pole base is half a square from the dot edge, gap=' + edgeGap);
     const along = (flag.x - dot.x) * dir.x + (flag.y - dot.y) * dir.y;
     const cross = (flag.x - dot.x) * -dir.y + (flag.y - dot.y) * dir.x;
-    assert.ok(sign * along + 0.6 >= G.DOT_R + square * 0.5, 'flag is in line with the run, along=' + along);
+    assert.ok(Math.abs(along - sign * (G.DOT_R + square * 0.5)) < 0.6, 'flag is in line with the run, along=' + along);
     assert.ok(Math.abs(cross) < 0.6, 'flag is not offset sideways');
-    const topGap = Math.hypot(flag.x - dot.x, (flag.y - pole) - dot.y) - G.DOT_R;
-    assert.ok(topGap + 0.6 >= square * 0.5, 'upright flag stays half a square clear of the dot, topGap=' + topGap);
+    assert.ok(Math.abs(flag.square - square) < 0.01, 'flag is sized in grid squares');
   });
   const seen = {};
   points.forEach(function (cone) {

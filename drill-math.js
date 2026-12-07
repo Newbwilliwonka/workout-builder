@@ -719,27 +719,29 @@
     if (!dashBad) segments.push({ a: dashA, b: dashB, arrow: false, finish: true });
     return { segments: segments, finish: finish, dir0: dirs[0] };
   }
-  // (x, y) is the pole base, stuck in the ground. The cloth hangs above it.
+  // (x, y) is the pole base. The pole is 1.25 grid squares tall and the
+  // cloth is the top square, so a quarter-square stem shows under it.
   function flagPolys(flag) {
-    var shape = markShape();
-    var dir = flag.pennant < 0 || flag.side < 0 ? -1 : 1;
-    var pole = flag.kind === 'finish' ? shape.finishPole : shape.pole;
+    var sq = flag.square > 0 ? flag.square : 24;
+    var pole = sq * 1.25;
+    var cloth = sq;
+    var thick = sq * 0.06;
+    var fly = flag.pennant < 0 || flag.side < 0 ? -1 : 1;
     var top = flag.y - pole;
-    var clothW = flag.kind === 'finish' ? shape.finishCell * 4 : shape.pennant;
-    var clothH = flag.kind === 'finish' ? shape.finishCell * 3 : shape.pennantDrop;
-    var x0 = dir < 0 ? flag.x - clothW : flag.x;
+    var x0 = fly < 0 ? flag.x - cloth : flag.x;
+    var half = thick * 0.5;
     return [
       [
-        { x: flag.x - 0.2, y: flag.y },
-        { x: flag.x + 0.2, y: flag.y },
-        { x: flag.x + 0.2, y: top },
-        { x: flag.x - 0.2, y: top }
+        { x: flag.x - half, y: flag.y },
+        { x: flag.x + half, y: flag.y },
+        { x: flag.x + half, y: top },
+        { x: flag.x - half, y: top }
       ],
       [
         { x: x0, y: top },
-        { x: x0 + clothW, y: top },
-        { x: x0 + clothW, y: top + clothH },
-        { x: x0, y: top + clothH }
+        { x: x0 + cloth, y: top },
+        { x: x0 + cloth, y: top + cloth },
+        { x: x0, y: top + cloth }
       ]
     ];
   }
@@ -973,56 +975,31 @@
       }
       lane = nextLane;
     }
-    // Pole base is half a grid square past the dot's edge, on the run line.
-    // Behind the start dot, and beyond the finish dot. The flag stands up
-    // the screen, so a downward lap (a backpedal home, or the start flag
-    // behind an upward first lap) would grow the pole back into the dot
-    // and the gap would vanish. Step the base out until the top of the
-    // pole, the near edge of the flag, keeps that half-square gap.
+    // Pole base is half a grid square past the dot's border, on the run line.
+    // Behind the start dot, and beyond the finish dot. The cloth hangs on
+    // the side of the pole that faces away from the dot.
     function lineFlag(center, dir, sign, kind) {
       var alongX = dir.x * sign;
       var alongY = dir.y * sign;
-      var shape = markShape();
-      var pole = kind === 'finish' ? shape.finishPole : shape.pole;
-      var clothW = kind === 'finish' ? shape.finishCell * 4 : shape.pennant;
-      var clothH = kind === 'finish' ? shape.finishCell * 3 : shape.pennantDrop;
-      var cloth = alongX < -0.2 ? -1 : 1;
-      var need = DOT_R + square * 0.5;
-      var reach = need;
-      var guard;
-      for (guard = 0; guard < 6; guard++) {
-        var bx = center.x + alongX * reach;
-        var by = center.y + alongY * reach;
-        var top = by - pole;
-        var x0 = cloth < 0 ? bx - clothW : bx;
-        var x1 = x0 + clothW;
-        var nearY = center.y < top ? top : (center.y > by ? by : center.y);
-        var samples = [
-          { x: bx, y: by },
-          { x: bx, y: top },
-          { x: bx, y: nearY },
-          { x: x0, y: top },
-          { x: x1, y: top },
-          { x: x0, y: top + clothH },
-          { x: x1, y: top + clothH }
-        ];
-        var short = 0;
-        var s;
-        for (s = 0; s < samples.length; s++) {
-          var gap = need - Math.hypot(samples[s].x - center.x, samples[s].y - center.y);
-          if (gap > short) short = gap;
-        }
-        if (short <= 0.25) break;
-        reach += short;
-      }
+      var reach = DOT_R + square * 0.5;
+      var x = center.x + alongX * reach;
+      var y = center.y + alongY * reach;
+      var top = y - square * 1.25;
+      var midY = top + square * 0.5;
+      var leftX = x - square * 0.5;
+      var rightX = x + square * 0.5;
+      var leftD = Math.hypot(leftX - center.x, midY - center.y);
+      var rightD = Math.hypot(rightX - center.x, midY - center.y);
+      var fly = rightD >= leftD ? 1 : -1;
       return {
-        x: center.x + alongX * reach,
-        y: center.y + alongY * reach,
+        x: x,
+        y: y,
         px: alongX,
         py: alongY,
-        pennant: cloth,
-        side: cloth,
-        kind: kind
+        pennant: fly,
+        side: fly,
+        kind: kind,
+        square: square
       };
     }
     var startFoot = lineFlag(start, dirs[0], -1, 'start');
