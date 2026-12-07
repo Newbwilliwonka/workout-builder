@@ -211,51 +211,56 @@
       minY = Math.min(minY, cone.y);
       maxY = Math.max(maxY, cone.y);
     });
-    var route = pathPoints();
-    if (route && route.length >= 2) {
-      var a0 = route[0];
-      var b0 = route[1];
-      var a1 = route[route.length - 2];
-      var b1 = route[route.length - 1];
-      function unitOf(x, y) {
-        var len = Math.hypot(x, y) || 1;
-        return { x: x / len, y: y / len };
-      }
-      function cover(x, y) {
-        minX = Math.min(minX, x);
-        maxX = Math.max(maxX, x);
-        minY = Math.min(minY, y);
-        maxY = Math.max(maxY, y);
-      }
-      var d0 = unitOf(b0.x - a0.x, b0.y - a0.y);
-      var d1 = unitOf(b1.x - a1.x, b1.y - a1.y);
-      var sq = 5;
-      cover(a0.x - d0.x * sq, a0.y - d0.y * sq);
-      cover(b1.x + d1.x * sq, b1.y + d1.y * sq);
-      cover(a0.x - d0.x * sq + d0.y * 2, a0.y - d0.y * sq - d0.x * 2);
-      cover(a0.x - d0.x * sq - d0.y * 2, a0.y - d0.y * sq + d0.x * 2);
-      cover(b1.x + d1.x * sq + d1.y * 2, b1.y + d1.y * sq - d1.x * 2);
-      cover(b1.x + d1.x * sq - d1.y * 2, b1.y + d1.y * sq + d1.x * 2);
-    }
     var span = Math.max(maxX - minX, maxY - minY, 8);
     var pad = Math.max(4, span * 0.28);
-    minX -= pad;
-    maxX += pad;
-    minY -= pad;
-    maxY += pad;
+    var x0 = minX - pad;
+    var x1 = maxX + pad;
+    var y0 = minY - pad;
+    var y1 = maxY + pad;
     var w = canvas.clientWidth;
     var h = canvas.clientHeight;
-    var worldW = Math.max(maxX - minX, 1);
-    var worldH = Math.max(maxY - minY, 1);
-    // Keep every cone, including the last, fully inside the panel.
-    var margin = 40;
-    var px = Math.min((w - margin * 2) / worldW, (h - margin * 2) / worldH);
-    if (!isFinite(px) || px <= 0) return fitField();
-    cam.pxPerYard = px;
-    var cx = (minX + maxX) / 2;
-    var cy = (minY + maxY) / 2;
-    cam.originX = w / 2 - cx * px;
-    cam.originY = h / 2 - (math().GRID_WIDTH_YD - cy) * px;
+    function apply(ax, ay, bx, by) {
+      var worldW = Math.max(bx - ax, 1);
+      var worldH = Math.max(by - ay, 1);
+      var margin = 40;
+      var px = Math.min((w - margin * 2) / worldW, (h - margin * 2) / worldH);
+      if (!isFinite(px) || px <= 0) return false;
+      cam.pxPerYard = px;
+      var cx = (ax + bx) / 2;
+      var cy = (ay + by) / 2;
+      cam.originX = w / 2 - cx * px;
+      cam.originY = h / 2 - (math().GRID_WIDTH_YD - cy) * px;
+      return true;
+    }
+    if (!apply(x0, y0, x1, y1)) return fitField();
+    // The cone pad already covers a one-yard dot. Only grow the frame when a
+    // dot or a flag cloth actually sticks out, and only by that overflow.
+    var plan = buildPlan(true);
+    if (!plan) return;
+    var slop = 8 / cam.pxPerYard;
+    var grew = false;
+    function pull(p) {
+      if (!p) return;
+      var yrd = screenToYard(p.x, p.y);
+      if (yrd.x - slop < x0) { x0 = yrd.x - slop; grew = true; }
+      if (yrd.x + slop > x1) { x1 = yrd.x + slop; grew = true; }
+      if (yrd.y - slop < y0) { y0 = yrd.y - slop; grew = true; }
+      if (yrd.y + slop > y1) { y1 = yrd.y + slop; grew = true; }
+    }
+    pull(plan.start);
+    pull(plan.finish);
+    function pullFlag(flag) {
+      if (!flag) return;
+      pull(flag);
+      var box = math().flagBox(flag);
+      pull({ x: box.left, y: box.top });
+      pull({ x: box.right, y: box.bottom });
+      pull({ x: box.left, y: box.bottom });
+      pull({ x: box.right, y: box.top });
+    }
+    pullFlag(plan.startFlag);
+    pullFlag(plan.finishFlag);
+    if (grew) apply(x0, y0, x1, y1);
   }
   function secondCone() {
     if (!draft) return null;
@@ -370,7 +375,7 @@
     ctx2.save();
     ctx2.strokeStyle = '#15803d';
     ctx2.fillStyle = '#15803d';
-    ctx2.lineWidth = 1.4;
+    ctx2.lineWidth = 1.1;
     ctx2.lineCap = 'round';
     ctx2.lineJoin = 'round';
     ctx2.beginPath();
@@ -390,7 +395,7 @@
     var sign = side < 0 ? -1 : 1;
     ctx2.save();
     ctx2.strokeStyle = INK;
-    ctx2.lineWidth = 1.4;
+    ctx2.lineWidth = 1.1;
     ctx2.lineCap = 'round';
     ctx2.beginPath();
     ctx2.moveTo(x, y);
@@ -439,7 +444,7 @@
     ctx2.fillText(gridCaption(), w - 8, h - 6);
     ctx2.restore();
   }
-  function drawCone(ctx2, cone, floatIt, labelFlag, labelDir) {
+  function drawCone(ctx2, cone, floatIt, blockers, segments) {
     var shape = math().coneShape();
     var p = yardToScreen(cone.x, cone.y);
     var y = floatIt ? p.y - 28 : p.y;
@@ -456,46 +461,26 @@
     ctx2.closePath();
     ctx2.fillStyle = CONE;
     ctx2.fill();
-    placeConeLabel(ctx2, { x: p.x, y: y }, String(cone.n), labelFlag, labelDir);
+    placeConeLabel(ctx2, { x: p.x, y: y }, String(cone.n), blockers, segments);
   }
-  function boxesHit(a, b) {
-    return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-  }
-  function finishScreenBox(flag, dir) {
-    var mark = math().markShape();
-    var sign = dir && dir.x < -0.25 ? -1 : 1;
-    var wide = mark.finishCell * 4;
-    var top = flag.y - mark.finishPole;
-    var left = sign > 0 ? flag.x - 1 : flag.x - wide - 1;
-    var right = sign > 0 ? flag.x + wide + 1 : flag.x + 1;
-    return { left: left, right: right, top: top - 1, bottom: flag.y + 1 };
-  }
-  function placeConeLabel(ctx2, anchor, text, flag, dir) {
-    var shape = math().coneShape();
+  function placeConeLabel(ctx2, anchor, text, blockers, segments) {
     ctx2.fillStyle = INK;
     ctx2.font = '700 13px system-ui, sans-serif';
     ctx2.textBaseline = 'middle';
     var tw = Math.ceil(ctx2.measureText(text).width);
-    var th = 14;
-    var spots = [
-      { align: 'left', x: anchor.x + shape.half + 3, y: anchor.y - 1 },
-      { align: 'right', x: anchor.x - shape.half - 3, y: anchor.y - 1 },
-      { align: 'center', x: anchor.x, y: anchor.y + shape.base + 11 },
-      { align: 'center', x: anchor.x, y: anchor.y - shape.tip - 12 }
-    ];
-    var spot = spots[0];
-    if (flag) {
-      var box = finishScreenBox(flag, dir);
-      var i;
-      for (i = 0; i < spots.length; i++) {
-        var s = spots[i];
-        var left = s.align === 'left' ? s.x : (s.align === 'right' ? s.x - tw : s.x - tw / 2);
-        var rect = { left: left - 1, right: left + tw + 1, top: s.y - th / 2, bottom: s.y + th / 2 };
-        if (!boxesHit(rect, box)) { spot = s; break; }
-      }
-    }
+    var spot = math().pickLabel(anchor, tw, blockers, segments);
     ctx2.textAlign = spot.align;
     ctx2.fillText(text, spot.x, spot.y);
+  }
+  function planBlockers(plan) {
+    var blocks = [];
+    if (!plan) return blocks;
+    var r = math().DOT_R + 1;
+    if (plan.start) blocks.push({ x: plan.start.x, y: plan.start.y, r: r });
+    if (plan.finish) blocks.push({ x: plan.finish.x, y: plan.finish.y, r: r });
+    if (plan.startFlag) blocks.push(math().flagBox(plan.startFlag));
+    if (plan.finishFlag) blocks.push(math().flagBox(plan.finishFlag));
+    return blocks;
   }
   function draw() {
     var canvas = canvasEl();
@@ -521,28 +506,22 @@
       var i;
       for (i = 1; i < plan.lane.length; i++) lastRoute.push({ a: plan.lane[i - 1], b: plan.lane[i] });
     }
-    var finishN = pathEnd();
-    var flag = plan && plan.finishFlag;
-    var flagDir = plan && plan.finishDir;
+    var blockers = planBlockers(plan);
+    var routePts = plan && plan.lane ? plan.lane : [];
     (draft.cones || []).forEach(function (cone) {
-      if (cone.n !== dragging) drawCone(ctx2, cone, false, cone.n === finishN ? flag : null, flagDir);
+      if (cone.n !== dragging) drawCone(ctx2, cone, false, blockers, routePts);
     });
     if (dragging) {
       var held = coneByN(dragging);
-      if (held) drawCone(ctx2, held, true, held.n === finishN ? flag : null, flagDir);
+      if (held) drawCone(ctx2, held, true, blockers, routePts);
     }
-    if (plan && plan.startFlag) {
-      startMark = plan.startFlag;
-      drawStartFlag(ctx2, plan.startFlag.x, plan.startFlag.y, plan.startFlag.pennant);
-    } else if (draft.cones.length) {
-      startMark = placeFlag();
-      if (startMark) drawStartFlag(ctx2, startMark.x, startMark.y, startMark.pennant);
-    }
-    if (plan && plan.finishFlag) {
-      drawFinishFlag(ctx2, plan.finishFlag.x, plan.finishFlag.y, plan.finishFlag.side);
-    }
+    if (plan && plan.startFlag) startMark = plan.startFlag;
+    else if (draft.cones.length) startMark = placeFlag();
     if (plan && plan.arrow && !playing && holdDot !== 'finish') drawStartArrow(ctx2, plan.arrow.a, plan.arrow.b);
     if (plan) drawDot(ctx2, dotPoint(plan));
+    // Flags are drawn last. The pole base is the anchor on the dot's edge, and the cloth extends up from it.
+    if (startMark) drawStartFlag(ctx2, startMark.x, startMark.y, startMark.pennant);
+    if (plan && plan.finishFlag) drawFinishFlag(ctx2, plan.finishFlag.x, plan.finishFlag.y, plan.finishFlag.side);
     drawFieldChrome(ctx2, w, h);
   }
   function buildPlan(useCam) {

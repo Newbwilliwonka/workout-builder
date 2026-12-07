@@ -296,16 +296,26 @@ async function tapYard(page, x, y) {
         if (WBDrillMath.segmentHitsLowerHalf(seg.a, seg.b, cone)) bad += 1;
       });
     });
-    var cone1 = (snap.anchors || []).filter(function (cone) { return cone.n === 1; })[0];
+    var order = [];
+    (snap.segments || []).forEach(function (seg, i) {
+      if (!i) order.push((snap.anchors || []).filter(function (c) { return c.n === seg.from; })[0]);
+      order.push((snap.anchors || []).filter(function (c) { return c.n === seg.to; })[0]);
+    });
+    var square = snap.zoom >= 4 ? snap.zoom : snap.zoom * 5;
+    var plan = order.length > 1 ? WBDrillMath.runnerPlan(order, snap.start, null, square) : null;
+    var gap = plan ? Math.hypot(plan.startFlag.x - plan.start.x, plan.startFlag.y - plan.start.y) - WBDrillMath.DOT_R : 99;
+    var fin = order.length ? order[order.length - 1] : null;
     return {
       bad: bad,
       segments: (snap.route || []).length,
-      flagHit: !!(snap.startFlag && cone1 && WBDrillMath.flagHitsCone(snap.startFlag, cone1))
+      gap: gap,
+      finishHit: !!(plan && fin && WBDrillMath.flagHitsCone(plan.finishFlag, fin))
     };
   });
   assert.ok(routeClear.segments > 0, 'shuttle route is drawn');
   assert.strictEqual(routeClear.bad, 0);
-  assert.strictEqual(routeClear.flagHit, false);
+  assert.ok(routeClear.gap <= 1 && routeClear.gap >= -0.05, 'start pole base gap ' + routeClear.gap);
+  assert.strictEqual(routeClear.finishHit, false);
 
   await page.tap('#drill-name');
   await page.type('#drill-name', 'Shuttle');
@@ -736,9 +746,26 @@ async function tapYard(page, x, y) {
   await page.screenshot({ path: path.join(OUT, 'reload-after.png') });
   await page.screenshot({ path: path.join(OUT, 'shuttle-finish-390.png') });
   await page.screenshot({ path: path.join(OUT, 'shuttle-finish-full-390.png'), fullPage: true });
+  async function mapZoom(name) {
+    await page.evaluate(function () {
+      document.getElementById('drill-canvas').scrollIntoView({ block: 'center' });
+    });
+    const box = await page.$eval('#drill-canvas', function (el) {
+      var r = el.getBoundingClientRect();
+      return { x: r.x, y: r.y, width: r.width, height: r.height };
+    });
+    const raw = path.join(OUT, name + '-raw.png');
+    await page.screenshot({ path: raw, clip: box });
+    const { execFileSync } = require('child_process');
+    execFileSync('ffmpeg', ['-y', '-i', raw, '-vf', 'scale=iw*2:ih*2:flags=neighbor', path.join(OUT, name + '.png')], { stdio: 'ignore' });
+  }
   await page.evaluate(function () { WBDrills.showDot('start'); });
+  await mapZoom('shuttle-flags-map-2x');
+  await page.evaluate(function () { window.scrollTo(0, 0); });
   await page.screenshot({ path: path.join(OUT, 'shuttle-flags-full-390.png'), fullPage: true });
   await page.evaluate(function () { WBDrills.showDot('finish'); });
+  await mapZoom('shuttle-flags-finish-map-2x');
+  await page.evaluate(function () { window.scrollTo(0, 0); });
   await page.screenshot({ path: path.join(OUT, 'shuttle-flags-finish-full-390.png'), fullPage: true });
   await page.evaluate(function () { WBDrills.showDot('start'); });
   await page.evaluate(function () { location.hash = '#/workouts'; });

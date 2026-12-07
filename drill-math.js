@@ -362,12 +362,15 @@
     };
   }
   function markShape() {
+    // Same screen size as the cone icon, and the same zoom behavior: both are
+    // drawn in pixels, so they stay matched when the field scale changes.
+    var height = CONE_TIP + CONE_BASE;
     return {
-      pole: 20,
-      pennant: 11,
-      pennantDrop: 8,
-      finishPole: 20,
-      finishCell: 4
+      pole: height,
+      pennant: 6,
+      pennantDrop: 4,
+      finishPole: height,
+      finishCell: 2
     };
   }
   function rightPerp(d) { return { x: -d.y, y: d.x }; }
@@ -716,29 +719,33 @@
     if (!dashBad) segments.push({ a: dashA, b: dashB, arrow: false, finish: true });
     return { segments: segments, finish: finish, dir0: dirs[0] };
   }
-  function flagPolys(flag, anchor) {
+  // (x, y) is the pole base, stuck in the ground. The cloth hangs above it.
+  function flagPolys(flag) {
     var shape = markShape();
-    var dir = flag.pennant < 0 ? -1 : 1;
-    var top = flag.y - shape.pole;
-    var mid = top + shape.pennantDrop * 0.5;
-    var bot = top + shape.pennantDrop;
+    var dir = flag.pennant < 0 || flag.side < 0 ? -1 : 1;
+    var pole = flag.kind === 'finish' ? shape.finishPole : shape.pole;
+    var top = flag.y - pole;
+    var clothW = flag.kind === 'finish' ? shape.finishCell * 4 : shape.pennant;
+    var clothH = flag.kind === 'finish' ? shape.finishCell * 3 : shape.pennantDrop;
+    var x0 = dir < 0 ? flag.x - clothW : flag.x;
     return [
       [
-        { x: flag.x - 0.9, y: flag.y },
-        { x: flag.x + 0.9, y: flag.y },
-        { x: flag.x + 0.9, y: top },
-        { x: flag.x - 0.9, y: top }
+        { x: flag.x - 0.2, y: flag.y },
+        { x: flag.x + 0.2, y: flag.y },
+        { x: flag.x + 0.2, y: top },
+        { x: flag.x - 0.2, y: top }
       ],
       [
-        { x: flag.x, y: top },
-        { x: flag.x + dir * shape.pennant, y: mid },
-        { x: flag.x, y: bot }
+        { x: x0, y: top },
+        { x: x0 + clothW, y: top },
+        { x: x0 + clothW, y: top + clothH },
+        { x: x0, y: top + clothH }
       ]
     ];
   }
   function flagHitsCone(flag, anchor) {
     if (!flag || !anchor) return false;
-    var parts = flagPolys(flag, anchor);
+    var parts = flagPolys(flag);
     var tri = coneTriangle(anchor);
     return polysHit(parts[0], tri) || polysHit(parts[1], tri);
   }
@@ -769,37 +776,85 @@
     else if (t > 1) t = 1;
     return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
   }
-  // Distance from the dot center to the upright flag pole.
-  function poleClearance(foot, center) {
-    var top = { x: foot.x, y: foot.y - FLAG_POLE };
-    return distPointToSeg(center, foot, top);
+  // Pole base sits on the dot's edge. The cloth is drawn upward from that base.
+  function buttFlag(center, perp, kind) {
+    var sign = perp.x < -0.2 ? -1 : 1;
+    return {
+      x: center.x + perp.x * DOT_R,
+      y: center.y + perp.y * DOT_R,
+      px: perp.x,
+      py: perp.y,
+      pennant: sign,
+      side: sign,
+      kind: kind || 'start'
+    };
   }
-  // Smallest step along perp that leaves the pole touching the dot, not inside it.
-  function buttFlag(center, perp) {
-    var lo = DOT_R;
-    var foot = { x: center.x + perp.x * lo, y: center.y + perp.y * lo };
-    if (poleClearance(foot, center) >= DOT_R - 0.05) return foot;
-    var hi = DOT_R + FLAG_POLE + 2;
+  function flagBox(flag) {
+    var parts = flagPolys(flag);
+    var minX = Infinity;
+    var maxX = -Infinity;
+    var minY = Infinity;
+    var maxY = -Infinity;
+    var p;
     var i;
-    for (i = 0; i < 18; i++) {
-      var mid = (lo + hi) / 2;
-      foot = { x: center.x + perp.x * mid, y: center.y + perp.y * mid };
-      if (poleClearance(foot, center) >= DOT_R - 0.05) hi = mid;
-      else lo = mid;
+    for (p = 0; p < parts.length; p++) {
+      for (i = 0; i < parts[p].length; i++) {
+        var pt = parts[p][i];
+        if (pt.x < minX) minX = pt.x;
+        if (pt.x > maxX) maxX = pt.x;
+        if (pt.y < minY) minY = pt.y;
+        if (pt.y > maxY) maxY = pt.y;
+      }
     }
-    return { x: center.x + perp.x * hi, y: center.y + perp.y * hi };
+    return { left: minX, right: maxX, top: minY, bottom: maxY };
   }
-  function clearOfCone(foot, perp, cone) {
-    var pennant = perp.x < -0.2 ? -1 : 1;
-    var flag = { x: foot.x, y: foot.y, pennant: pennant };
-    if (!flagHitsCone(flag, cone)) return foot;
-    var step;
-    for (step = 1; step <= 30; step++) {
-      var next = { x: foot.x + perp.x * step, y: foot.y + perp.y * step };
-      flag = { x: next.x, y: next.y, pennant: pennant };
-      if (!flagHitsCone(flag, cone)) return next;
+  function boxesHit(a, b) {
+    return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  }
+  function circleHitsBox(c, box) {
+    var x = Math.max(box.left, Math.min(c.x, box.right));
+    var y = Math.max(box.top, Math.min(c.y, box.bottom));
+    return Math.hypot(c.x - x, c.y - y) < c.r;
+  }
+  // Number sits on a free side of the cone, clear of dots, flags, and the route.
+  function pickLabel(anchor, textWidth, blockers, segments) {
+    var shape = coneShape();
+    var th = 14;
+    var tw = textWidth > 0 ? textWidth : 8;
+    var spots = [
+      { align: 'left', x: anchor.x + shape.half + 4, y: anchor.y - 1 },
+      { align: 'right', x: anchor.x - shape.half - 4, y: anchor.y - 1 },
+      { align: 'center', x: anchor.x, y: anchor.y + shape.base + 12 },
+      { align: 'center', x: anchor.x, y: anchor.y - shape.tip - 14 }
+    ];
+    function rectFor(s) {
+      var left = s.align === 'left' ? s.x : (s.align === 'right' ? s.x - tw : s.x - tw / 2);
+      return { left: left, right: left + tw, top: s.y - th / 2, bottom: s.y + th / 2, align: s.align, x: s.x, y: s.y };
     }
-    return foot;
+    function clear(rect) {
+      var b;
+      var list = blockers || [];
+      for (b = 0; b < list.length; b++) {
+        var blk = list[b];
+        if (blk && blk.r != null) {
+          if (circleHitsBox(blk, rect)) return false;
+        } else if (blk && boxesHit(rect, blk)) return false;
+      }
+      var segs = segments || [];
+      var cx = (rect.left + rect.right) / 2;
+      var cy = (rect.top + rect.bottom) / 2;
+      var s;
+      for (s = 1; s < segs.length; s++) {
+        if (distPointToSeg({ x: cx, y: cy }, segs[s - 1], segs[s]) < 8) return false;
+      }
+      return true;
+    }
+    var i;
+    for (i = 0; i < spots.length; i++) {
+      var rect = rectFor(spots[i]);
+      if (clear(rect)) return rect;
+    }
+    return rectFor(spots[3]);
   }
   function pathClearance(foot, lane, cones) {
     var best = Infinity;
@@ -874,7 +929,21 @@
       y: lastCone.y + finDir.y * square
     };
     var lead0 = Math.max(14, coneSupport(dirs[0]) + 8);
-    push(start);
+    function inBase(p, cone) {
+      return segmentHitsLowerHalf(p, p, cone);
+    }
+    function pushClear(p, cone) {
+      var prev = pts[pts.length - 1];
+      if (prev && cone && segmentHitsLowerHalf(prev, p, cone)) {
+        var tip = { x: cone.x, y: cone.y - CONE_TIP - 1 };
+        if (!inBase(prev, cone) && !segmentHitsLowerHalf(prev, tip, cone)) push(tip);
+        if (!segmentHitsLowerHalf(pts[pts.length - 1], p, cone)) push(p);
+        return;
+      }
+      push(p);
+    }
+    if (inBase(start, list[0])) push({ x: list[0].x, y: list[0].y - CONE_TIP - 1 });
+    else push(start);
     for (i = 0; i < dirs.length; i++) {
       legs.push(pts.length ? [pts[pts.length - 1]] : []);
       var dir = dirs[i];
@@ -884,9 +953,9 @@
           x: list[0].x - dirs[0].x * gate0,
           y: list[0].y - dirs[0].y * gate0
         };
-        if (square > lead0 + 0.5) push(gate);
-        push({ x: gate.x + lane.x, y: gate.y + lane.y });
-        push({ x: list[0].x + lane.x, y: list[0].y + lane.y });
+        if (square > lead0 + 0.5) pushClear(gate, list[0]);
+        pushClear({ x: gate.x + lane.x, y: gate.y + lane.y }, list[0]);
+        pushClear({ x: list[0].x + lane.x, y: list[0].y + lane.y }, list[0]);
       }
       var cone = list[i + 1];
       var at = { x: cone.x + lane.x, y: cone.y + lane.y };
@@ -895,9 +964,9 @@
       if (!turn) {
         var leadN = Math.max(14, coneSupport(dir) + 8);
         var past = Math.min(leadN, square);
-        push({ x: at.x + dir.x * past, y: at.y + dir.y * past });
-        push({ x: cone.x + dir.x * past, y: cone.y + dir.y * past });
-        if (square > leadN + 0.5) push(finish);
+        pushClear({ x: at.x + dir.x * past, y: at.y + dir.y * past }, cone);
+        pushClear({ x: cone.x + dir.x * past, y: cone.y + dir.y * past }, cone);
+        if (square > leadN + 0.5) pushClear(finish, cone);
         break;
       }
       if (turn.kind === 'back') {
@@ -921,19 +990,26 @@
       lane = nextLane;
     }
     var startSidePerp = startPerp(dirs[0], side);
-    var startFoot = clearOfCone(buttFlag(start, startSidePerp), startSidePerp, list[0]);
+    var startFoot = buttFlag(start, startSidePerp, 'start');
     var lastTurn = turns[list.length - 2];
     var tiePerp = rightPerp(finDir);
     if (lastTurn && lastTurn.kind === 'left') tiePerp = rightPerp(finDir);
     else if (lastTurn && lastTurn.kind === 'right') tiePerp = leftPerp(finDir);
     else if (lane && (lane.x || lane.y)) tiePerp = unitVec(lane.x, lane.y);
-    var leftFoot = buttFlag(finish, leftPerp(finDir));
-    var rightFoot = buttFlag(finish, rightPerp(finDir));
-    var leftClear = pathClearance(leftFoot, pts, list);
-    var rightClear = pathClearance(rightFoot, pts, list);
-    var finishPerp = leftClear > rightClear + 1 ? leftPerp(finDir) : rightPerp(finDir);
-    if (Math.abs(leftClear - rightClear) <= 1) finishPerp = tiePerp;
-    var finishFoot = clearOfCone(buttFlag(finish, finishPerp), finishPerp, lastCone);
+    function sideRank(perp) {
+      var foot = buttFlag(finish, perp, 'finish');
+      var clear = pathClearance(foot, pts, list);
+      if (flagHitsCone(foot, lastCone)) clear -= 1000;
+      return { perp: perp, foot: foot, clear: clear };
+    }
+    var leftSide = sideRank(leftPerp(finDir));
+    var rightSide = sideRank(rightPerp(finDir));
+    var finishSide = leftSide.clear > rightSide.clear + 1 ? leftSide : rightSide;
+    if (Math.abs(leftSide.clear - rightSide.clear) <= 1) {
+      finishSide = Math.abs(tiePerp.x - leftSide.perp.x) + Math.abs(tiePerp.y - leftSide.perp.y) < 0.2 ? leftSide : rightSide;
+    }
+    var finishFoot = finishSide.foot;
+    var finishPerp = finishSide.perp;
     var arrowFrom = { x: start.x + dirs[0].x * 8, y: start.y + dirs[0].y * 8 };
     return {
       lane: pts,
@@ -942,10 +1018,10 @@
       start: start,
       finish: finish,
       square: square,
-      startFlag: { x: startFoot.x, y: startFoot.y, pennant: startSidePerp.x < -0.2 ? -1 : 1 },
+      startFlag: startFoot,
       finishDir: finDir,
       finishPerp: finishPerp,
-      finishFlag: { x: finishFoot.x, y: finishFoot.y, side: finishPerp.x < -0.2 ? -1 : 1 },
+      finishFlag: finishFoot,
       arrow: { a: arrowFrom, b: { x: arrowFrom.x + dirs[0].x * 22, y: arrowFrom.y + dirs[0].y * 22 } }
     };
   }
@@ -985,6 +1061,8 @@
     segmentHitsLowerHalf: segmentHitsLowerHalf,
     startFlagAt: startFlagAt,
     flagHitsCone: flagHitsCone,
+    flagBox: flagBox,
+    pickLabel: pickLabel,
     runnerPlan: runnerPlan,
     turnBetween: turnBetween
   };
