@@ -391,31 +391,7 @@ function assertDotAndFlags(points, side, square) {
     assert.ok(Math.abs(along - sign * (G.DOT_R + square * 0.5)) < 0.6, 'flag is in line with the run, along=' + along);
     assert.ok(Math.abs(cross) < 0.6, 'flag is not offset sideways');
     assert.ok(Math.abs(flag.square - square) < 0.01, 'flag is sized in grid squares');
-    const limit = G.DOT_R + square * 0.5 - 0.6;
-    const sq = flag.square;
-    const ax = flag.ax;
-    const ay = flag.ay;
-    const fly = flag.side < 0 ? -1 : 1;
-    const px = -ay * fly;
-    const py = ax * fly;
-    const samples = [
-      { x: flag.x, y: flag.y },
-      { x: flag.x + ax * sq * 1.25, y: flag.y + ay * sq * 1.25 }
-    ];
-    const ox = flag.x + ax * sq * 0.25;
-    const oy = flag.y + ay * sq * 0.25;
-    [0, 1].forEach(function (a) {
-      [0, 1].forEach(function (c) {
-        samples.push({
-          x: ox + ax * sq * a + px * sq * c,
-          y: oy + ay * sq * a + py * sq * c
-        });
-      });
-    });
-    samples.forEach(function (pt) {
-      const dist = Math.hypot(pt.x - dot.x, pt.y - dot.y);
-      assert.ok(dist + 0.05 >= limit, 'flag footprint stays outside the half-square gap, dist=' + dist);
-    });
+    assert.strictEqual(flag.ay, -1, 'the pole stands upright');
   });
   const seen = {};
   points.forEach(function (cone) {
@@ -477,3 +453,35 @@ const shuttleDot = G.runnerPlan(shuttleEast, 'right', null, SQUARE);
 assert.strictEqual(shuttleDot.turns[1].kind, 'left');
 assert.ok(Math.abs((shuttleDot.start.x - shuttleEast[0].x) + SQUARE) < 0.05, 'shuttle dot is one square back');
 assert.ok(Math.abs((shuttleDot.start.y - shuttleEast[0].y) - SQUARE) < 0.05, 'shuttle dot is one square down');
+assert.strictEqual(G.coneCoversDot(200, 150), true, 'a dot above the cone base is behind the cone');
+assert.strictEqual(G.coneCoversDot(200, 250), false, 'a dot below the cone base is in front of the cone');
+assert.strictEqual(G.coneCoversDot(200, 200), false, 'a dot level with the base is not behind it');
+
+// Rules 4, 5, 8 and 9 are symmetric: the start pole base is as far from
+// cone 1 as the finish pole base is from the final cone, even on a diagonal.
+function poleSquares(points, side) {
+  const plan = G.runnerPlan(points, side, null, SQUARE);
+  const first = points[0];
+  const last = points[points.length - 1];
+  return {
+    start: Math.hypot(plan.startFlag.x - first.x, plan.startFlag.y - first.y) / SQUARE,
+    finish: Math.hypot(plan.finishFlag.x - last.x, plan.finishFlag.y - last.y) / SQUARE
+  };
+}
+function assertSamePoleDistance(name, points, side) {
+  const d = poleSquares(points, side);
+  assert.ok(Math.abs(d.start - d.finish) < 0.001, name + ' start ' + d.start + ' finish ' + d.finish);
+}
+assertSamePoleDistance('shuttle', [
+  { n: 1, x: 80, y: 140 },
+  { n: 2, x: 200, y: 140 },
+  { n: 3, x: 150, y: 80 },
+  { n: 2, x: 200, y: 140 },
+  { n: 4, x: 160, y: 60 }
+], 'right');
+assertSamePoleDistance('T-drill', teeRun, 'right');
+assertSamePoleDistance('diagonal last lap', [
+  { n: 1, x: 40, y: 180 },
+  { n: 2, x: 140, y: 100 },
+  { n: 3, x: 220, y: 40 }
+], 'left');

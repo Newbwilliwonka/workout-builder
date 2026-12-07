@@ -620,6 +620,76 @@ async function tapYard(page, x, y) {
   const tRaw = path.join(OUT, 'tdrill-finish-map-2x-raw.png');
   await page.screenshot({ path: tRaw, clip: tBox });
   require('child_process').execFileSync('ffmpeg', ['-y', '-i', tRaw, '-vf', 'scale=iw*2:ih*2:flags=neighbor', path.join(OUT, 'tdrill-finish-map-2x.png')], { stdio: 'ignore' });
+  await page.evaluate(function () { WBDrills.showDot('start'); });
+  await page.click('#drill-replay');
+  function depthHit() {
+    var snap = WBDrills.snapshot();
+    if (!snap || !snap.dot) return null;
+    function segDist(px, py, ax, ay, bx, by) {
+      var dx = bx - ax;
+      var dy = by - ay;
+      var l2 = dx * dx + dy * dy || 1;
+      var t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2));
+      return Math.hypot(px - (ax + dx * t), py - (ay + dy * t));
+    }
+    var best = null;
+    (snap.anchors || []).forEach(function (cone) {
+      var tip = { x: cone.x, y: cone.y - 7 };
+      var left = { x: cone.x - 5.5, y: cone.y + 5 };
+      var right = { x: cone.x + 5.5, y: cone.y + 5 };
+      var gap = Math.min(
+        segDist(snap.dot.x, snap.dot.y, tip.x, tip.y, left.x, left.y),
+        segDist(snap.dot.x, snap.dot.y, tip.x, tip.y, right.x, right.y),
+        segDist(snap.dot.x, snap.dot.y, left.x, left.y, right.x, right.y)
+      );
+      var behind = WBDrillMath.coneCoversDot(cone.y, snap.dot.y);
+      if (!best || gap < best.gap) best = { n: cone.n, gap: Math.round(gap * 10) / 10, behind: behind, x: snap.dot.x, y: snap.dot.y };
+    });
+    return best;
+  }
+  async function depthShot(name) {
+    const box = await page.$eval('#drill-canvas', function (el) {
+      var r = el.getBoundingClientRect();
+      return { x: r.x, y: r.y, width: r.width, height: r.height };
+    });
+    const raw = path.join(OUT, name + '-raw.png');
+    await page.screenshot({ path: raw, clip: box });
+    require('child_process').execFileSync('ffmpeg', ['-y', '-i', raw, '-vf', 'scale=iw*2:ih*2:flags=neighbor', path.join(OUT, name + '.png')], { stdio: 'ignore' });
+  }
+  var samples = [];
+  var deadline = Date.now() + 8000;
+  while (Date.now() < deadline) {
+    var hit = await page.evaluate(depthHit);
+    if (hit) samples.push(hit);
+    await new Promise(function (r) { setTimeout(r, 20); });
+  }
+  function closest(wantBehind) {
+    var best = null;
+    samples.forEach(function (hit) {
+      if (hit.behind !== wantBehind) return;
+      if (!best || hit.gap < best.gap) best = hit;
+    });
+    return best;
+  }
+  var behindTarget = closest(true);
+  var frontTarget = closest(false);
+  console.log('depth closest', JSON.stringify({ behind: behindTarget, front: frontTarget, samples: samples.length }));
+  await page.evaluate(function () { WBDrills.showDot('start'); });
+  await page.click('#drill-replay');
+  var needBehind = !!behindTarget;
+  var needFront = !!frontTarget;
+  deadline = Date.now() + 8000;
+  while (Date.now() < deadline && (needBehind || needFront)) {
+    var now = await page.evaluate(depthHit);
+    if (needBehind && now && Math.hypot(now.x - behindTarget.x, now.y - behindTarget.y) < 4) {
+      await depthShot('tdrill-dot-behind-2x');
+      needBehind = false;
+    } else if (needFront && now && Math.hypot(now.x - frontTarget.x, now.y - frontTarget.y) < 4) {
+      await depthShot('tdrill-dot-in-front-2x');
+      needFront = false;
+    }
+    await new Promise(function (r) { setTimeout(r, 16); });
+  }
   await page.evaluate(function () {
     WBDrills.showDot('start');
     window.scrollTo(0, 0);

@@ -350,6 +350,10 @@
   // The blue runner circle. Flags butt against this edge.
   var DOT_R = 6;
   var FLAG_POLE = 20;
+  // Screen y grows downward. A dot above a cone's base is behind that cone.
+  function coneCoversDot(coneBaseY, dotGroundY) {
+    return dotGroundY < coneBaseY;
+  }
   function coneShape() {
     return {
       tip: CONE_TIP,
@@ -989,70 +993,50 @@
       lane = nextLane;
     }
     // Pole base is half a grid square past the dot's border, on the run line.
-    // The pole and cloth extend away from the dot, so the whole flag stays
-    // outside that gap. An upright pole is used when it does not fall back
-    // toward the dot; otherwise the pole points the other way.
+    // The pole stands upright. The cloth hangs to the side, away from the
+    // dot when the two sides differ, and away from cone 1 when they do not,
+    // so cone 1's number is not covered. The dot may still overlap the flag;
+    // that overlap is left as drawn.
     function lineFlag(center, dir, sign, kind) {
       var alongX = dir.x * sign;
       var alongY = dir.y * sign;
       var reach = DOT_R + square * 0.5;
       var x = center.x + alongX * reach;
       var y = center.y + alongY * reach;
-      var limit = reach - 0.5;
-      function minDist(ax, ay, fly) {
+      var ax = 0;
+      var ay = -1;
+      function clothCenter(fly, target) {
         var px = -ay * fly;
         var py = ax * fly;
-        var pts = [
-          { x: x, y: y },
-          { x: x + ax * square * 1.25, y: y + ay * square * 1.25 }
-        ];
-        var ox = x + ax * square * 0.25;
-        var oy = y + ay * square * 0.25;
-        var a;
-        var c;
-        for (a = 0; a <= 1; a++) {
-          for (c = 0; c <= 1; c++) {
-            pts.push({
-              x: ox + ax * square * a + px * square * c,
-              y: oy + ay * square * a + py * square * c
-            });
-          }
-        }
-        var best = Infinity;
-        var i;
-        for (i = 0; i < pts.length; i++) {
-          var d = Math.hypot(pts[i].x - center.x, pts[i].y - center.y);
-          if (d < best) best = d;
-        }
-        return best;
+        return {
+          x: x + ax * square * 0.75 + px * square * 0.5,
+          y: y + ay * square * 0.75 + py * square * 0.5,
+          tx: target.x,
+          ty: target.y
+        };
       }
-      var options = [
-        { ax: 0, ay: -1, fly: 1 },
-        { ax: 0, ay: -1, fly: -1 },
-        { ax: 0, ay: 1, fly: 1 },
-        { ax: 0, ay: 1, fly: -1 }
-      ];
-      var best = options[0];
-      best.gap = minDist(best.ax, best.ay, best.fly);
-      var i;
-      for (i = 1; i < options.length; i++) {
-        var opt = options[i];
-        opt.gap = minDist(opt.ax, opt.ay, opt.fly);
-        var optClear = opt.gap >= limit;
-        var bestClear = best.gap >= limit;
-        if (optClear && !bestClear) best = opt;
-        else if (optClear && bestClear && opt.ay < 0 && best.ay > 0) best = opt;
-        else if (!optClear && !bestClear && opt.gap > best.gap) best = opt;
+      function apart(fly, target) {
+        var c = clothCenter(fly, target);
+        return Math.hypot(c.x - c.tx, c.y - c.ty);
+      }
+      var rightOfDot = apart(1, center);
+      var leftOfDot = apart(-1, center);
+      var fly;
+      if (Math.abs(rightOfDot - leftOfDot) > 0.5) {
+        fly = rightOfDot > leftOfDot ? 1 : -1;
+      } else {
+        var cone1 = list[0];
+        fly = apart(1, cone1) >= apart(-1, cone1) ? 1 : -1;
       }
       return {
         x: x,
         y: y,
-        ax: best.ax,
-        ay: best.ay,
+        ax: ax,
+        ay: ay,
         px: alongX,
         py: alongY,
-        pennant: best.fly,
-        side: best.fly,
+        pennant: fly,
+        side: fly,
         kind: kind,
         square: square
       };
@@ -1104,6 +1088,7 @@
     annotateSegments: annotateSegments,
     layoutDrill: layoutDrill,
     coneShape: coneShape,
+    coneCoversDot: coneCoversDot,
     markShape: markShape,
     DOT_R: DOT_R,
     routeCorner: routeCorner,

@@ -583,7 +583,7 @@
     ctx2.fillText(gridCaption(), w - 8, h - 6);
     ctx2.restore();
   }
-  function drawCone(ctx2, cone, floatIt) {
+  function drawCone(ctx2, cone, floatIt, bodyOnly) {
     var shape = math().coneShape();
     var p = yardToScreen(cone.x, cone.y);
     var y = floatIt ? p.y - 28 : p.y;
@@ -600,6 +600,7 @@
     ctx2.closePath();
     ctx2.fillStyle = CONE;
     ctx2.fill();
+    if (bodyOnly) return;
     var label = labelForCone(cone, { x: p.x, y: y });
     ctx2.fillStyle = INK;
     ctx2.font = '700 13px system-ui, sans-serif';
@@ -631,21 +632,40 @@
       var i;
       for (i = 1; i < plan.lane.length; i++) lastRoute.push({ a: plan.lane[i - 1], b: plan.lane[i] });
     }
-    (draft.cones || []).forEach(function (cone) {
-      if (cone.n !== dragging) drawCone(ctx2, cone, false);
-    });
-    if (dragging) {
-      var held = coneByN(dragging);
-      if (held) drawCone(ctx2, held, true);
+    var dot = plan ? dotPoint(plan) : null;
+    function coneGroundY(cone) {
+      var at = yardToScreen(cone.x, cone.y);
+      return cone.n === dragging ? at.y - 28 : at.y;
     }
+    function coneCovers(cone) {
+      return !!(dot && math().coneCoversDot(coneGroundY(cone), dot.y));
+    }
+    (draft.cones || []).forEach(function (cone) {
+      if (!coneCovers(cone)) drawCone(ctx2, cone, cone.n === dragging, true);
+    });
+    (draft.cones || []).forEach(function (cone) {
+      drawConeNumber(ctx2, cone, cone.n === dragging);
+    });
     if (plan && plan.startFlag) startMark = plan.startFlag;
     else if (draft.cones.length) startMark = placeFlag();
     if (plan && plan.arrow && !playing && holdDot !== 'finish') drawStartArrow(ctx2, plan.arrow.a, plan.arrow.b);
-    if (plan) drawDot(ctx2, dotPoint(plan));
-    // Flags are drawn last. The pole base is the anchor on the dot's edge, and the cloth extends up from it.
     if (startMark) drawMapFlag(ctx2, startMark, false);
     if (plan && plan.finishFlag) drawMapFlag(ctx2, plan.finishFlag, true);
+    if (dot) drawDot(ctx2, dot);
+    (draft.cones || []).forEach(function (cone) {
+      if (coneCovers(cone)) drawCone(ctx2, cone, cone.n === dragging, true);
+    });
     drawFieldChrome(ctx2, w, h);
+  }
+  function drawConeNumber(ctx2, cone, floatIt) {
+    var p = yardToScreen(cone.x, cone.y);
+    var y = floatIt ? p.y - 28 : p.y;
+    var label = labelForCone(cone, { x: p.x, y: y });
+    ctx2.fillStyle = INK;
+    ctx2.font = '700 13px system-ui, sans-serif';
+    ctx2.textAlign = 'center';
+    ctx2.textBaseline = 'middle';
+    ctx2.fillText(String(cone.n), label.x, label.y);
   }
   function buildPlan(useCam) {
     var pts = pathPoints();
@@ -766,6 +786,7 @@
   }
   function startPlay() {
     if (!draft || !draft.segments.length || reducedMotion()) return;
+    holdDot = '';
     stopPlay();
     playing = true;
     var laps = draft.segments.map(lapMs);
@@ -1534,6 +1555,7 @@
         var at = cam ? yardToScreen(cone.x, cone.y) : { x: 0, y: 0 };
         return { n: cone.n, x: at.x, y: at.y };
       }),
+      dot: runPlan ? dotPoint(runPlan) : null,
       route: (lastRoute || []).map(function (seg) {
         return { a: { x: seg.a.x, y: seg.a.y }, b: { x: seg.b.x, y: seg.b.y } };
       })
