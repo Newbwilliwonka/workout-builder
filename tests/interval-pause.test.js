@@ -169,7 +169,17 @@ function workout(name, items) {
     return skip.top < window.innerHeight && clock.top >= 0 && clock.bottom < skip.top;
   });
   assert.strictEqual(seen, true);
-  await p.screenshot({ path: SHOT + '/interval-paused-skip-resume.png', fullPage: true });
+  const intervalIcons = await p.evaluate(() => [...document.querySelectorAll('.pl-paused button')].map(btn => {
+    const cs = getComputedStyle(btn);
+    const svg = btn.querySelector('svg').getBoundingClientRect();
+    const box = btn.getBoundingClientRect();
+    return { bg: cs.backgroundColor, color: cs.color, w: box.width, h: box.height, gw: svg.width, gh: svg.height };
+  }));
+  assert.deepStrictEqual(intervalIcons, [
+    { bg: 'rgba(0, 0, 0, 0)', color: 'rgb(17, 24, 39)', w: 56, h: 56, gw: 28, gh: 28 },
+    { bg: 'rgba(0, 0, 0, 0)', color: 'rgb(17, 24, 39)', w: 56, h: 56, gw: 28, gh: 28 }
+  ]);
+  await p.screenshot({ path: SHOT + '/interval-paused-plain-icons.png', fullPage: true });
 
   // Resume continues this interval. The planned set is not logged.
   await click('.pl-resume');
@@ -362,7 +372,17 @@ function workout(name, items) {
   assert.strictEqual(s.phase, 'work');
   assert.strictEqual(s.running, false);
   assert.strictEqual(s.results[0].logged, false);
-  await p.screenshot({ path: SHOT + '/timer-paused-skip-resume.png', fullPage: true });
+  const timerIcons = await p.evaluate(() => [...document.querySelectorAll('.pl-paused button')].map(btn => {
+    const cs = getComputedStyle(btn);
+    const svg = btn.querySelector('svg').getBoundingClientRect();
+    const box = btn.getBoundingClientRect();
+    return { bg: cs.backgroundColor, color: cs.color, w: box.width, h: box.height, gw: svg.width, gh: svg.height };
+  }));
+  assert.deepStrictEqual(timerIcons, [
+    { bg: 'rgba(0, 0, 0, 0)', color: 'rgb(17, 24, 39)', w: 56, h: 56, gw: 28, gh: 28 },
+    { bg: 'rgba(0, 0, 0, 0)', color: 'rgb(17, 24, 39)', w: 56, h: 56, gw: 28, gh: 28 }
+  ]);
+  await p.screenshot({ path: SHOT + '/timer-paused-plain-icons.png', fullPage: true });
 
   // Resume continues this countdown. The planned set is not logged.
   await click('.pl-resume');
