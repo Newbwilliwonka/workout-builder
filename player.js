@@ -182,15 +182,8 @@
     logResting(); S.prompt = false;
     S.idx = i; S.running = false; S.acc = 0; S.rep = 1; if (S.run) { stopTones(); S.run = null; }
     var ex = exOf(i);
-    if (ex.mode === 'cardio') {
-      var cardioResult = res(i);
-      // The countdown starts over. Mark the segments already sealed so the new
-      // elapsed time is recorded as new segments instead of disappearing under them.
-      if (window.WBCardio) WBCardio.noteClock(cardioResult);
-      startTimer('work');
-      render();
-      return;
-    }
+    // Cardio waits here too. Timer and intervals already open on ready and
+    // start on the tap. The cardio clock and its segment log start on that tap.
     S.phase = ex.mode === 'reps' && ex.modeConfig.repsType !== 'static' ? 'work' : 'ready';
     res(i); render();
   }
@@ -243,6 +236,8 @@
         return render();
       }
       if (ex.mode === 'stopwatch') { r.laps = []; r.durationMs = 0; delete r.eventResults; } // redo starts unmarked
+      // First tap only. Pause and resume keep the baseline already stored on the result.
+      if (ex.mode === 'cardio' && window.WBCardio) WBCardio.noteClock(r);
       startTimer('work'); return render();
     }
     if (ex.mode === 'stopwatch' && S.phase === 'work') {
@@ -733,10 +728,12 @@
     var ms = C ? C.activeMs(r, cardioElapsedMs()) : 0;
     var liveTime = M.fmtTime(Math.floor(ms / 1000));
     var n = (r.segments || []).length + 1;
-    var h = '<div class="pl cd"><div class="cd-clock">';
+    var ready = S.phase === 'ready';
+    var tap = ready ? 'Tap to start' : (S.running ? 'Tap to pause' : 'Tap to resume');
+    var h = '<div class="pl cd"><div class="cd-clock"' + (ready ? ' data-p="primary"' : '') + '>';
     h += '<div class="pl-top"><span class="pl-chip">Cardio</span>' + previewTag() + '</div>';
     h += '<div class="pl-ro" id="ro">' + readout() + '</div>';
-    h += '<button type="button" class="cd-tap" data-p="primary" id="cd-tap">' + (S.running ? 'Tap to pause' : 'Tap to resume') + '</button>';
+    h += '<button type="button" class="cd-tap' + (ready ? ' is-ready' : '') + '" data-p="primary" id="cd-tap">' + tap + '</button>';
     h += '<div class="pl-bar"><i id="pg"></i></div></div>';
     h += '<div class="cd-head"><b>' + esc(ex.name) + '</b><span id="cd-seg">Segment ' + n + ' · ' + liveTime + '</span></div>';
     h += '<div class="cd-controls">';
@@ -891,6 +888,7 @@
   function readout() {
     var d = phaseDur(), el = elapsed(), ex = exOf(S.idx);
     if (ex.mode === 'stopwatch') return M.formatStopwatch(el); // hundredths stay on the stopwatch only
+    if (d == null && S.phase === 'ready' && ex.mode === 'cardio') return M.fmtTime(ex.modeConfig.timeSec || 0);
     if (d == null && S.phase === 'ready' && (ex.mode === 'intervals' || ex.mode === 'timer')) return M.fmtTime(ex.modeConfig.workSec);
     // Count-up holds and finished screens use the countdown shape. Logging still uses the elapsed milliseconds.
     if (d == null) return M.fmtTime(Math.floor(Math.max(0, el) / 1000));

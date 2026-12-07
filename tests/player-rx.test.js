@@ -59,19 +59,32 @@ data.workouts.push(rx);
   await p.reload();
   await p.waitForSelector('.pl-chip.ss');
   const tags = await p.evaluate(() => {
+    const screen = document.querySelector('.pl-screen').getBoundingClientRect();
     function box(el) {
       const cs = getComputedStyle(el);
       const r = el.getBoundingClientRect();
-      return { h: r.height, top: r.top - document.querySelector('.pl-screen').getBoundingClientRect().top, bg: cs.backgroundColor, color: cs.color };
+      return {
+        h: r.height,
+        top: r.top - screen.top,
+        left: r.left - screen.left,
+        rightGap: screen.right - r.right,
+        bg: cs.backgroundColor,
+        color: cs.color
+      };
     }
     return {
       ss: box(document.querySelector('.pl-chip.ss')),
-      pv: box(document.getElementById('pv-not-tracked'))
+      pv: box(document.getElementById('pv-not-tracked')),
+      hint: box(document.querySelector('.pl-hint'))
     };
   });
   assert.ok(tags.ss.h >= 18 && tags.ss.h <= 22, JSON.stringify(tags.ss));
   assert.ok(tags.pv.h >= 18 && tags.pv.h <= 22, JSON.stringify(tags.pv));
   assert.ok(tags.ss.top + tags.ss.h <= 34, JSON.stringify(tags.ss));
+  assert.ok(tags.ss.left >= 4 && tags.ss.left <= 8, JSON.stringify(tags.ss));
+  assert.ok(tags.pv.rightGap >= 4 && tags.pv.rightGap <= 8, JSON.stringify(tags.pv));
+  assert.ok(tags.pv.rightGap < tags.ss.rightGap, JSON.stringify(tags));
+  assert.ok(Math.abs(tags.hint.rightGap - 12) <= 1, JSON.stringify(tags.hint));
   assert.strictEqual(tags.ss.bg, 'rgb(220, 38, 38)');
   assert.strictEqual(tags.ss.color, 'rgb(255, 255, 255)');
   assert.strictEqual(tags.pv.bg, 'rgb(243, 244, 246)');
