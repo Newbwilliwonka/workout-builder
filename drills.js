@@ -406,10 +406,8 @@
       { x0: 0, y0: h - 8 - 44 - 4, x1: 8 + 44 + 4, y1: h, west: true, south: true },
       { x0: w - 100, y0: h - 28, x1: w, y1: h, east: true, south: true }
     ];
-    var bar = px * (draft && draft.unit === 'metric' ? (5 / 0.9144) : 5);
-    if (bar >= 36 && bar <= w * 0.42) {
-      blocks.push({ x0: 0, y0: 0, x1: 18 + bar + 36, y1: 28, west: true, north: true });
-    }
+    var bar = scaleBarBox(w, px);
+    if (bar) blocks.push({ x0: 0, y0: 0, x1: bar.right, y1: bar.bottom, west: true, north: true });
     return { left: edge, top: edge, right: w - edge, bottom: h - edge, blocks: blocks };
   }
   function secondCone() {
@@ -556,27 +554,59 @@
     ctx2.strokeRect(stem, 0, sq, sq);
     ctx2.restore();
   }
-  function drawFieldChrome(ctx2, w, h) {
-    var px = cam.pxPerYard * (draft && draft.unit === 'metric' ? (5 / 0.9144) : 5);
+  // The 5-yard bar is always drawn at its true length. The label sits beside
+  // it with a fixed gap, so a short bar never runs into the words or into Fit.
+  function scaleBarBox(w, pxPerYard) {
+    if (!(pxPerYard > 0) || !(w > 0)) return null;
+    var length = pxPerYard * (draft && draft.unit === 'metric' ? (5 / 0.9144) : 5);
+    if (!(length > 0)) return null;
     var label = draft && draft.unit === 'metric' ? '5 m' : '5 yd';
+    var canvas = canvasEl();
+    var ctx2 = canvas && canvas.getContext('2d');
+    var labelW = 28;
+    if (ctx2) {
+      ctx2.save();
+      ctx2.font = '600 12px system-ui, sans-serif';
+      var measured = ctx2.measureText(label).width;
+      ctx2.restore();
+      if (measured > 0) labelW = measured;
+    }
+    var x = 10;
+    var gap = 10;
+    var labelX = x + length + gap;
+    var fitLeft = w - 8 - 76 - 8;
+    if (labelX + labelW > fitLeft) return null;
+    return {
+      length: length,
+      label: label,
+      x: x,
+      labelX: labelX,
+      labelW: labelW,
+      right: Math.ceil(labelX + labelW + 6),
+      bottom: 28
+    };
+  }
+  function drawFieldChrome(ctx2, w, h) {
+    var bar = scaleBarBox(w, cam.pxPerYard);
     ctx2.save();
     ctx2.fillStyle = '#1f2937';
     ctx2.strokeStyle = '#1f2937';
     ctx2.lineWidth = 1.5;
     ctx2.lineCap = 'butt';
     ctx2.font = '600 12px system-ui, sans-serif';
-    if (px >= 36 && px <= w * 0.42) {
+    if (bar) {
+      var x1 = bar.x + bar.length;
       ctx2.beginPath();
-      ctx2.moveTo(10, 16);
-      ctx2.lineTo(10 + px, 16);
-      ctx2.moveTo(10, 12);
-      ctx2.lineTo(10, 20);
-      ctx2.moveTo(10 + px, 12);
-      ctx2.lineTo(10 + px, 20);
+      ctx2.moveTo(bar.x, 16);
+      ctx2.lineTo(x1, 16);
+      ctx2.moveTo(bar.x, 12);
+      ctx2.lineTo(bar.x, 20);
+      ctx2.moveTo(x1, 12);
+      ctx2.lineTo(x1, 20);
       ctx2.stroke();
       ctx2.textAlign = 'left';
       ctx2.textBaseline = 'middle';
-      ctx2.fillText(label, 18 + px, 16);
+      ctx2.fillText(bar.label, bar.labelX, 16);
     }
     ctx2.textAlign = 'right';
     ctx2.textBaseline = 'bottom';
@@ -721,16 +751,9 @@
     if (!p) return;
     ctx2.save();
     ctx2.beginPath();
-    ctx2.arc(p.x, p.y, 8, 0, Math.PI * 2);
-    ctx2.fillStyle = 'rgba(37,99,235,.22)';
-    ctx2.fill();
-    ctx2.beginPath();
     ctx2.arc(p.x, p.y, 6, 0, Math.PI * 2);
     ctx2.fillStyle = '#2563eb';
     ctx2.fill();
-    ctx2.lineWidth = 2;
-    ctx2.strokeStyle = '#fff';
-    ctx2.stroke();
     ctx2.restore();
   }
   function dotPoint(plan) {
