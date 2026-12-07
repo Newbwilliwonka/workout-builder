@@ -40,6 +40,22 @@ const data = M.emptyData(); data.workouts.push(w);
   assert.strictEqual(await p.$$eval('.pl-ci', a => a[1].getAttribute('aria-label')), 'Plank'); // A1 -> B1 order, name is the accessible label
   assert.strictEqual(await p.$$eval('.pl-ci b', a => a.length), 0); // tiles no longer show the exercise name
   assert.strictEqual(await p.$$eval('.pl-ci', a => a.length), 9); assert.strictEqual(await p.$eval('.pl-ci', e => e.classList.contains('cur')), true);
+  const ring = () => p.evaluate(() => {
+    const tiles = [...document.querySelectorAll('.pl-ci')];
+    const cur = document.querySelector('.pl-ci.cur');
+    const mark = cur && getComputedStyle(cur.querySelector('.pl-stillbox'), '::after');
+    return {
+      n: tiles.filter(t => t.classList.contains('cur')).length,
+      label: cur && cur.getAttribute('aria-label'),
+      set: cur && cur.querySelector('.pl-set').textContent,
+      shadow: mark ? mark.boxShadow : ''
+    };
+  });
+  const blueRing = h => h.n === 1 && h.shadow.indexOf('rgb(37, 99, 235)') !== -1 && /inset/.test(h.shadow);
+  const h0 = await ring();
+  assert.ok(blueRing(h0), JSON.stringify(h0));
+  assert.strictEqual(h0.label, 'Goblet squat');
+  assert.strictEqual(h0.set, 'Set 1/2');
   assert.ok(/Set 1\/2/.test(await p.$eval('.pl-ci', e => e.innerText)));
   const tile0 = await p.$$eval('.pl-ci', a => a.map(e => ({
     label: e.getAttribute('aria-label'),
@@ -96,6 +112,10 @@ const data = M.emptyData(); data.workouts.push(w);
   await click('[data-p=primary]'); s = await st();
   // Goblet is non-final: no rest, logs on advance to Plank
   assert.strictEqual(s.idx, 1); assert.strictEqual(s.name, 'Plank'); assert.ok(s.results[0].logged);
+  const hPlank = await ring();
+  assert.ok(blueRing(hPlank), JSON.stringify(hPlank));
+  assert.strictEqual(hPlank.label, 'Plank');
+  assert.strictEqual(hPlank.set, 'Set 1/2');
   assert.deepStrictEqual([s.results[0].reps, s.results[0].weight], [12, 140]);
   assert.ok(await p.$('.pl-ci.done .pl-ck')); // Goblet logged in carousel
   // Plank (final): standoff -> work -> rest 15 with Up next
@@ -103,6 +123,10 @@ const data = M.emptyData(); data.workouts.push(w);
   assert.ok((await p.evaluate(() => window.__wbPlayer.pending.map(x => x.t + x.kind[0]).join(' '))).includes('5g'));
   await adv(5100); assert.strictEqual((await st()).phase, 'work'); await adv(10000); assert.strictEqual((await st()).ro, '0:10');
   await adv(10100); s = await st(); assert.strictEqual(s.phase, 'rest'); assert.ok(s.results[1].logged); assert.ok(s.results[0].logged); assert.strictEqual(s.ro, '0:15');
+  const hRest = await ring();
+  assert.ok(blueRing(hRest), JSON.stringify(hRest));
+  assert.strictEqual(hRest.label, 'Plank');
+  assert.strictEqual(hRest.set, 'Set 1/2');
   assert.strictEqual(await p.$('.pl-up'), null); // next exercise lives in the info frame, not a second overlay
   assert.deepStrictEqual(await p.$$eval('.pl-ci', a => a.map(e => !!e.querySelector('.pl-upnext'))), [false, false, false, false, false, false, false, false, false]);
   assert.strictEqual(await p.$eval('.pl-info .pl-name', e => e.textContent), 'Plank');

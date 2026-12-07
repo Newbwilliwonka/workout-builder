@@ -316,7 +316,7 @@ body.playing{background:transparent;color:var(--ink)}
 /* The nav row's top border is the line under the title. Hide it with the row while a workout is open. */
 body.playing #nav-links{border-top:0}
 body.playing #nav-links,body.playing #me-slot,body.playing #account-me,body.playing #account-menu,body.playing #account-signout{display:none !important}
-.pl{--pl-rest:#126d49;display:flex;flex-direction:column;gap:12px}
+.pl{--pl-rest:#126d49;--pl-current:#2563eb;display:flex;flex-direction:column;gap:12px}
 .pl-stage{display:flex;flex-direction:column;gap:10px;align-items:stretch}
 .pl-main{display:flex;flex-direction:column;gap:0;min-width:0}
 .pl-screen{position:relative;height:240px;aspect-ratio:auto;max-height:none;border-radius:16px;overflow:hidden;background:#fff;box-shadow:none}
@@ -423,7 +423,7 @@ body.playing #nav-links,body.playing #me-slot,body.playing #account-me,body.play
 @keyframes plf{0%{opacity:0;transform:scale(.7)}20%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.25)}}
 .pl-endw{display:block;width:100%;margin:16px 0 8px;min-height:48px;background:transparent;border:1px solid #dc2626;color:#dc2626;border-radius:14px;font-size:15px}
 .pl-ci.cur{background:transparent;border-color:transparent}
-.pl-ci.cur .pl-stillbox{box-shadow:inset 0 0 0 2px #111827}
+.pl-ci.cur .pl-stillbox::after{content:"";position:absolute;inset:0;z-index:4;border-radius:inherit;box-shadow:inset 0 0 0 3px var(--pl-current);pointer-events:none}
 .pl-ci.done{opacity:.55}
 .pl-ck{position:absolute;z-index:5;top:5px;right:5px;width:16px;height:16px;border-radius:50%;background:rgba(2,6,23,.9);border:1px solid rgba(52,211,153,.9);color:#34d399;font-style:normal;font-size:11px;font-weight:700;line-height:16px;text-align:center}
 .pl-modal{position:fixed;inset:0;background:rgba(2,6,23,.7);display:flex;align-items:center;justify-content:center;z-index:50;padding:20px}
