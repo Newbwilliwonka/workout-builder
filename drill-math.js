@@ -795,9 +795,10 @@
     }
     return { left: minX, right: maxX, top: minY, bottom: maxY };
   }
-  // Which way a cone's number sits. Cone 1 is behind the first lap. Every
-  // other cone is on the incoming side of the first lap that reaches it.
-  // The vector points from the cone toward the number.
+  // Which way a cone's number sits. The vector points from the cone toward
+  // the number. Cone 1 is behind the first lap. The final cone, when it is
+  // not cone 1, is past the cone along the last lap. Every other cone is on
+  // the incoming side of the first lap that reaches it.
   function labelDirs(points) {
     var dirs = {};
     var list = points || [];
@@ -805,11 +806,16 @@
     var opening = unitVec(list[1].x - list[0].x, list[1].y - list[0].y);
     dirs[list[0].n] = { x: -opening.x, y: -opening.y };
     var i;
-    for (i = 1; i < list.length; i++) {
+    var last = list.length - 1;
+    for (i = 1; i < last; i++) {
       var cone = list[i];
       if (dirs[cone.n]) continue;
       var incoming = unitVec(cone.x - list[i - 1].x, cone.y - list[i - 1].y);
       dirs[cone.n] = { x: -incoming.x, y: -incoming.y };
+    }
+    if (list[last].n !== list[0].n) {
+      var fin = unitVec(list[last].x - list[last - 1].x, list[last].y - list[last - 1].y);
+      dirs[list[last].n] = { x: fin.x, y: fin.y };
     }
     return dirs;
   }

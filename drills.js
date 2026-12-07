@@ -354,6 +354,22 @@
     }
     return Math.max(1, String(n).length) * 8;
   }
+  function numberBox(label, textW) {
+    return {
+      left: label.x - textW / 2,
+      right: label.x + textW / 2,
+      top: label.y - 7,
+      bottom: label.y + 7
+    };
+  }
+  function boxHitsCircle(box, center, radius) {
+    var x = Math.max(box.left, Math.min(center.x, box.right));
+    var y = Math.max(box.top, Math.min(center.y, box.bottom));
+    return Math.hypot(x - center.x, y - center.y) < radius;
+  }
+  function boxHitsBox(a, b) {
+    return a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
+  }
   function labelForCone(cone, anchor) {
     var pts = pathPoints();
     var screen = [];
@@ -365,7 +381,24 @@
       }
     }
     var dir = math().labelDirs(screen)[cone.n] || { x: 1, y: 0 };
-    return math().coneLabelAt(anchor, dir, numberWidth(cone.n));
+    var textW = numberWidth(cone.n);
+    var label = math().coneLabelAt(anchor, dir, textW);
+    // The finish dot sits past the final cone, off to the side. If a short
+    // grid square still lands it on the number, slide the number along the
+    // same line until it is clear.
+    var finalCone = screen.length > 1 && screen[screen.length - 1].n === cone.n && screen[0].n !== cone.n;
+    if (!finalCone) return label;
+    var plan = buildPlan(true);
+    if (!plan || !plan.finish) return label;
+    var guard;
+    for (guard = 0; guard < 24; guard++) {
+      var box = numberBox(label, textW);
+      var hitDot = boxHitsCircle(box, plan.finish, 8);
+      var hitFlag = plan.finishFlag && boxHitsBox(box, math().flagBox(plan.finishFlag));
+      if (!hitDot && !hitFlag) break;
+      label = { x: label.x + dir.x, y: label.y + dir.y, align: 'center' };
+    }
+    return label;
   }
   function coneScreenRect(cone) {
     var p = yardToScreen(cone.x, cone.y);
