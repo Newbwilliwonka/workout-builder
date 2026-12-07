@@ -621,7 +621,17 @@
       if (c.lapsEnabled) return c.lapCount + (c.lapCount === 1 ? ' lap' : ' laps');
       return weightBit;
     }
-    if (c.repsType === 'static') return weightBit ? 'Hold \u00d7 ' + weightBit : 'Static hold';
+    if (ex.mode === 'cardio') {
+      var cardioBits = [];
+      if (c.timeSec) cardioBits.push(M.fmtTime(c.timeSec));
+      if (weightBit) cardioBits.push(weightBit);
+      return cardioBits.join(' \u00b7 ');
+    }
+    if (c.repsType === 'static') {
+      var hold = weightBit ? 'Hold \u00d7 ' + weightBit : 'Static hold';
+      if ((ex.mode === 'timer' || ex.mode === 'intervals') && c.workSec) return M.fmtTime(c.workSec) + ' \u00b7 ' + hold;
+      return hold;
+    }
     if (ex.mode === 'reps') {
       if (reps && weightBit) return reps + ' \u00d7 ' + weightBit;
       return reps ? repsBit() : weightBit;
@@ -783,7 +793,7 @@
       (showRO ? '<div class="pl-ro" id="ro">' + readout() + '</div>' : '');
     if (!sw && pausedIntervalWork()) h += pausedWorkControls();
     h += '<div class="pl-bar"><i id="pg"></i></div></div>'; // end screen
-    if (!sw) h += '<div class="pl-info"><div class="pl-name">' + esc(ex.name) + '</div></div>';
+    h += '<div class="pl-info"><div class="pl-name">' + esc(ex.name) + '</div></div>';
     h += '</div></div>'; // end pl-main + stage
     if (sw) h += '<button class="pl-go" data-p="primary">' + esc(primaryLabel(ex)) + '</button>';
     // tracking bar — during a shared superset rest, stack every round member's fields
