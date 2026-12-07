@@ -795,10 +795,36 @@
     }
     return { left: minX, right: maxX, top: minY, bottom: maxY };
   }
-  // Every cone number sits the same place: just to the right, centered on the cone.
-  function coneLabelAt(anchor) {
-    var shape = coneShape();
-    return { x: anchor.x + shape.half + 3, y: anchor.y - 1, align: 'left' };
+  // Which way a cone's number sits. Cone 1 is behind the first lap. Every
+  // other cone is on the incoming side of the first lap that reaches it.
+  // The vector points from the cone toward the number.
+  function labelDirs(points) {
+    var dirs = {};
+    var list = points || [];
+    if (list.length < 2) return dirs;
+    var opening = unitVec(list[1].x - list[0].x, list[1].y - list[0].y);
+    dirs[list[0].n] = { x: -opening.x, y: -opening.y };
+    var i;
+    for (i = 1; i < list.length; i++) {
+      var cone = list[i];
+      if (dirs[cone.n]) continue;
+      var incoming = unitVec(cone.x - list[i - 1].x, cone.y - list[i - 1].y);
+      dirs[cone.n] = { x: -incoming.x, y: -incoming.y };
+    }
+    return dirs;
+  }
+  // The number is centered on that line, the same 3px past the cone edge.
+  function coneLabelAt(anchor, dir, textWidth) {
+    var toward = dir && isFinite(dir.x) && isFinite(dir.y) ? unitVec(dir.x, dir.y) : { x: 1, y: 0 };
+    var textW = textWidth > 0 ? textWidth : 8;
+    var textH = 14;
+    var back = textW / 2 * Math.abs(toward.x) + textH / 2 * Math.abs(toward.y);
+    var reach = coneSupport(toward) + 3 + back;
+    return {
+      x: anchor.x + toward.x * reach,
+      y: anchor.y + toward.y * reach,
+      align: 'center'
+    };
   }
   // How far the cone triangle reaches from its anchor along a unit direction.
   function coneSupport(dir) {
@@ -1055,6 +1081,7 @@
     flagHitsCone: flagHitsCone,
     flagBox: flagBox,
     coneLabelAt: coneLabelAt,
+    labelDirs: labelDirs,
     runnerPlan: runnerPlan,
     turnBetween: turnBetween
   };

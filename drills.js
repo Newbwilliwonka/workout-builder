@@ -344,16 +344,40 @@
       if (!grew || !enlarge(nx0, ny0, nx1, ny1)) break;
     }
   }
+  function numberWidth(n) {
+    var canvas = canvasEl();
+    var ctx2 = canvas && canvas.getContext('2d');
+    if (ctx2) {
+      ctx2.font = '700 13px system-ui, sans-serif';
+      var measured = ctx2.measureText(String(n)).width;
+      if (measured > 0) return measured;
+    }
+    return Math.max(1, String(n).length) * 8;
+  }
+  function labelForCone(cone, anchor) {
+    var pts = pathPoints();
+    var screen = [];
+    if (pts && pts.length > 1) {
+      var i;
+      for (i = 0; i < pts.length; i++) {
+        var s = yardToScreen(pts[i].x, pts[i].y);
+        screen.push({ n: pts[i].n, x: s.x, y: s.y });
+      }
+    }
+    var dir = math().labelDirs(screen)[cone.n] || { x: 1, y: 0 };
+    return math().coneLabelAt(anchor, dir, numberWidth(cone.n));
+  }
   function coneScreenRect(cone) {
     var p = yardToScreen(cone.x, cone.y);
     var shape = math().coneShape();
-    var label = math().coneLabelAt(p);
-    var textW = Math.max(1, String(cone.n).length) * 8;
+    var label = labelForCone(cone, p);
+    var textW = numberWidth(cone.n);
+    var textH = 14;
     return {
-      left: p.x - shape.half,
-      right: label.x + textW,
-      top: p.y - shape.tip,
-      bottom: p.y + shape.base
+      left: Math.min(p.x - shape.half, label.x - textW / 2),
+      right: Math.max(p.x + shape.half, label.x + textW / 2),
+      top: Math.min(p.y - shape.tip, label.y - textH / 2),
+      bottom: Math.max(p.y + shape.base, label.y + textH / 2)
     };
   }
   function contentScreenRects() {
@@ -588,10 +612,10 @@
     ctx2.closePath();
     ctx2.fillStyle = CONE;
     ctx2.fill();
-    var label = math().coneLabelAt({ x: p.x, y: y });
+    var label = labelForCone(cone, { x: p.x, y: y });
     ctx2.fillStyle = INK;
     ctx2.font = '700 13px system-ui, sans-serif';
-    ctx2.textAlign = label.align;
+    ctx2.textAlign = 'center';
     ctx2.textBaseline = 'middle';
     ctx2.fillText(String(cone.n), label.x, label.y);
   }

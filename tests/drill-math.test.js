@@ -331,6 +331,11 @@ assert.strictEqual(rightRun.turns[2].kind, 'back');
 assert.strictEqual(rightRun.turns[3].kind, 'back');
 assert.ok(rightRun.start.x > teeRun[0].x, 'right start stands one square to the runner\'s right');
 assert.ok(rightRun.start.y > teeRun[0].y, 'right start stands one square back from an upward lap');
+const teeDirs = G.labelDirs(teeRun);
+assert.ok(teeDirs[1].y > 0.9, 'cone 1 number is behind the upward first lap');
+assert.ok(teeDirs[2].y > 0.9, 'cone 2 keeps the first arrival, from cone 1');
+assert.ok(teeDirs[3].x > 0.9, 'cone 3 number is on the incoming side');
+assert.ok(teeDirs[4].x < -0.9, 'cone 4 number is on the incoming side');
 assert.ok(rightRun.finish.x < teeRun[0].x, 'T finish is on the opposite side of cone 1');
 assert.ok(rightRun.finish.y > teeRun[0].y, 'T finish is one square past cone 1');
 assert.ok(Math.abs(rightRun.finishFlag.x - rightRun.finish.x) < 0.6, 'T finish flag is in line with the downward lap');
@@ -398,13 +403,20 @@ function assertDotAndFlags(points, side, square) {
     const topGap = Math.hypot(flag.x - dot.x, (flag.y - pole) - dot.y) - G.DOT_R;
     assert.ok(topGap + 0.6 >= square * 0.5, 'upright flag stays half a square clear of the dot, topGap=' + topGap);
   });
-  const labelGap = G.coneShape().half + 3;
+  const seen = {};
   points.forEach(function (cone) {
-    const label = G.coneLabelAt(cone);
-    assert.strictEqual(label.align, 'left');
-    assert.ok(Math.abs(label.x - cone.x - labelGap) < 0.01, 'number sits to the right of cone ' + cone.n);
-    assert.ok(Math.abs(label.y - (cone.y - 1)) < 0.01, 'number is centered on cone ' + cone.n);
+    if (seen[cone.n]) return;
+    seen[cone.n] = true;
+    const dir = G.labelDirs(points)[cone.n];
+    const label = G.coneLabelAt(cone, dir, 8);
+    const along = (label.x - cone.x) * dir.x + (label.y - cone.y) * dir.y;
+    const cross = (label.x - cone.x) * -dir.y + (label.y - cone.y) * dir.x;
+    assert.ok(along > 8, 'number ' + cone.n + ' sits off the cone, along=' + along);
+    assert.ok(Math.abs(cross) < 0.05, 'number ' + cone.n + ' is centered on the lap line');
   });
+  const firstDir = unit(points[1].x - points[0].x, points[1].y - points[0].y);
+  const behind = G.labelDirs(points)[points[0].n];
+  assert.ok(Math.abs(behind.x + firstDir.x) < 0.01 && Math.abs(behind.y + firstDir.y) < 0.01, 'cone 1 number is behind the first lap');
   assert.strictEqual(G.flagHitsCone(plan.startFlag, points[0]), false, 'start flag misses cone 1');
   assert.strictEqual(G.flagHitsCone(plan.finishFlag, last), false, 'finish flag misses the final cone');
   plan.lane.forEach(function (pt, index) {
