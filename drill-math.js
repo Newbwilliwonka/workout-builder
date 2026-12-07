@@ -366,10 +366,14 @@
       oldHeight: 20
     };
   }
+  // Every map icon (cone, flag, hurdle, blocking mark) uses this height, in
+  // screen pixels, so zoom does not change their size relative to each other.
+  // The player dot does not.
+  function iconSize() {
+    return coneShape().height;
+  }
   function markShape() {
-    // Same screen size as the cone icon, and the same zoom behavior: both are
-    // drawn in pixels, so they stay matched when the field scale changes.
-    var height = CONE_TIP + CONE_BASE;
+    var height = iconSize();
     return {
       pole: height,
       pennant: 6,
@@ -737,7 +741,7 @@
     return { ax: ax, ay: ay, px: -ay * fly, py: ax * fly };
   }
   function flagPolys(flag) {
-    var sq = flag.square > 0 ? flag.square : 24;
+    var sq = iconSize();
     var axis = flagAxes(flag);
     var stem = sq * 0.25;
     var cloth = sq;
@@ -814,6 +818,41 @@
       }
     }
     return { left: minX, right: maxX, top: minY, bottom: maxY };
+  }
+  // Touch target for a drawn flag. The box is the pole and cloth, then a
+  // small margin, and at least a 44px target. flagBox is the geometry the
+  // map draws, so the target cannot drift from the picture.
+  function flagHitBox(flag) {
+    var box = flagBox(flag);
+    var pad = 8;
+    var left = box.left - pad;
+    var right = box.right + pad;
+    var top = box.top - pad;
+    var bottom = box.bottom + pad;
+    var width = right - left;
+    var height = bottom - top;
+    if (width < 44) {
+      var growX = (44 - width) / 2;
+      left -= growX;
+      right += growX;
+    }
+    if (height < 44) {
+      var growY = (44 - height) / 2;
+      top -= growY;
+      bottom += growY;
+    }
+    return { left: left, right: right, top: top, bottom: bottom };
+  }
+  function flagContains(flag, x, y) {
+    if (!flag || !isFinite(x) || !isFinite(y)) return false;
+    var box = flagHitBox(flag);
+    return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+  }
+  function flagDistance(flag, x, y) {
+    var box = flagBox(flag);
+    var dx = x < box.left ? box.left - x : (x > box.right ? x - box.right : 0);
+    var dy = y < box.top ? box.top - y : (y > box.bottom ? y - box.bottom : 0);
+    return Math.hypot(dx, dy);
   }
   // Which way a cone's number sits. Cone 1 is behind the first lap. Every
   // other cone, including the final cone, is on the incoming side of the
@@ -1006,12 +1045,13 @@
       var y = center.y + alongY * reach;
       var ax = 0;
       var ay = -1;
+      var cloth = iconSize();
       function clothCenter(fly, target) {
         var px = -ay * fly;
         var py = ax * fly;
         return {
-          x: x + ax * square * 0.75 + px * square * 0.5,
-          y: y + ay * square * 0.75 + py * square * 0.5,
+          x: x + ax * cloth * 0.75 + px * cloth * 0.5,
+          y: y + ay * cloth * 0.75 + py * cloth * 0.5,
           tx: target.x,
           ty: target.y
         };
@@ -1039,7 +1079,7 @@
         pennant: fly,
         side: fly,
         kind: kind,
-        square: square
+        square: cloth
       };
     }
     var startFoot = lineFlag(start, dirs[0], -1, 'start');
@@ -1089,6 +1129,7 @@
     annotateSegments: annotateSegments,
     layoutDrill: layoutDrill,
     coneShape: coneShape,
+    iconSize: iconSize,
     coneCoversDot: coneCoversDot,
     markShape: markShape,
     DOT_R: DOT_R,
@@ -1098,6 +1139,9 @@
     startFlagAt: startFlagAt,
     flagHitsCone: flagHitsCone,
     flagBox: flagBox,
+    flagHitBox: flagHitBox,
+    flagContains: flagContains,
+    flagDistance: flagDistance,
     coneLabelAt: coneLabelAt,
     labelDirs: labelDirs,
     runnerPlan: runnerPlan,

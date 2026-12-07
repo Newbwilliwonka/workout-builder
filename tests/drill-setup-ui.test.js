@@ -522,7 +522,7 @@ async function tapYard(page, x, y) {
 
   await freshDrill();
   await place(46, 28);
-  await place(24, 28);
+  await place(16, 28);
   const backToCenter = await page.evaluate(function () {
     var cone = WBDrills.snapshot().anchors.filter(function (item) { return item.n === 1; })[0];
     var canvas = document.getElementById('drill-canvas').getBoundingClientRect();

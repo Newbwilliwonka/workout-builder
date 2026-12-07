@@ -6,7 +6,7 @@ Grid square = 1 yd (or 1 m) when the fine grid shows, otherwise 5.
 4. Start dot: one square back from cone 1 (opposite the first lap's direction) PLUS one square sideways toward the start side (perpendicular to the first lap). Diagonal from cone 1, never directly behind it.
 5. Finish dot: one square past the final cone along the last lap's direction PLUS one square sideways (perpendicular to the last lap) toward the finish side. The finish side comes from the start side plus the turn direction at each cone along the route (e.g. in a T-drill the finish ends on the opposite side of cone 1 from the start). Diagonal from the final cone, never directly past it.
 6. Flags are never placed in the dot's run space.
-7. A flag's position point is the base of its pole. Flags are cone-sized and scale with zoom.
+7. A flag's position point is the base of its pole. Flags, hurdles, blocking icons, and every other map icon are the same height as a cone and scale the same way. The player dot keeps its own size.
 8. Start flag: pole base half a square behind the start dot's back edge (measured from the dot's border, not its center), in line with the first lap's direction.
 9. Finish flag: pole base half a square beyond the finish dot's front edge, in line with the last lap's direction.
 10. These rules cover placement only; appearance (flag/label styling, colors) is decided separately by design - make no appearance changes.

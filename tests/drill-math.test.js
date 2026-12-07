@@ -390,7 +390,8 @@ function assertDotAndFlags(points, side, square) {
     const cross = (flag.x - dot.x) * -dir.y + (flag.y - dot.y) * dir.x;
     assert.ok(Math.abs(along - sign * (G.DOT_R + square * 0.5)) < 0.6, 'flag is in line with the run, along=' + along);
     assert.ok(Math.abs(cross) < 0.6, 'flag is not offset sideways');
-    assert.ok(Math.abs(flag.square - square) < 0.01, 'flag is sized in grid squares');
+    assert.strictEqual(flag.square, G.iconSize(), 'flag cloth uses the shared icon size');
+    assert.strictEqual(G.iconSize(), G.coneShape().height, 'icon size is the cone height');
     assert.strictEqual(flag.ay, -1, 'the pole stands upright');
   });
   const seen = {};
@@ -485,3 +486,37 @@ assertSamePoleDistance('diagonal last lap', [
   { n: 2, x: 140, y: 100 },
   { n: 3, x: 220, y: 40 }
 ], 'left');
+
+// The hit box is the drawn pole and cloth, padded, and at least 44px on
+// each side. A corner of that cloth sits outside the old 16px base radius.
+function assertFlagHit(name, flag) {
+  const drawn = G.flagBox(flag);
+  const hit = G.flagHitBox(flag);
+  const clothH = G.coneShape().height;
+  const corners = [
+    [drawn.left, drawn.top],
+    [drawn.right, drawn.top],
+    [drawn.left, drawn.bottom],
+    [drawn.right, drawn.bottom]
+  ];
+  let far = 0;
+  corners.forEach(function (c) {
+    const d = Math.hypot(c[0] - flag.x, c[1] - flag.y);
+    if (d > far) far = d;
+    assert.strictEqual(G.flagContains(flag, c[0], c[1]), true, name + ' drawn corner is a hit');
+  });
+  assert.ok(far > 16, name + ' cloth reaches past the old 16px base radius, far=' + far);
+  assert.ok(Math.abs((drawn.bottom - drawn.top) - clothH * 1.25) < 0.2, name + ' pole is 1.25 cloth heights');
+  assert.ok(Math.max(drawn.right - drawn.left, drawn.bottom - drawn.top) >= clothH - 0.2, name + ' cloth matches the cone');
+  assert.strictEqual(G.flagContains(flag, flag.x, flag.y), true, name + ' pole base is a hit');
+  assert.ok(hit.right - hit.left >= 44, name + ' hit width');
+  assert.ok(hit.bottom - hit.top >= 44, name + ' hit height');
+  assert.ok(hit.left <= drawn.left && hit.right >= drawn.right && hit.top <= drawn.top && hit.bottom >= drawn.bottom, name + ' hit covers the drawn flag');
+  assert.strictEqual(G.flagContains(flag, flag.x + 400, flag.y + 400), false, name + ' far tap misses');
+}
+const hitPlan = G.runnerPlan(teeRun, 'right', null, SQUARE);
+assertFlagHit('start flag', hitPlan.startFlag);
+assertFlagHit('finish flag', hitPlan.finishFlag);
+const zoomed = G.runnerPlan(teeRun, 'right', null, SQUARE * 4);
+assert.strictEqual(zoomed.startFlag.square, hitPlan.startFlag.square, 'flag size does not follow the grid square');
+assert.strictEqual(zoomed.finishFlag.square, G.iconSize(), 'finish flag uses the shared icon size');

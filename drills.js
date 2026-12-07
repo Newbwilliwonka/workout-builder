@@ -517,7 +517,7 @@
     ctx2.fill();
   }
   function drawMapFlag(ctx2, flag, checker) {
-    var sq = flag.square > 0 ? flag.square : 24;
+    var sq = math().iconSize();
     var ax = isFinite(flag.ax) ? flag.ax : 0;
     var ay = isFinite(flag.ay) ? flag.ay : -1;
     var len = Math.hypot(ax, ay) || 1;
@@ -1091,10 +1091,23 @@
       return;
     }
     var mark = startScreen();
+    var finishMark = runPlan && runPlan.finishFlag;
     var kind = 'empty';
     var coneN = 0;
     var hit = hitCone(p.x, p.y);
-    var flagD = mark ? Math.hypot(mark.x - p.x, mark.y - p.y) : 99;
+    var flags = [];
+    if (mark) flags.push({ flag: mark, kind: 'start' });
+    if (finishMark) flags.push({ flag: finishMark, kind: 'finish' });
+    var flagPick = null;
+    var flagD = 99;
+    flags.forEach(function (item) {
+      if (!math().flagContains(item.flag, p.x, p.y)) return;
+      var d = math().flagDistance(item.flag, p.x, p.y);
+      if (!flagPick || d < flagD) {
+        flagPick = item.kind;
+        flagD = d;
+      }
+    });
     var coneD = 99;
     if (hit) {
       var cp = yardToScreen(hit.x, hit.y);
@@ -1103,8 +1116,8 @@
     if (hit && flagD > coneD) {
       kind = 'cone';
       coneN = hit.n;
-    } else if (mark && flagD <= 16) {
-      kind = 'start';
+    } else if (flagPick) {
+      kind = flagPick;
     } else if (hit) {
       kind = 'cone';
       coneN = hit.n;
@@ -1230,7 +1243,7 @@
       schedulePlay(700);
       return;
     }
-    if (act.kind === 'start') {
+    if (act.kind === 'start' || act.kind === 'finish') {
       draft.start = draft.start === 'left' ? 'right' : 'left';
       draw();
       paintAngles();
