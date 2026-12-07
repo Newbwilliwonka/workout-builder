@@ -25,6 +25,7 @@
   var lastRoute = [];
   var runPlan = null;
   var playing = false;
+  var holdDot = '';
   var playRaf = 0;
   var playWait = 0;
   var dotLap = -1;
@@ -210,6 +211,32 @@
       minY = Math.min(minY, cone.y);
       maxY = Math.max(maxY, cone.y);
     });
+    var route = pathPoints();
+    if (route && route.length >= 2) {
+      var a0 = route[0];
+      var b0 = route[1];
+      var a1 = route[route.length - 2];
+      var b1 = route[route.length - 1];
+      function unitOf(x, y) {
+        var len = Math.hypot(x, y) || 1;
+        return { x: x / len, y: y / len };
+      }
+      function cover(x, y) {
+        minX = Math.min(minX, x);
+        maxX = Math.max(maxX, x);
+        minY = Math.min(minY, y);
+        maxY = Math.max(maxY, y);
+      }
+      var d0 = unitOf(b0.x - a0.x, b0.y - a0.y);
+      var d1 = unitOf(b1.x - a1.x, b1.y - a1.y);
+      var sq = 5;
+      cover(a0.x - d0.x * sq, a0.y - d0.y * sq);
+      cover(b1.x + d1.x * sq, b1.y + d1.y * sq);
+      cover(a0.x - d0.x * sq + d0.y * 2, a0.y - d0.y * sq - d0.x * 2);
+      cover(a0.x - d0.x * sq - d0.y * 2, a0.y - d0.y * sq + d0.x * 2);
+      cover(b1.x + d1.x * sq + d1.y * 2, b1.y + d1.y * sq - d1.x * 2);
+      cover(b1.x + d1.x * sq - d1.y * 2, b1.y + d1.y * sq + d1.x * 2);
+    }
     var span = Math.max(maxX - minX, maxY - minY, 8);
     var pad = Math.max(4, span * 0.28);
     minX -= pad;
@@ -358,26 +385,9 @@
     ctx2.fill();
     ctx2.restore();
   }
-  function clampFinishFlag(foot, dir, w, h) {
-    if (!foot) return foot;
-    var travel = dir || { x: 1, y: 0 };
-    var sign = travel.x < -0.25 ? -1 : 1;
-    var x = foot.x;
-    var y = foot.y;
-    var left = Math.min(x, x + sign * 16) - 2;
-    var right = Math.max(x, x + sign * 16) + 2;
-    var top = y - 22;
-    var bot = y + 2;
-    if (left < 2) x += 2 - left;
-    if (right > w - 2) x -= right - (w - 2);
-    if (top < 2) y += 2 - top;
-    if (bot > h - 2) y -= bot - (h - 2);
-    return { x: x, y: y };
-  }
-  function drawFinishFlag(ctx2, x, y, dir) {
+  function drawFinishFlag(ctx2, x, y, side) {
     var mark = math().markShape();
-    var travel = dir || { x: 1, y: 0 };
-    var sign = travel.x < -0.25 ? -1 : 1;
+    var sign = side < 0 ? -1 : 1;
     ctx2.save();
     ctx2.strokeStyle = INK;
     ctx2.lineWidth = 1.4;
@@ -529,10 +539,9 @@
       if (startMark) drawStartFlag(ctx2, startMark.x, startMark.y, startMark.pennant);
     }
     if (plan && plan.finishFlag) {
-      var flag = clampFinishFlag(plan.finishFlag, plan.finishDir, w, h);
-      drawFinishFlag(ctx2, flag.x, flag.y, plan.finishDir);
+      drawFinishFlag(ctx2, plan.finishFlag.x, plan.finishFlag.y, plan.finishFlag.side);
     }
-    if (plan && plan.arrow && !playing) drawStartArrow(ctx2, plan.arrow.a, plan.arrow.b);
+    if (plan && plan.arrow && !playing && holdDot !== 'finish') drawStartArrow(ctx2, plan.arrow.a, plan.arrow.b);
     if (plan) drawDot(ctx2, dotPoint(plan));
     drawFieldChrome(ctx2, w, h);
   }
@@ -548,7 +557,13 @@
     });
     var choices = [];
     draft.segments.forEach(function (seg, i) { choices[i + 1] = seg.turnChoice || 'auto'; });
-    return math().runnerPlan(screen, draft.start, choices);
+    return math().runnerPlan(screen, draft.start, choices, gridSquarePx());
+  }
+  function gridSquarePx() {
+    if (!cam || !(cam.pxPerYard > 0)) return 24;
+    var yards = cam.pxPerYard >= 4 ? 1 : 5;
+    if (draft && draft.unit === 'metric') yards = yards / math().METERS_PER_YARD;
+    return yards * cam.pxPerYard;
   }
   function placeFlag() {
     if (!draft || !draft.cones.length || !cam) return null;
@@ -597,6 +612,8 @@
     ctx2.restore();
   }
   function dotPoint(plan) {
+    if (holdDot === 'finish' && plan.finish) return plan.finish;
+    if (holdDot === 'start' && plan.start) return plan.start;
     var legs = plan.legs || [];
     if (!legs.length) return plan.start;
     var index = playing ? dotLap : (reducedMotion() ? Math.max(stepLap, -1) : -1);
@@ -1425,7 +1442,13 @@
     mount: mount,
     stop: stop,
     snapshot: snapshot,
-    yardToClient: yardToClient
+    yardToClient: yardToClient,
+    showDot: function (which) {
+      clearTimeout(playWait);
+      stopPlay();
+      holdDot = which === 'finish' ? 'finish' : 'start';
+      draw();
+    }
   };
   if (root) root.WBDrills = api;
 })(typeof window !== 'undefined' ? window : globalThis);

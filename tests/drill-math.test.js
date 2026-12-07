@@ -307,9 +307,6 @@ const teeRun = [
   { n: 2, x: 150, y: 80 },
   { n: 1, x: 150, y: 180 }
 ];
-function sideOf(plan, cone) {
-  return plan.finish.x - cone.x;
-}
 const rightRun = G.runnerPlan(teeRun, 'right');
 const leftRun = G.runnerPlan(teeRun.map(function (p) {
   return { n: p.n, x: 150 - (p.x - 150), y: p.y };
@@ -318,11 +315,11 @@ assert.strictEqual(rightRun.turns[1].kind, 'left');
 assert.strictEqual(rightRun.turns[1].degrees, 90);
 assert.strictEqual(rightRun.turns[2].kind, 'back');
 assert.strictEqual(rightRun.turns[3].kind, 'back');
-assert.ok(sideOf(rightRun, teeRun[0]) < 0, 'right start finishes on the left of cone 1');
-assert.ok(rightRun.start.x > teeRun[0].x, 'right start stands right of cone 1');
+assert.ok(rightRun.startFlag.x > teeRun[0].x, 'right start flag is right of cone 1');
+assert.ok(rightRun.finishFlag.x < teeRun[0].x, 'right start finishes on the opposite side');
 assert.strictEqual(leftRun.turns[1].kind, 'right');
-assert.ok(leftRun.start.x < 150, 'left start stands left of cone 1');
-assert.ok(sideOf(leftRun, { x: 150, y: 180 }) > 0, 'left start finishes on the right of cone 1');
+assert.ok(leftRun.startFlag.x < 150, 'left start flag is left of cone 1');
+assert.ok(leftRun.finishFlag.x > 150, 'left start finishes on the opposite side');
 rightRun.lane.forEach(function (pt, index) {
   if (!rightRun.lane[index + 1]) return;
   teeRun.forEach(function (cone) {
@@ -337,35 +334,64 @@ const shuttleBack = G.runnerPlan([
 assert.strictEqual(shuttleBack.turns[1].kind, 'back');
 assert.strictEqual(shuttleBack.turns[1].degrees, 180);
 
-function flagClose(points, side) {
-  const plan = G.runnerPlan(points, side || 'right');
+function unit(ax, ay) {
+  const len = Math.hypot(ax, ay) || 1;
+  return { x: ax / len, y: ay / len };
+}
+function distToSeg(p, a, b) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy || 1;
+  let t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
+}
+function poleClear(foot, center) {
+  const top = { x: foot.x, y: foot.y - 20 };
+  return Math.min(distToSeg(center, foot, top), Math.hypot(foot.x - center.x, foot.y - center.y));
+}
+function assertDotAndFlags(points, side, square) {
+  const plan = G.runnerPlan(points, side || 'right', null, square);
+  const first = unit(points[1].x - points[0].x, points[1].y - points[0].y);
   const prev = points[points.length - 2];
-  const cone = points[points.length - 1];
-  const len = Math.hypot(cone.x - prev.x, cone.y - prev.y) || 1;
-  const ux = (cone.x - prev.x) / len;
-  const uy = (cone.y - prev.y) / len;
-  const fx = plan.finishFlag.x - cone.x;
-  const fy = plan.finishFlag.y - cone.y;
-  const along = fx * ux + fy * uy;
-  const shape = G.coneShape();
-  const edge = Math.max(
-    -shape.tip * uy,
-    -shape.half * ux + shape.base * uy,
-    shape.half * ux + shape.base * uy
-  );
-  const past = along - edge;
-  assert.ok(past > 0, 'finish flag is past the cone edge, past=' + past);
-  assert.ok(past <= shape.width + 4, 'finish flag stays within about one cone-width, past=' + past);
-  assert.strictEqual(G.segmentHitsLowerHalf(
-    plan.finishFlag,
-    { x: plan.finishFlag.x, y: plan.finishFlag.y - G.markShape().finishPole },
-    cone
-  ), false, 'finish pole misses the cone base');
+  const last = points[points.length - 1];
+  const fin = unit(last.x - prev.x, last.y - prev.y);
+  const startAlong = (plan.start.x - points[0].x) * first.x + (plan.start.y - points[0].y) * first.y;
+  const startSide = (plan.start.x - points[0].x) * -first.y + (plan.start.y - points[0].y) * first.x;
+  assert.ok(Math.abs(startAlong + square) < 0.05, 'dot starts one square before cone 1, along=' + startAlong);
+  assert.ok(Math.abs(startSide) < 0.05, 'dot start stays on the first leg');
+  const finAlong = (plan.finish.x - last.x) * fin.x + (plan.finish.y - last.y) * fin.y;
+  const finSide = (plan.finish.x - last.x) * -fin.y + (plan.finish.y - last.y) * fin.x;
+  assert.ok(Math.abs(finAlong - square) < 0.05, 'dot finishes one square past the final cone, along=' + finAlong);
+  assert.ok(Math.abs(finSide) < 0.05, 'dot finish stays on the last leg');
+  [plan.startFlag, plan.finishFlag].forEach(function (flag, index) {
+    const dot = index === 0 ? plan.start : plan.finish;
+    const gap = poleClear(flag, dot);
+    assert.ok(Math.abs(gap - G.DOT_R) < 0.6, 'flag touches the dot edge, gap=' + gap);
+    const dir = index === 0 ? first : fin;
+    const along = (flag.x - dot.x) * dir.x + (flag.y - dot.y) * dir.y;
+    assert.ok(Math.abs(along) < 0.6, 'flag sits beside the dot, along=' + along);
+  });
+  plan.lane.forEach(function (pt, index) {
+    if (!plan.lane[index + 1]) return;
+    const a = plan.lane[index];
+    const b = plan.lane[index + 1];
+    [plan.startFlag, plan.finishFlag].forEach(function (flag) {
+      assert.ok(distToSeg(flag, a, b) >= G.DOT_R - 0.75, 'flag stays out of the run space');
+    });
+  });
   return plan;
 }
-flagClose([{ n: 1, x: 40, y: 100 }, { n: 2, x: 160, y: 100 }]);
-flagClose([{ n: 1, x: 160, y: 100 }, { n: 2, x: 40, y: 100 }]);
-flagClose([{ n: 1, x: 100, y: 160 }, { n: 2, x: 100, y: 40 }]);
-flagClose([{ n: 1, x: 100, y: 40 }, { n: 2, x: 100, y: 160 }]);
-const teeFlag = flagClose(teeRun, 'right');
-assert.ok(teeFlag.finishFlag.y > teeRun[0].y, 'T-drill finish is past cone 1 along the last leg');
+const SQUARE = 28;
+assertDotAndFlags([{ n: 1, x: 80, y: 120 }, { n: 2, x: 200, y: 120 }], 'right', SQUARE);
+assertDotAndFlags([{ n: 1, x: 200, y: 120 }, { n: 2, x: 80, y: 120 }], 'left', SQUARE);
+assertDotAndFlags([{ n: 1, x: 120, y: 180 }, { n: 2, x: 120, y: 60 }], 'right', SQUARE);
+assertDotAndFlags([{ n: 1, x: 120, y: 60 }, { n: 2, x: 120, y: 180 }], 'right', SQUARE);
+assertDotAndFlags([
+  { n: 1, x: 40, y: 150 },
+  { n: 2, x: 150, y: 150 },
+  { n: 3, x: 90, y: 90 },
+  { n: 2, x: 150, y: 150 },
+  { n: 4, x: 210, y: 70 }
+], 'right', SQUARE);
+assertDotAndFlags(teeRun, 'right', SQUARE);

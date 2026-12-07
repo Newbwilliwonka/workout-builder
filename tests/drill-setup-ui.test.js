@@ -609,7 +609,7 @@ async function tapYard(page, x, y) {
         order.push(pts.filter(function (c) { return c.n === seg.to; })[0]);
       });
       var plan = WBDrillMath.runnerPlan(order, start);
-      return { startX: plan.start.x - order[0].x, finishX: plan.finish.x - order[0].x };
+      return { startX: plan.startFlag.x - order[0].x, finishX: plan.finishFlag.x - order[0].x };
     }
     var now = WBDrills.snapshot().start;
     return { now: now, here: side(now) };
@@ -736,6 +736,11 @@ async function tapYard(page, x, y) {
   await page.screenshot({ path: path.join(OUT, 'reload-after.png') });
   await page.screenshot({ path: path.join(OUT, 'shuttle-finish-390.png') });
   await page.screenshot({ path: path.join(OUT, 'shuttle-finish-full-390.png'), fullPage: true });
+  await page.evaluate(function () { WBDrills.showDot('start'); });
+  await page.screenshot({ path: path.join(OUT, 'shuttle-flags-full-390.png'), fullPage: true });
+  await page.evaluate(function () { WBDrills.showDot('finish'); });
+  await page.screenshot({ path: path.join(OUT, 'shuttle-flags-finish-full-390.png'), fullPage: true });
+  await page.evaluate(function () { WBDrills.showDot('start'); });
   await page.evaluate(function () { location.hash = '#/workouts'; });
   await page.waitForSelector('#feedback-open:not([hidden])');
   await page.evaluate(function () {

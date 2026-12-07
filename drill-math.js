@@ -347,6 +347,9 @@
   var CONE_TIP = 7;
   var CONE_BASE = 5;
   var CONE_HALF = 5.5;
+  // The blue runner circle. Flags butt against this edge.
+  var DOT_R = 6;
+  var FLAG_POLE = 20;
   function coneShape() {
     return {
       tip: CONE_TIP,
@@ -756,6 +759,61 @@
   function sameSpot(a, b) {
     return Math.hypot(a.x - b.x, a.y - b.y) < 8;
   }
+  function distPointToSeg(p, a, b) {
+    var dx = b.x - a.x;
+    var dy = b.y - a.y;
+    var len2 = dx * dx + dy * dy;
+    if (len2 < 1e-8) return Math.hypot(p.x - a.x, p.y - a.y);
+    var t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2;
+    if (t < 0) t = 0;
+    else if (t > 1) t = 1;
+    return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
+  }
+  // Distance from the dot center to the upright flag pole.
+  function poleClearance(foot, center) {
+    var top = { x: foot.x, y: foot.y - FLAG_POLE };
+    return distPointToSeg(center, foot, top);
+  }
+  // Smallest step along perp that leaves the pole touching the dot, not inside it.
+  function buttFlag(center, perp) {
+    var lo = DOT_R;
+    var foot = { x: center.x + perp.x * lo, y: center.y + perp.y * lo };
+    if (poleClearance(foot, center) >= DOT_R - 0.05) return foot;
+    var hi = DOT_R + FLAG_POLE + 2;
+    var i;
+    for (i = 0; i < 18; i++) {
+      var mid = (lo + hi) / 2;
+      foot = { x: center.x + perp.x * mid, y: center.y + perp.y * mid };
+      if (poleClearance(foot, center) >= DOT_R - 0.05) hi = mid;
+      else lo = mid;
+    }
+    return { x: center.x + perp.x * hi, y: center.y + perp.y * hi };
+  }
+  function clearOfCone(foot, perp, cone) {
+    var pennant = perp.x < -0.2 ? -1 : 1;
+    var flag = { x: foot.x, y: foot.y, pennant: pennant };
+    if (!flagHitsCone(flag, cone)) return foot;
+    var step;
+    for (step = 1; step <= 30; step++) {
+      var next = { x: foot.x + perp.x * step, y: foot.y + perp.y * step };
+      flag = { x: next.x, y: next.y, pennant: pennant };
+      if (!flagHitsCone(flag, cone)) return next;
+    }
+    return foot;
+  }
+  function pathClearance(foot, lane, cones) {
+    var best = Infinity;
+    var i;
+    for (i = 1; i < lane.length; i++) {
+      var d = distPointToSeg(foot, lane[i - 1], lane[i]);
+      if (d < best) best = d;
+    }
+    for (i = 0; i < cones.length; i++) {
+      var cd = Math.hypot(foot.x - cones[i].x, foot.y - cones[i].y);
+      if (cd < best) best = cd;
+    }
+    return best;
+  }
   // How far the cone triangle reaches from its anchor along a unit direction.
   function coneSupport(dir) {
     var verts = [
@@ -771,53 +829,9 @@
     }
     return best;
   }
-  function finishParts(foot, dir) {
-    var mark = markShape();
-    var sign = dir.x < -0.25 ? -1 : 1;
-    var top = foot.y - mark.finishPole;
-    var wide = mark.finishCell * 4;
-    var tall = mark.finishCell * 3;
-    var x0 = sign > 0 ? foot.x : foot.x - wide;
-    return [
-      [
-        { x: foot.x - 0.8, y: foot.y },
-        { x: foot.x + 0.8, y: foot.y },
-        { x: foot.x + 0.8, y: top },
-        { x: foot.x - 0.8, y: top }
-      ],
-      [
-        { x: x0, y: top },
-        { x: x0 + wide, y: top },
-        { x: x0 + wide, y: top + tall },
-        { x: x0, y: top + tall }
-      ]
-    ];
-  }
-  function finishHitsBase(foot, dir, cone) {
-    var base = lowerHalf(cone);
-    var parts = finishParts(foot, dir);
-    return polysHit(parts[0], base) || polysHit(parts[1], base);
-  }
-  // Pole foot sits one cone-width past the edge. A short sideways step is
-  // used only when the upright flag would cover the cone's base.
-  function finishFlagAt(cone, dir) {
-    var gap = CONE_HALF * 2;
-    var reach = coneSupport(dir) + gap;
-    var foot = { x: cone.x + dir.x * reach, y: cone.y + dir.y * reach };
-    if (!finishHitsBase(foot, dir, cone)) return foot;
-    var perp = { x: -dir.y, y: dir.x };
-    var step;
-    for (step = 1; step <= 14; step++) {
-      var a = { x: foot.x + perp.x * step, y: foot.y + perp.y * step };
-      var b = { x: foot.x - perp.x * step, y: foot.y - perp.y * step };
-      if (!finishHitsBase(a, dir, cone)) return a;
-      if (!finishHitsBase(b, dir, cone)) return b;
-    }
-    return foot;
-  }
   // Screen points, y growing downward. 'right' means the runner stands on
   // the right of cone 1, so the cone is on the runner's left.
-  function runnerPlan(points, startSide, choices) {
+  function runnerPlan(points, startSide, choices, squareSize) {
     var list = points || [];
     var side = startSide === 'left' ? 'left' : 'right';
     var empty = { lane: [], turns: [], start: null, finish: null, arrow: null, startFlag: null, finishFlag: null };
@@ -837,6 +851,7 @@
       }
       turns[i] = { kind: kind, degrees: kind === 'back' ? 180 : info.degrees, natural: info.natural };
     }
+    var square = finite(squareSize) && squareSize > 0 ? squareSize : 24;
     var laneVec = startPerp(dirs[0], side);
     var lane = { x: laneVec.x * 15, y: laneVec.y * 15 };
     var pts = [];
@@ -848,19 +863,41 @@
       pts.push(spot);
       if (legs.length) legs[legs.length - 1].push(spot);
     }
-    push({
-      x: list[0].x - dirs[0].x * 16 + lane.x,
-      y: list[0].y - dirs[0].y * 16 + lane.y
-    });
+    var start = {
+      x: list[0].x - dirs[0].x * square,
+      y: list[0].y - dirs[0].y * square
+    };
+    var lastCone = list[list.length - 1];
+    var finDir = dirs[dirs.length - 1];
+    var finish = {
+      x: lastCone.x + finDir.x * square,
+      y: lastCone.y + finDir.y * square
+    };
+    var lead0 = Math.max(14, coneSupport(dirs[0]) + 8);
+    push(start);
     for (i = 0; i < dirs.length; i++) {
       legs.push(pts.length ? [pts[pts.length - 1]] : []);
       var dir = dirs[i];
+      if (i === 0) {
+        var gate0 = square > lead0 + 0.5 ? lead0 : square;
+        var gate = {
+          x: list[0].x - dirs[0].x * gate0,
+          y: list[0].y - dirs[0].y * gate0
+        };
+        if (square > lead0 + 0.5) push(gate);
+        push({ x: gate.x + lane.x, y: gate.y + lane.y });
+        push({ x: list[0].x + lane.x, y: list[0].y + lane.y });
+      }
       var cone = list[i + 1];
       var at = { x: cone.x + lane.x, y: cone.y + lane.y };
       push(at);
       var turn = turns[i + 1];
       if (!turn) {
-        push({ x: at.x + dir.x * 16, y: at.y + dir.y * 16 });
+        var leadN = Math.max(14, coneSupport(dir) + 8);
+        var past = Math.min(leadN, square);
+        push({ x: at.x + dir.x * past, y: at.y + dir.y * past });
+        push({ x: cone.x + dir.x * past, y: cone.y + dir.y * past });
+        if (square > leadN + 0.5) push(finish);
         break;
       }
       if (turn.kind === 'back') {
@@ -883,29 +920,32 @@
       }
       lane = nextLane;
     }
-    var start = pts[0];
-    var finish = pts[pts.length - 1];
-    var startAway = unitVec(start.x - list[0].x, start.y - list[0].y);
-    var startFoot = { x: start.x + startAway.x * 12, y: start.y + startAway.y * 12 };
-    var last = list[list.length - 1];
-    var prev = list[list.length - 2];
-    var finDir = unitVec(last.x - prev.x, last.y - prev.y);
-    // One cone-width past the cone's edge, continuing along the last leg.
-    var finishFoot = finishFlagAt(last, finDir);
-    if (sameSpot(startFoot, finishFoot)) {
-      var aside = { x: -finDir.y, y: finDir.x };
-      finishFoot = { x: finishFoot.x + aside.x * 8, y: finishFoot.y + aside.y * 8 };
-    }
-    var arrowFrom = { x: start.x + dirs[0].x * 11, y: start.y + dirs[0].y * 11 };
+    var startSidePerp = startPerp(dirs[0], side);
+    var startFoot = clearOfCone(buttFlag(start, startSidePerp), startSidePerp, list[0]);
+    var lastTurn = turns[list.length - 2];
+    var tiePerp = rightPerp(finDir);
+    if (lastTurn && lastTurn.kind === 'left') tiePerp = rightPerp(finDir);
+    else if (lastTurn && lastTurn.kind === 'right') tiePerp = leftPerp(finDir);
+    else if (lane && (lane.x || lane.y)) tiePerp = unitVec(lane.x, lane.y);
+    var leftFoot = buttFlag(finish, leftPerp(finDir));
+    var rightFoot = buttFlag(finish, rightPerp(finDir));
+    var leftClear = pathClearance(leftFoot, pts, list);
+    var rightClear = pathClearance(rightFoot, pts, list);
+    var finishPerp = leftClear > rightClear + 1 ? leftPerp(finDir) : rightPerp(finDir);
+    if (Math.abs(leftClear - rightClear) <= 1) finishPerp = tiePerp;
+    var finishFoot = clearOfCone(buttFlag(finish, finishPerp), finishPerp, lastCone);
+    var arrowFrom = { x: start.x + dirs[0].x * 8, y: start.y + dirs[0].y * 8 };
     return {
       lane: pts,
       legs: legs,
       turns: turns,
       start: start,
       finish: finish,
-      startFlag: { x: startFoot.x, y: startFoot.y, pennant: list[0].x <= startFoot.x ? 1 : -1 },
+      square: square,
+      startFlag: { x: startFoot.x, y: startFoot.y, pennant: startSidePerp.x < -0.2 ? -1 : 1 },
       finishDir: finDir,
-      finishFlag: { x: finishFoot.x, y: finishFoot.y },
+      finishPerp: finishPerp,
+      finishFlag: { x: finishFoot.x, y: finishFoot.y, side: finishPerp.x < -0.2 ? -1 : 1 },
       arrow: { a: arrowFrom, b: { x: arrowFrom.x + dirs[0].x * 22, y: arrowFrom.y + dirs[0].y * 22 } }
     };
   }
@@ -939,6 +979,7 @@
     layoutDrill: layoutDrill,
     coneShape: coneShape,
     markShape: markShape,
+    DOT_R: DOT_R,
     routeCorner: routeCorner,
     routeLines: routeLines,
     segmentHitsLowerHalf: segmentHitsLowerHalf,
