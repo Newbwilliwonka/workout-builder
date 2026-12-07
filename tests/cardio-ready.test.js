@@ -53,6 +53,8 @@ data.workouts.push(w);
       tap: tap.textContent,
       readyClass: tap.classList.contains('is-ready'),
       pill: cs.backgroundColor,
+      ink: cs.color,
+      windowBg: getComputedStyle(document.querySelector('.cd-clock')).backgroundColor,
       ro: document.getElementById('ro').textContent,
       now: document.getElementById('cd-now').textContent,
       segments: (r.segments || []).length,
@@ -67,7 +69,9 @@ data.workouts.push(w);
   assert.strictEqual(s.running, false);
   assert.strictEqual(s.tap, 'Tap to start');
   assert.strictEqual(s.readyClass, true);
-  assert.strictEqual(s.pill, 'rgb(243, 244, 246)');
+  assert.strictEqual(s.pill, 'rgb(17, 24, 39)');
+  assert.strictEqual(s.ink, 'rgb(255, 255, 255)');
+  assert.strictEqual(s.windowBg, 'rgb(255, 255, 255)');
   assert.strictEqual(s.ro, '20:00');
   assert.strictEqual(s.now, '0:00');
   assert.strictEqual(s.segments, 0);
