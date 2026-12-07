@@ -73,10 +73,11 @@ data.workouts.push(rx);
   const workHint = await p.evaluate(() => {
     const hint = document.querySelector('.pl-hint');
     const cs = getComputedStyle(hint);
-    return { bg: cs.backgroundColor, color: cs.color };
+    return { bg: cs.backgroundColor, color: cs.color, radius: cs.borderRadius };
   });
-  assert.strictEqual(workHint.bg, 'rgb(243, 244, 246)');
+  assert.strictEqual(workHint.bg, 'rgb(229, 231, 235)');
   assert.strictEqual(workHint.color, 'rgb(17, 24, 39)');
+  assert.strictEqual(workHint.radius, '4px');
 
   const pair = M.newWorkout('Pair');
   pair.items = [
@@ -106,7 +107,7 @@ data.workouts.push(rx);
   assert.ok(tags.ss.top + tags.ss.h <= 34, JSON.stringify(tags.ss));
   assert.strictEqual(tags.ss.bg, 'rgb(220, 38, 38)');
   assert.strictEqual(tags.ss.color, 'rgb(255, 255, 255)');
-  assert.strictEqual(tags.pv.bg, 'rgb(243, 244, 246)');
+  assert.strictEqual(tags.pv.bg, 'rgb(229, 231, 235)');
   assert.strictEqual(tags.pv.color, 'rgb(17, 24, 39)');
   await p.click('[data-p=primary]');
   await wait(40);

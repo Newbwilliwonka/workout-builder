@@ -153,7 +153,7 @@ function plateOf() {
   assertPlate(dark, 'dark');
   const darkScreen = await page.evaluate(function () {
     var screen = getComputedStyle(document.querySelector('.pl-screen'));
-    var step = getComputedStyle(document.querySelector('.pl-step'));
+    var step = getComputedStyle(document.querySelector('.pl-track .pl-step input'));
     return { screen: screen.backgroundColor, step: step.backgroundColor };
   });
   assert.strictEqual(darkScreen.screen, 'rgb(255, 255, 255)');

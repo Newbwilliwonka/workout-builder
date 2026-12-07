@@ -816,7 +816,7 @@
       if (exT.mode === 'stopwatch') out += stopwatchWeight(rT, mi);
       else if (rT.unit !== 'bodyweight') out += stepper('weight', 'Weight (' + rT.unit + ')', rT.weight, rT.unit === 'kg' ? 2.5 : 5, mi);
       else out += '<div class="pl-f"><span>Weight</span><div class="pl-bw">Bodyweight</div></div>';
-      out += '</div><div class="pl-th"><span>' + who + stT.set + ' of ' + stT.of + '</span>' + (rT.logged ? '<span class="pl-ok">✓ Logged</span>' : (S.track === false ? '<span class="mute">Not tracked</span>' : '<span class="mute">Tracking</span>')) + '</div>';
+      out += '</div><div class="pl-th"><span>' + who + stT.set + ' of ' + stT.of + '</span>' + (rT.logged ? '<span class="pl-ok">✓ Logged</span>' : (S.track === false ? '<span class="pl-untracked">Not tracked</span>' : '<span class="mute">Tracking</span>')) + '</div>';
       if (rT.laps && rT.laps.length) out += '<div class="pl-laps">' + rT.laps.map(function (l, k) { return '<span><b>Lap ' + (k + 1) + '</b> ' + M.formatStopwatch(l.lapMs) + ' <i>' + M.formatStopwatch(l.totalMs) + '</i></span>'; }).join('') + '</div>';
       out += eventRowsHtml(exT, rT, mi);
       return out;
