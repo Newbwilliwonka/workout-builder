@@ -364,12 +364,15 @@ body.playing #nav-links,body.playing #me-slot,body.playing #account-me,body.play
 .pl-untracked{font-weight:700;color:#111827;white-space:nowrap}
 .pl-ok{color:#059669;font-weight:600;white-space:nowrap}
 .pl-fields{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px}
+.pl-track .pl-fields{display:grid;grid-template-columns:1fr 1fr;align-items:end;column-gap:0;row-gap:10px}
 .pl-f{width:auto;flex:0 0 auto}
+.pl-track .pl-f{justify-self:start;min-width:0}
 .pl-f>span{display:block;font-size:13px;font-weight:700;letter-spacing:0;text-transform:none;color:#111827;margin-bottom:4px}
 .pl-step{display:flex;align-items:stretch;width:max-content;background:#fff;border-radius:4px;overflow:hidden;border:1px solid #e5e7eb;box-shadow:0 1px 2px rgba(17,24,39,.04)}
 .pl-step button{min-width:44px;border-radius:0;background:transparent;color:#6b7280;font-size:26px;padding:0}
 .pl-track .pl-step{gap:4px;align-items:center;background:transparent;border:0;border-radius:0;box-shadow:none;overflow:visible}
-.pl-track .pl-step button{width:28px;min-width:28px;height:28px;min-height:28px;padding:0;background:#e5e7eb;color:#111827;border-radius:4px;font-size:16px;font-weight:700}
+.pl-track .pl-step button{width:32px;min-width:32px;height:32px;min-height:32px;padding:0;background:#f3f4f6;color:#111827;border:1px solid #d1d5db;border-radius:4px;box-shadow:0 1px 2px rgba(17,24,39,.08);font-size:18px;font-weight:700;line-height:1}
+.pl-track .pl-step button:active{background:#e5e7eb}
 .pl-step button:active{background:#f3f4f6}
 .pl-step input{flex:0 0 auto;width:5.5ch;min-width:5.5ch;border:0;background:transparent;color:#111827;text-align:center;font-size:28px;font-weight:800;padding:0;min-height:56px;font-variant-numeric:tabular-nums}
 .pl-track .pl-step input{width:48px;min-width:48px;height:32px;min-height:32px;background:#fff;border:1px solid #e5e7eb;border-radius:4px;font-size:16px;font-weight:700}
