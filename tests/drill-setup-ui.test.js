@@ -276,7 +276,7 @@ async function tapYard(page, x, y) {
   assert.strictEqual(lapUi.heads, 1);
   assert.strictEqual(lapUi.head, 'Lap Distance Turn');
   assert.deepStrictEqual(lapUi.labels, ['Drill name', 'Units']);
-  assert.deepStrictEqual(lapUi.tools, ['Cone', 'Hurdle', 'Start side']);
+  assert.deepStrictEqual(lapUi.tools, ['Cone', 'Start side']);
   assert.ok(lapUi.events.length >= 1);
   lapUi.events.forEach(function (event) {
     assert.strictEqual(event.placeholder, 'Event (optional)');

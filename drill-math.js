@@ -1039,6 +1039,51 @@
       }
       lane = nextLane;
     }
+    // Playback starts on the resting start dot and ends on the resting finish
+    // dot. If the straight join would cross a cone base, step away from that
+    // cone first so the run stays off the base.
+    function hitsCone(a, b) {
+      var c;
+      for (c = 0; c < list.length; c++) {
+        if (segmentHitsLowerHalf(a, b, list[c])) return list[c];
+      }
+      return null;
+    }
+    function samePoint(a, b) {
+      return a && b && Math.hypot(a.x - b.x, a.y - b.y) < 0.4;
+    }
+    function hopOff(from, to) {
+      var cone = hitsCone(from, to);
+      if (!cone) return null;
+      var away = unitVec(from.x - cone.x, from.y - cone.y);
+      var hop = {
+        x: from.x + away.x * (CONE_HALF * 2 + 6),
+        y: from.y + away.y * (CONE_HALF * 2 + 6)
+      };
+      if (!hitsCone(from, hop) && !hitsCone(hop, to)) return hop;
+      return null;
+    }
+    if (legs.length && legs[0].length) {
+      if (!samePoint(legs[0][0], start)) {
+        var hopIn = hopOff(start, legs[0][0]);
+        if (hopIn) {
+          legs[0].unshift(hopIn);
+          pts.unshift(hopIn);
+        }
+        legs[0].unshift({ x: start.x, y: start.y });
+        pts.unshift({ x: start.x, y: start.y });
+      }
+      var tail = legs[legs.length - 1];
+      if (tail.length && !samePoint(tail[tail.length - 1], finish)) {
+        var hopOut = hopOff(finish, tail[tail.length - 1]);
+        if (hopOut) {
+          tail.push(hopOut);
+          pts.push(hopOut);
+        }
+        tail.push({ x: finish.x, y: finish.y });
+        pts.push({ x: finish.x, y: finish.y });
+      }
+    }
     // Pole base is half a grid square past the dot's border, on the run line.
     // The pole stands upright. The cloth hangs to the side, away from the
     // dot when the two sides differ, and away from cone 1 when they do not,

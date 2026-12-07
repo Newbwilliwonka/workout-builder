@@ -484,6 +484,25 @@ assertSamePoleDistance('shuttle', [
   { n: 4, x: 160, y: 60 }
 ], 'right');
 assertSamePoleDistance('T-drill', teeRun, 'right');
+function assertPlaybackMeetsDots(name, points, side) {
+  const plan = G.runnerPlan(points, side, null, SQUARE);
+  const first = plan.legs[0][0];
+  const lastLeg = plan.legs[plan.legs.length - 1];
+  const last = lastLeg[lastLeg.length - 1];
+  assert.ok(Math.hypot(first.x - plan.start.x, first.y - plan.start.y) < 0.01, name + ' playback starts on the resting dot');
+  assert.ok(Math.hypot(last.x - plan.finish.x, last.y - plan.finish.y) < 0.01, name + ' playback ends on the resting finish dot');
+  assert.ok(Math.hypot(plan.lane[0].x - plan.start.x, plan.lane[0].y - plan.start.y) < 0.01, name + ' route begins at the start dot');
+  assert.ok(Math.hypot(plan.lane[plan.lane.length - 1].x - plan.finish.x, plan.lane[plan.lane.length - 1].y - plan.finish.y) < 0.01, name + ' route ends at the finish dot');
+}
+assertPlaybackMeetsDots('straight', [{ n: 1, x: 80, y: 120 }, { n: 2, x: 200, y: 120 }], 'right');
+assertPlaybackMeetsDots('T-drill', teeRun, 'right');
+assertPlaybackMeetsDots('shuttle', [
+  { n: 1, x: 80, y: 140 },
+  { n: 2, x: 200, y: 140 },
+  { n: 3, x: 150, y: 80 },
+  { n: 2, x: 200, y: 140 },
+  { n: 4, x: 160, y: 60 }
+], 'right');
 assertSamePoleDistance('diagonal last lap', [
   { n: 1, x: 40, y: 180 },
   { n: 2, x: 140, y: 100 },

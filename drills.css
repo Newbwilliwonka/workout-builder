@@ -42,7 +42,6 @@
   display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:14px;font-weight:700
 }
 #drill-setup .drill-tools svg{width:22px;height:22px;display:block;flex:none}
-#drill-setup #drill-tool-hurdle svg{width:14px;height:14px}
 #drill-setup .drill-laps{margin-top:24px}
 #drill-setup .drill-lap-head,
 #drill-setup .drill-lap{

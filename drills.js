@@ -20,7 +20,6 @@
   var pinched = false;
   var dragging = 0;
   var layoutTries = 0;
-  var tool = 'cone';
   var startMark = null;
   var lastRoute = [];
   var runPlan = null;
@@ -890,11 +889,6 @@
     if (kind === 'cone') {
       return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M12 4.5 19.5 19H4.5z"/></svg>';
     }
-    if (kind === 'hurdle') {
-      // Tweaked option B. Bar x=3 to 21. Posts inset 2.0 and 1.6.
-      // Feet on the near (left) approach side only, 3.5 and 3.1 units.
-      return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M3 8.5H21M5 8.5V17.5M1.5 17.5H5M19.4 8.5V15M16.3 15H19.4"/></svg>';
-    }
     return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M7 20.5V4.2M7 4.8h8.2L12.8 8.4 15.2 12H7"/></svg>';
   }
   function fitIcon() {
@@ -983,8 +977,7 @@
     h += '<span id="drill-step-count">0/0</span>';
     h += '<button type="button" id="drill-step-next" aria-label="Next lap">›</button></div></div>';
     h += '<div class="seg sq drill-tools" role="group" aria-label="Tools">';
-    h += '<button type="button" id="drill-tool-cone"' + (tool === 'cone' ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>' + toolIcon('cone') + '<span>Cone</span></button>';
-    h += '<button type="button" id="drill-tool-hurdle"' + (tool === 'hurdle' ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>' + toolIcon('hurdle') + '<span>Hurdle</span></button>';
+    h += '<button type="button" id="drill-tool-cone" class="on" aria-pressed="true">' + toolIcon('cone') + '<span>Cone</span></button>';
     h += '<button type="button" id="drill-start-side">' + toolIcon('flag') + '<span>Start side</span></button>';
     h += '</div>';
     var shown = buildPlan(!!cam);
@@ -1183,7 +1176,6 @@
     }
   }
   function placeCone(yard) {
-    if (tool !== 'cone') return;
     if (draft.cones.length >= 40) {
       draft.error = 'Too many cones.';
       paint();
@@ -1309,11 +1301,6 @@
     }
     if (t.id === 'drill-save') return save(false);
     if (t.id === 'drill-save-new') return save(true);
-    if (t.id === 'drill-tool-cone' || t.id === 'drill-tool-hurdle') {
-      tool = t.id === 'drill-tool-hurdle' ? 'hurdle' : 'cone';
-      paint();
-      return;
-    }
     if (t.id === 'drill-start-side') {
       syncFromDom();
       var c1 = draft.cones[0];
@@ -1503,7 +1490,6 @@
     dragging = 0;
     cam = null;
     busy = false;
-    tool = 'cone';
     startMark = null;
     stopPlay();
     clearTimeout(playWait);
@@ -1517,7 +1503,6 @@
     originalName = row && row.name ? trim(row.name) : '';
     editingId = row && row.id ? String(row.id) : '';
     preferCones = !!(row && draft.cones.length);
-    tool = 'cone';
     if (ctx.titleEl) ctx.titleEl.textContent = editingId ? (draft.name || 'Drill') : 'New drill';
     document.body.classList.add('field-page');
     ctx.app.innerHTML = '<div id="drill-setup" class="ex-form" data-drill-mode="setup" data-drill-id="' + esc(editingId) + '"></div>';
