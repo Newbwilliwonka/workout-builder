@@ -719,30 +719,43 @@
     if (!dashBad) segments.push({ a: dashA, b: dashB, arrow: false, finish: true });
     return { segments: segments, finish: finish, dir0: dirs[0] };
   }
-  // (x, y) is the pole base. The pole is 1.25 grid squares tall and the
-  // cloth is the top square, so a quarter-square stem shows under it.
+  // (x, y) is the pole base. ax, ay point away from the dot. The pole is
+  // 1.25 grid squares that way; the cloth is the outer square, so a
+  // quarter-square stem sits between the base and the cloth.
+  function flagAxes(flag) {
+    var ax = isFinite(flag.ax) ? flag.ax : 0;
+    var ay = isFinite(flag.ay) ? flag.ay : -1;
+    var len = Math.hypot(ax, ay) || 1;
+    ax /= len;
+    ay /= len;
+    var fly = flag.pennant < 0 || flag.side < 0 ? -1 : 1;
+    return { ax: ax, ay: ay, px: -ay * fly, py: ax * fly };
+  }
   function flagPolys(flag) {
     var sq = flag.square > 0 ? flag.square : 24;
-    var pole = sq * 1.25;
+    var axis = flagAxes(flag);
+    var stem = sq * 0.25;
     var cloth = sq;
     var thick = sq * 0.06;
-    var fly = flag.pennant < 0 || flag.side < 0 ? -1 : 1;
-    var top = flag.y - pole;
-    var x0 = fly < 0 ? flag.x - cloth : flag.x;
     var half = thick * 0.5;
+    var tipX = flag.x + axis.ax * sq * 1.25;
+    var tipY = flag.y + axis.ay * sq * 1.25;
+    var ox = flag.x + axis.ax * stem;
+    var oy = flag.y + axis.ay * stem;
+    function corner(along, across) {
+      return {
+        x: ox + axis.ax * along + axis.px * across,
+        y: oy + axis.ay * along + axis.py * across
+      };
+    }
     return [
       [
-        { x: flag.x - half, y: flag.y },
-        { x: flag.x + half, y: flag.y },
-        { x: flag.x + half, y: top },
-        { x: flag.x - half, y: top }
+        { x: flag.x - axis.px * half, y: flag.y - axis.py * half },
+        { x: flag.x + axis.px * half, y: flag.y + axis.py * half },
+        { x: tipX + axis.px * half, y: tipY + axis.py * half },
+        { x: tipX - axis.px * half, y: tipY - axis.py * half }
       ],
-      [
-        { x: x0, y: top },
-        { x: x0 + cloth, y: top },
-        { x: x0 + cloth, y: top + cloth },
-        { x: x0, y: top + cloth }
-      ]
+      [corner(0, 0), corner(cloth, 0), corner(cloth, cloth), corner(0, cloth)]
     ];
   }
   function flagHitsCone(flag, anchor) {
@@ -976,28 +989,70 @@
       lane = nextLane;
     }
     // Pole base is half a grid square past the dot's border, on the run line.
-    // Behind the start dot, and beyond the finish dot. The cloth hangs on
-    // the side of the pole that faces away from the dot.
+    // The pole and cloth extend away from the dot, so the whole flag stays
+    // outside that gap. An upright pole is used when it does not fall back
+    // toward the dot; otherwise the pole points the other way.
     function lineFlag(center, dir, sign, kind) {
       var alongX = dir.x * sign;
       var alongY = dir.y * sign;
       var reach = DOT_R + square * 0.5;
       var x = center.x + alongX * reach;
       var y = center.y + alongY * reach;
-      var top = y - square * 1.25;
-      var midY = top + square * 0.5;
-      var leftX = x - square * 0.5;
-      var rightX = x + square * 0.5;
-      var leftD = Math.hypot(leftX - center.x, midY - center.y);
-      var rightD = Math.hypot(rightX - center.x, midY - center.y);
-      var fly = rightD >= leftD ? 1 : -1;
+      var limit = reach - 0.5;
+      function minDist(ax, ay, fly) {
+        var px = -ay * fly;
+        var py = ax * fly;
+        var pts = [
+          { x: x, y: y },
+          { x: x + ax * square * 1.25, y: y + ay * square * 1.25 }
+        ];
+        var ox = x + ax * square * 0.25;
+        var oy = y + ay * square * 0.25;
+        var a;
+        var c;
+        for (a = 0; a <= 1; a++) {
+          for (c = 0; c <= 1; c++) {
+            pts.push({
+              x: ox + ax * square * a + px * square * c,
+              y: oy + ay * square * a + py * square * c
+            });
+          }
+        }
+        var best = Infinity;
+        var i;
+        for (i = 0; i < pts.length; i++) {
+          var d = Math.hypot(pts[i].x - center.x, pts[i].y - center.y);
+          if (d < best) best = d;
+        }
+        return best;
+      }
+      var options = [
+        { ax: 0, ay: -1, fly: 1 },
+        { ax: 0, ay: -1, fly: -1 },
+        { ax: 0, ay: 1, fly: 1 },
+        { ax: 0, ay: 1, fly: -1 }
+      ];
+      var best = options[0];
+      best.gap = minDist(best.ax, best.ay, best.fly);
+      var i;
+      for (i = 1; i < options.length; i++) {
+        var opt = options[i];
+        opt.gap = minDist(opt.ax, opt.ay, opt.fly);
+        var optClear = opt.gap >= limit;
+        var bestClear = best.gap >= limit;
+        if (optClear && !bestClear) best = opt;
+        else if (optClear && bestClear && opt.ay < 0 && best.ay > 0) best = opt;
+        else if (!optClear && !bestClear && opt.gap > best.gap) best = opt;
+      }
       return {
         x: x,
         y: y,
+        ax: best.ax,
+        ay: best.ay,
         px: alongX,
         py: alongY,
-        pennant: fly,
-        side: fly,
+        pennant: best.fly,
+        side: best.fly,
         kind: kind,
         square: square
       };

@@ -391,6 +391,31 @@ function assertDotAndFlags(points, side, square) {
     assert.ok(Math.abs(along - sign * (G.DOT_R + square * 0.5)) < 0.6, 'flag is in line with the run, along=' + along);
     assert.ok(Math.abs(cross) < 0.6, 'flag is not offset sideways');
     assert.ok(Math.abs(flag.square - square) < 0.01, 'flag is sized in grid squares');
+    const limit = G.DOT_R + square * 0.5 - 0.6;
+    const sq = flag.square;
+    const ax = flag.ax;
+    const ay = flag.ay;
+    const fly = flag.side < 0 ? -1 : 1;
+    const px = -ay * fly;
+    const py = ax * fly;
+    const samples = [
+      { x: flag.x, y: flag.y },
+      { x: flag.x + ax * sq * 1.25, y: flag.y + ay * sq * 1.25 }
+    ];
+    const ox = flag.x + ax * sq * 0.25;
+    const oy = flag.y + ay * sq * 0.25;
+    [0, 1].forEach(function (a) {
+      [0, 1].forEach(function (c) {
+        samples.push({
+          x: ox + ax * sq * a + px * sq * c,
+          y: oy + ay * sq * a + py * sq * c
+        });
+      });
+    });
+    samples.forEach(function (pt) {
+      const dist = Math.hypot(pt.x - dot.x, pt.y - dot.y);
+      assert.ok(dist + 0.05 >= limit, 'flag footprint stays outside the half-square gap, dist=' + dist);
+    });
   });
   const seen = {};
   points.forEach(function (cone) {

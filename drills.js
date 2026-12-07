@@ -294,7 +294,9 @@
       }
       function pullFlag(flag) {
         if (!flag) return;
-        pullRect(math().flagBox(flag));
+        // The pole base stays in frame. The cloth is only a grid square, so
+        // it must not pull the field border into the middle of the map.
+        pull(flag.x, flag.y);
       }
       draft.cones.forEach(function (cone) { pullRect(coneScreenRect(cone)); });
       pullDot(plan.start);
@@ -327,10 +329,6 @@
         grew = true;
       }
       blocks.forEach(function (rect) {
-        pad('west', limit.left - rect.left);
-        pad('east', rect.right - limit.right);
-        pad('north', limit.top - rect.top);
-        pad('south', rect.bottom - limit.bottom);
         limit.blocks.forEach(function (block) {
           var overlaps = rect.right > block.x0 && rect.left < block.x1 &&
             rect.bottom > block.y0 && rect.top < block.y1;
@@ -408,8 +406,9 @@
       { x0: 0, y0: h - 8 - 44 - 4, x1: 8 + 44 + 4, y1: h, west: true, south: true },
       { x0: w - 100, y0: h - 28, x1: w, y1: h, east: true, south: true }
     ];
-    if (px >= 16 && px <= w * 0.42) {
-      blocks.push({ x0: 0, y0: 0, x1: 18 + px + 40, y1: 28, west: true, north: true });
+    var bar = px * (draft && draft.unit === 'metric' ? (5 / 0.9144) : 5);
+    if (bar >= 36 && bar <= w * 0.42) {
+      blocks.push({ x0: 0, y0: 0, x1: 18 + bar + 36, y1: 28, west: true, north: true });
     }
     return { left: edge, top: edge, right: w - edge, bottom: h - edge, blocks: blocks };
   }
@@ -521,35 +520,40 @@
   }
   function drawMapFlag(ctx2, flag, checker) {
     var sq = flag.square > 0 ? flag.square : 24;
-    var x = flag.x;
-    var y = flag.y;
-    var cloth = sq;
-    var top = y - sq * 1.25;
+    var ax = isFinite(flag.ax) ? flag.ax : 0;
+    var ay = isFinite(flag.ay) ? flag.ay : -1;
+    var len = Math.hypot(ax, ay) || 1;
+    ax /= len;
+    ay /= len;
     var fly = flag.side < 0 || flag.pennant < 0 ? -1 : 1;
-    var x0 = fly < 0 ? x - cloth : x;
+    var px = -ay * fly;
+    var py = ax * fly;
     ctx2.save();
+    ctx2.translate(flag.x, flag.y);
+    ctx2.transform(ax, ay, px, py, 0, 0);
     ctx2.strokeStyle = '#111827';
     ctx2.lineWidth = sq * 0.06;
     ctx2.lineCap = 'butt';
     ctx2.beginPath();
-    ctx2.moveTo(x, y);
-    ctx2.lineTo(x, top);
+    ctx2.moveTo(0, 0);
+    ctx2.lineTo(sq * 1.25, 0);
     ctx2.stroke();
+    var stem = sq * 0.25;
     if (!checker) {
       ctx2.fillStyle = '#15803d';
-      ctx2.fillRect(x0, top, cloth, cloth);
+      ctx2.fillRect(stem, 0, sq, sq);
     } else {
-      var cell = cloth / 4;
+      var cell = sq / 4;
       var r;
       var c;
       for (r = 0; r < 4; r++) {
         for (c = 0; c < 4; c++) {
           ctx2.fillStyle = (r + c) % 2 ? '#ffffff' : '#111827';
-          ctx2.fillRect(x0 + c * cell, top + r * cell, cell, cell);
+          ctx2.fillRect(stem + c * cell, r * cell, cell, cell);
         }
       }
     }
-    ctx2.strokeRect(x0, top, cloth, cloth);
+    ctx2.strokeRect(stem, 0, sq, sq);
     ctx2.restore();
   }
   function drawFieldChrome(ctx2, w, h) {
@@ -561,7 +565,7 @@
     ctx2.lineWidth = 1.5;
     ctx2.lineCap = 'butt';
     ctx2.font = '600 12px system-ui, sans-serif';
-    if (px >= 16 && px <= w * 0.42) {
+    if (px >= 36 && px <= w * 0.42) {
       ctx2.beginPath();
       ctx2.moveTo(10, 16);
       ctx2.lineTo(10 + px, 16);
