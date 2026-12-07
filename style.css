@@ -392,7 +392,7 @@ body.playing #nav-links,body.playing #me-slot,body.playing #account-me,body.play
 .pl-events.sm .pl-ev{flex-direction:row;border:0;padding:0}
 .lap-ev input[data-lename]{margin-top:6px}
 .pl-list{display:flex;flex-direction:column;gap:0}
-.pl-li{display:flex;flex-direction:column;align-items:stretch;gap:0;text-align:left;background:transparent;color:var(--ink);border:0;border-top:1px solid #e5e7eb;border-radius:0;padding:12px 0;min-height:0}
+.pl-li{display:flex;flex-direction:column;align-items:stretch;gap:0;text-align:left;background:transparent;color:var(--ink);border:0;border-radius:0;padding:12px 0;min-height:0}
 .pl-li-top{display:flex;align-items:center;gap:10px;width:100%}
 .pl-li em{width:16px;text-align:center}
 .pl-li b{display:block;flex:1;min-width:0;font-size:16px;font-weight:600}.pl-li small{display:block;color:#6b7280;font-size:12px}
