@@ -199,6 +199,12 @@ function fits(box) {
     window.__wbFreeze.now = S.t0 - offset;
     WBPlayer.step();
   });
+  const stepSpan = await page.evaluate(function () {
+    var step = document.querySelector('.cd .pl-step');
+    var host = document.querySelector('.cd-controls');
+    return { step: step.getBoundingClientRect().width, host: host.getBoundingClientRect().width };
+  });
+  assert.ok(stepSpan.step > stepSpan.host - 2, 'cardio stepper does not span its row: ' + JSON.stringify(stepSpan));
   const liveWidths = await page.evaluate(function () {
     function box(sel, sample) {
       var el = document.querySelector(sel);
