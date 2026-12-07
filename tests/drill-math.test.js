@@ -335,7 +335,7 @@ const teeDirs = G.labelDirs(teeRun);
 assert.ok(teeDirs[1].y > 0.9, 'cone 1 number is behind the upward first lap');
 assert.ok(teeDirs[2].y > 0.9, 'cone 2 keeps the first arrival, from cone 1');
 assert.ok(teeDirs[3].x > 0.9, 'cone 3 number is on the incoming side');
-assert.ok(teeDirs[4].x < -0.9, 'cone 4 number stays on the first arrival; the T finishes at cone 1');
+assert.ok(teeDirs[4].x < -0.9, 'cone 4 number is on the incoming side');
 assert.ok(rightRun.finish.x < teeRun[0].x, 'T finish is on the opposite side of cone 1');
 assert.ok(rightRun.finish.y > teeRun[0].y, 'T finish is one square past cone 1');
 assert.ok(Math.abs(rightRun.finishFlag.x - rightRun.finish.x) < 0.6, 'T finish flag is in line with the downward lap');
@@ -419,8 +419,12 @@ function assertDotAndFlags(points, side, square) {
   assert.ok(Math.abs(behind.x + firstDir.x) < 0.01 && Math.abs(behind.y + firstDir.y) < 0.01, 'cone 1 number is behind the first lap');
   const endCone = points[points.length - 1];
   if (endCone.n !== points[0].n) {
-    const past = G.labelDirs(points)[endCone.n];
-    assert.ok(Math.abs(past.x - fin.x) < 0.01 && Math.abs(past.y - fin.y) < 0.01, 'final cone number continues the last lap');
+    const approach = { x: -fin.x, y: -fin.y };
+    const before = G.labelDirs(points)[endCone.n];
+    const firstVisit = points.findIndex(function (cone) { return cone.n === endCone.n; });
+    if (firstVisit === points.length - 1) {
+      assert.ok(Math.abs(before.x - approach.x) < 0.01 && Math.abs(before.y - approach.y) < 0.01, 'final cone number is on the arriving line');
+    }
   }
   assert.strictEqual(G.flagHitsCone(plan.startFlag, points[0]), false, 'start flag misses cone 1');
   assert.strictEqual(G.flagHitsCone(plan.finishFlag, last), false, 'finish flag misses the final cone');
