@@ -197,12 +197,6 @@
     cam.originX = 0;
     cam.originY = 0;
   }
-  // Yards covered by one grid square at the current zoom. Matches gridSquarePx.
-  function gridSquareYards() {
-    var yards = cam && cam.pxPerYard >= 4 ? 1 : 5;
-    if (draft && draft.unit === 'metric') yards = yards / math().METERS_PER_YARD;
-    return yards;
-  }
   function fitCones() {
     if (!draft || !draft.cones.length) return fitField();
     var canvas = canvasEl();
@@ -218,7 +212,11 @@
       maxY = Math.max(maxY, cone.y);
     });
     var span = Math.max(maxX - minX, maxY - minY, 8);
-    var conePad = Math.max(4, span * 0.28);
+    var pad = Math.max(4, span * 0.28);
+    var x0 = minX - pad;
+    var x1 = maxX + pad;
+    var y0 = minY - pad;
+    var y1 = maxY + pad;
     var w = canvas.clientWidth;
     var h = canvas.clientHeight;
     function apply(ax, ay, bx, by) {
@@ -232,81 +230,164 @@
       var cy = (ay + by) / 2;
       cam.originX = w / 2 - cx * px;
       cam.originY = h / 2 - (math().GRID_WIDTH_YD - cy) * px;
+      return px;
+    }
+    if (!apply(x0, y0, x1, y1)) return fitField();
+    // The cone pad sets the closest zoom. Later passes only enlarge the
+    // frame, so the grid square (1 yard above 4 px/yard, otherwise 5) cannot
+    // get finer and the dot placement stays put.
+    var floorPx = cam.pxPerYard;
+    function enlarge(nx0, ny0, nx1, ny1) {
+      if (nx0 > x0) nx0 = x0;
+      if (ny0 > y0) ny0 = y0;
+      if (nx1 < x1) nx1 = x1;
+      if (ny1 < y1) ny1 = y1;
+      var prev = cam.pxPerYard;
+      var px = apply(nx0, ny0, nx1, ny1);
+      if (!px) return false;
+      // Zooming out across 4 px/yard would switch a 1-yard square to 5.
+      if (floorPx >= 4 && px < 4) {
+        apply(x0, y0, x1, y1);
+        return false;
+      }
+      if (px > prev + 0.001) {
+        apply(x0, y0, x1, y1);
+        return false;
+      }
+      x0 = nx0;
+      y0 = ny0;
+      x1 = nx1;
+      y1 = ny1;
       return true;
     }
-    // Frame the cones, then grow it so every dot and the full flag (pole base
-    // and cloth) sits one grid square inside the frame. The square size
-    // depends on the zoom, so repeat until the frame and the zoom agree.
-    // The cone pad is kept when that frame still lies on the field. A pad
-    // that pushes a 5-yard square off the south edge is replaced by the
-    // closer zoom, where a square is 1 yard and the flags fit on the field.
-    function solve(usePad) {
-      var pad = usePad ? conePad : 0;
-      var x0 = minX - pad;
-      var x1 = maxX + pad;
-      var y0 = minY - pad;
-      var y1 = maxY + pad;
-      if (!apply(x0, y0, x1, y1)) return null;
-      var pass;
-      for (pass = 0; pass < 5; pass++) {
-        var plan = buildPlan(true);
-        if (!plan) break;
-        var square = gridSquareYards();
-        var around = Math.max(pad, square);
-        var nx0 = minX - around;
-        var nx1 = maxX + around;
-        var ny0 = minY - around;
-        var ny1 = maxY + around;
-        function cover(sx, sy) {
-          var yrd = screenToYard(sx, sy);
-          if (yrd.x - square < nx0) nx0 = yrd.x - square;
-          if (yrd.x + square > nx1) nx1 = yrd.x + square;
-          if (yrd.y - square < ny0) ny0 = yrd.y - square;
-          if (yrd.y + square > ny1) ny1 = yrd.y + square;
-        }
-        function coverDot(p) {
-          if (!p) return;
-          cover(p.x - 8, p.y - 8);
-          cover(p.x + 8, p.y + 8);
-          cover(p.x - 8, p.y + 8);
-          cover(p.x + 8, p.y - 8);
-        }
-        function coverFlag(flag) {
-          if (!flag) return;
-          var box = math().flagBox(flag);
-          cover(box.left, box.top);
-          cover(box.right, box.bottom);
-          cover(box.left, box.bottom);
-          cover(box.right, box.top);
-        }
-        coverDot(plan.start);
-        coverDot(plan.finish);
-        coverFlag(plan.startFlag);
-        coverFlag(plan.finishFlag);
-        var same = Math.abs(nx0 - x0) < 0.05 && Math.abs(ny0 - y0) < 0.05 &&
-          Math.abs(nx1 - x1) < 0.05 && Math.abs(ny1 - y1) < 0.05;
-        x0 = nx0;
-        y0 = ny0;
-        x1 = nx1;
-        y1 = ny1;
-        if (!apply(x0, y0, x1, y1)) return null;
-        if (same) break;
+    // Pull dots, full flags, cone bodies, and numbers into the frame. Only
+    // grow, and only by the overflow, same as the cone-pad fit.
+    function pullContent() {
+      var plan = buildPlan(true);
+      if (!plan) return false;
+      var slop = 8 / cam.pxPerYard;
+      var nx0 = x0;
+      var ny0 = y0;
+      var nx1 = x1;
+      var ny1 = y1;
+      var grew = false;
+      function pull(sx, sy) {
+        var yrd = screenToYard(sx, sy);
+        if (yrd.x - slop < nx0) { nx0 = yrd.x - slop; grew = true; }
+        if (yrd.x + slop > nx1) { nx1 = yrd.x + slop; grew = true; }
+        if (yrd.y - slop < ny0) { ny0 = yrd.y - slop; grew = true; }
+        if (yrd.y + slop > ny1) { ny1 = yrd.y + slop; grew = true; }
       }
-      return { x0: x0, y0: y0, x1: x1, y1: y1 };
+      function pullRect(rect) {
+        if (!rect) return;
+        pull(rect.left, rect.top);
+        pull(rect.right, rect.bottom);
+        pull(rect.left, rect.bottom);
+        pull(rect.right, rect.top);
+      }
+      function pullDot(p) {
+        if (!p) return;
+        pull(p.x - 8, p.y - 8);
+        pull(p.x + 8, p.y + 8);
+        pull(p.x - 8, p.y + 8);
+        pull(p.x + 8, p.y - 8);
+      }
+      function pullFlag(flag) {
+        if (!flag) return;
+        pullRect(math().flagBox(flag));
+      }
+      draft.cones.forEach(function (cone) { pullRect(coneScreenRect(cone)); });
+      pullDot(plan.start);
+      pullDot(plan.finish);
+      pullFlag(plan.startFlag);
+      pullFlag(plan.finishFlag);
+      if (!grew) return false;
+      return enlarge(nx0, ny0, nx1, ny1);
     }
-    function onField(box) {
-      if (!box) return false;
-      var len = math().GRID_LENGTH_YD;
-      var wid = math().GRID_WIDTH_YD;
-      return box.x0 >= -0.05 && box.y0 >= -0.05 && box.x1 <= len + 0.05 && box.y1 <= wid + 0.05;
+    pullContent();
+    // If a cone, number, dot, or flag would touch the canvas edge or sit
+    // under Fit, play, the scale bar, or the size label, pad that side.
+    // Padding zooms out. It never zooms in.
+    var pass;
+    for (pass = 0; pass < 6; pass++) {
+      var blocks = contentScreenRects();
+      var limit = overlayLimits(w, h, cam.pxPerYard);
+      var nx0 = x0;
+      var ny0 = y0;
+      var nx1 = x1;
+      var ny1 = y1;
+      var grew = false;
+      function pad(side, pixels) {
+        if (pixels <= 0.5) return;
+        var yards = (pixels + 4) / cam.pxPerYard * 2;
+        if (side === 'west') nx0 -= yards;
+        else if (side === 'east') nx1 += yards;
+        else if (side === 'south') ny0 -= yards;
+        else if (side === 'north') ny1 += yards;
+        grew = true;
+      }
+      blocks.forEach(function (rect) {
+        pad('west', limit.left - rect.left);
+        pad('east', rect.right - limit.right);
+        pad('north', limit.top - rect.top);
+        pad('south', rect.bottom - limit.bottom);
+        limit.blocks.forEach(function (block) {
+          var overlaps = rect.right > block.x0 && rect.left < block.x1 &&
+            rect.bottom > block.y0 && rect.top < block.y1;
+          if (!overlaps) return;
+          if (block.east) pad('east', rect.right - block.x0);
+          if (block.west) pad('west', block.x1 - rect.left);
+          if (block.north) pad('north', block.y1 - rect.top);
+          if (block.south) pad('south', rect.bottom - block.y0);
+        });
+      });
+      if (!grew || !enlarge(nx0, ny0, nx1, ny1)) break;
     }
-    var padded = solve(true);
-    var chosen = padded;
-    if (!onField(padded)) {
-      var tight = solve(false);
-      if (onField(tight)) chosen = tight;
+  }
+  function coneScreenRect(cone) {
+    var p = yardToScreen(cone.x, cone.y);
+    var shape = math().coneShape();
+    var label = math().coneLabelAt(p);
+    var textW = Math.max(1, String(cone.n).length) * 8;
+    return {
+      left: p.x - shape.half,
+      right: label.x + textW,
+      top: p.y - shape.tip,
+      bottom: p.y + shape.base
+    };
+  }
+  function contentScreenRects() {
+    var rects = [];
+    draft.cones.forEach(function (cone) { rects.push(coneScreenRect(cone)); });
+    var plan = buildPlan(true);
+    if (!plan) return rects;
+    function addDot(p) {
+      if (!p) return;
+      rects.push({ left: p.x - 8, right: p.x + 8, top: p.y - 8, bottom: p.y + 8 });
     }
-    if (!chosen || !apply(chosen.x0, chosen.y0, chosen.x1, chosen.y1)) return fitField();
+    addDot(plan.start);
+    addDot(plan.finish);
+    function addFlag(flag) {
+      if (!flag) return;
+      var box = math().flagBox(flag);
+      rects.push({ left: box.left, right: box.right, top: box.top, bottom: box.bottom });
+    }
+    addFlag(plan.startFlag);
+    addFlag(plan.finishFlag);
+    return rects;
+  }
+  // Screen limits. Corner controls push the safe box in on that corner's sides.
+  function overlayLimits(w, h, px) {
+    var edge = 8;
+    var blocks = [
+      { x0: w - 8 - 76 - 4, y0: 0, x1: w, y1: 8 + 44 + 4, east: true, north: true },
+      { x0: 0, y0: h - 8 - 44 - 4, x1: 8 + 44 + 4, y1: h, west: true, south: true },
+      { x0: w - 100, y0: h - 28, x1: w, y1: h, east: true, south: true }
+    ];
+    if (px >= 16 && px <= w * 0.42) {
+      blocks.push({ x0: 0, y0: 0, x1: 18 + px + 40, y1: 28, west: true, north: true });
+    }
+    return { left: edge, top: edge, right: w - edge, bottom: h - edge, blocks: blocks };
   }
   function secondCone() {
     if (!draft) return null;
