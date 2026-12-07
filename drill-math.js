@@ -235,33 +235,14 @@
       if (cone.y < minY) minY = cone.y;
       if (cone.y > maxY) maxY = cone.y;
     });
-    var spanX = maxX - minX;
-    var spanY = maxY - minY;
-    var availX = box.maxX - box.minX;
-    var availY = box.maxY - box.minY;
-    var fit = 1;
-    if (spanX > availX + EDGE) fit = Math.min(fit, availX / spanX);
-    if (spanY > availY + EDGE) fit = Math.min(fit, availY / spanY);
-    if (fit < 1) {
-      var cx = (minX + maxX) / 2;
-      var cy = (minY + maxY) / 2;
-      var destX = (box.minX + box.maxX) / 2;
-      var destY = (box.minY + box.maxY) / 2;
-      var shrink = fit * 0.999;
-      return mirrored.map(function (cone) {
-        return {
-          n: cone.n,
-          x: round6(destX + (cone.x - cx) * shrink),
-          y: round6(destY + (cone.y - cy) * shrink)
-        };
-      });
-    }
+    // The inner field is 120 by 53 1/3 yards, so a mirrored drill fits by
+    // sliding. Move it in x and in y, and never scale it.
     var dx = 0;
     var dy = 0;
     if (minX < box.minX) dx = box.minX - minX;
-    if (maxX + dx > box.maxX) dx += box.maxX - (maxX + dx);
+    else if (maxX > box.maxX) dx = box.maxX - maxX;
     if (minY < box.minY) dy = box.minY - minY;
-    if (maxY + dy > box.maxY) dy += box.maxY - (maxY + dy);
+    else if (maxY > box.maxY) dy = box.maxY - maxY;
     return mirrored.map(function (cone) {
       return { n: cone.n, x: round6(cone.x + dx), y: round6(cone.y + dy) };
     });
