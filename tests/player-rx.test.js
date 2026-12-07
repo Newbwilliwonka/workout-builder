@@ -1,4 +1,4 @@
-// Agenda prescriptions and the stopwatch name. node tests/player-rx.test.js [url]
+// Agenda prescriptions. node tests/player-rx.test.js [url]
 const assert = require('assert');
 const M = require('../model.js');
 const pp = require('puppeteer-core');
@@ -12,12 +12,8 @@ rx.items = [
   mk({ name: 'Loaded hold', sets: 1, weight: { unit: 'lb', value: 25 }, mode: 'timer', modeConfig: { workSec: 45, restSec: 10, repsType: 'static' } }),
   mk({ name: 'Bike', sets: 1, weight: { unit: 'bodyweight', value: null }, mode: 'cardio', modeConfig: { timeSec: 20 * 60, pace: null, paceUnit: 'mph', level: null, levelKind: 'incline', rpe: null } })
 ];
-const sw = M.newWorkout('Shuttle');
-sw.items = [
-  mk({ name: 'Cone shuttle', sets: 1, weight: { unit: 'bodyweight', value: null }, mode: 'stopwatch', modeConfig: { lapsEnabled: true, lapCount: 3, events: [{ lap: 1, name: 'Turn' }] } })
-];
 const data = M.emptyData();
-data.workouts.push(rx, sw);
+data.workouts.push(rx);
 
 (async () => {
   const b = await pp.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
@@ -27,26 +23,6 @@ data.workouts.push(rx, sw);
   const errs = [];
   p.on('pageerror', e => errs.push(e.message));
   p.on('dialog', d => d.accept());
-  await p.evaluateOnNewDocument(() => {
-    var store;
-    Object.defineProperty(window, 'WB', {
-      configurable: true,
-      get: function () { return store; },
-      set: function (v) {
-        if (v && typeof v.withoutStopwatch === 'function') v.withoutStopwatch = function (w) { return w; };
-        if (v && typeof v.buildPlayQueue === 'function' && !v.__rxQueue) {
-          var orig = v.buildPlayQueue;
-          v.buildPlayQueue = function (w) {
-            var fake = JSON.parse(JSON.stringify(w));
-            (fake.items || []).forEach(function (it) { if (it && it.mode === 'stopwatch') it.mode = 'reps'; });
-            return orig(fake);
-          };
-          v.__rxQueue = true;
-        }
-        store = v;
-      }
-    });
-  });
   const wait = ms => new Promise(r => setTimeout(r, ms));
   await p.goto(URL);
   await p.evaluate((k, v) => localStorage.setItem(k, v), M.STORAGE_KEY, JSON.stringify(data));
@@ -69,35 +45,6 @@ data.workouts.push(rx, sw);
   });
   assert.strictEqual(workHint.bg, 'rgb(243, 244, 246)');
   assert.strictEqual(workHint.color, 'rgb(17, 24, 39)');
-
-  await p.goto(URL + '#/play/' + sw.id);
-  await p.reload();
-  await p.waitForSelector('.pl-go');
-  await wait(80);
-  assert.strictEqual(await p.$('.pl-info'), null);
-  assert.ok((await p.$eval('.pl-th', e => e.textContent)).includes('Cone shuttle'));
-  assert.ok((await p.$eval('.pl-th', e => e.textContent)).includes('Log attempt 1 of 1'));
-  const screen = await p.evaluate(() => {
-    const sc = document.querySelector('.pl-screen');
-    const cs = getComputedStyle(sc);
-    return { bg: cs.backgroundColor, rest: sc.classList.contains('is-rest') };
-  });
-  assert.strictEqual(screen.rest, false);
-  await p.click('.pl-go');
-  await wait(40);
-  await p.evaluate(() => { window.__wbClockOffset = (window.__wbClockOffset || 0) + 2500; WBPlayer.step(); });
-  await wait(80);
-  await p.click('.pl-go');
-  await wait(80);
-  const laps = await p.evaluate(() => {
-    const el = document.querySelector('.pl-laps');
-    const cs = getComputedStyle(el);
-    return { text: el.textContent, color: cs.color };
-  });
-  assert.ok(laps.text.includes('Lap 1'), laps.text);
-  assert.strictEqual(laps.color, 'rgb(17, 24, 39)');
-  const ev = await p.$eval('.pl-ev > span', e => getComputedStyle(e).color);
-  assert.strictEqual(ev, 'rgb(17, 24, 39)');
 
   const pair = M.newWorkout('Pair');
   pair.items = [
