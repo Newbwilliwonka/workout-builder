@@ -286,14 +286,14 @@ function assertFlagClear(cone, next, side) {
   const plan = G.runnerPlan([cone, next], side, null, 28);
   const flag = plan.startFlag;
   const gap = Math.hypot(flag.x - plan.start.x, flag.y - plan.start.y) - G.DOT_R;
-  assert.ok(gap <= 1 && gap >= -0.05, 'start pole base touches the dot, gap=' + gap);
+  assert.ok(Math.abs(gap - 14) < 0.6, 'half a square behind the dot edge, gap=' + gap);
   const dx = next.x - cone.x;
   const dy = next.y - cone.y;
   const len = Math.hypot(dx, dy) || 1;
   const along = (flag.x - plan.start.x) * dx / len + (flag.y - plan.start.y) * dy / len;
-  assert.ok(Math.abs(along) < 0.6, 'start flag is beside the first leg');
   const cross = (flag.x - plan.start.x) * -dy / len + (flag.y - plan.start.y) * dx / len;
-  assert.ok(side === 'left' ? cross < 0 : cross > 0, 'start flag uses the start side');
+  assert.ok(Math.abs(along + G.DOT_R + 14) < 0.6, 'start flag is behind the dot, along=' + along);
+  assert.ok(Math.abs(cross) < 0.6, 'start flag stays on the run line');
 }
 assertFlagClear({ x: 140, y: 180 }, { x: 140, y: 60 }, 'left');
 assertFlagClear({ x: 140, y: 180 }, { x: 140, y: 60 }, 'right');
@@ -321,11 +321,10 @@ assert.strictEqual(rightRun.turns[1].kind, 'left');
 assert.strictEqual(rightRun.turns[1].degrees, 90);
 assert.strictEqual(rightRun.turns[2].kind, 'back');
 assert.strictEqual(rightRun.turns[3].kind, 'back');
-assert.ok(rightRun.startFlag.x > teeRun[0].x, 'right start flag is right of cone 1');
-assert.ok(rightRun.finishFlag.x < teeRun[0].x, 'right start finishes on the opposite side');
+assert.ok(Math.abs(rightRun.startFlag.x - teeRun[0].x) < 1, 'start flag stays on the first-leg line');
+assert.ok(rightRun.startFlag.y > rightRun.start.y, 'start flag is behind the upward start dot');
 assert.strictEqual(leftRun.turns[1].kind, 'right');
-assert.ok(leftRun.startFlag.x < 150, 'left start flag is left of cone 1');
-assert.ok(leftRun.finishFlag.x > 150, 'left start finishes on the opposite side');
+assert.ok(Math.abs(leftRun.startFlag.x - 150) < 1, 'left start still places the flag on the run line');
 rightRun.lane.forEach(function (pt, index) {
   if (!rightRun.lane[index + 1]) return;
   teeRun.forEach(function (cone) {
@@ -368,11 +367,11 @@ function assertDotAndFlags(points, side, square) {
   const fin = unit(last.x - prev.x, last.y - prev.y);
   const startAlong = (plan.start.x - points[0].x) * first.x + (plan.start.y - points[0].y) * first.y;
   const startSide = (plan.start.x - points[0].x) * -first.y + (plan.start.y - points[0].y) * first.x;
-  assert.ok(Math.abs(startAlong + square) < 0.05, 'dot starts one square before cone 1, along=' + startAlong);
+  assert.ok(Math.abs(startAlong + square) < 0.05, 'dot center is one square before cone 1, along=' + startAlong);
   assert.ok(Math.abs(startSide) < 0.05, 'dot start stays on the first leg');
   const finAlong = (plan.finish.x - last.x) * fin.x + (plan.finish.y - last.y) * fin.y;
   const finSide = (plan.finish.x - last.x) * -fin.y + (plan.finish.y - last.y) * fin.x;
-  assert.ok(Math.abs(finAlong - square) < 0.05, 'dot finishes one square past the final cone, along=' + finAlong);
+  assert.ok(Math.abs(finAlong - square) < 0.05, 'dot center is one square past the final cone, along=' + finAlong);
   assert.ok(Math.abs(finSide) < 0.05, 'dot finish stays on the last leg');
   const blockers = [
     { x: plan.start.x, y: plan.start.y, r: G.DOT_R + 1 },
@@ -382,11 +381,14 @@ function assertDotAndFlags(points, side, square) {
   ];
   [plan.startFlag, plan.finishFlag].forEach(function (flag, index) {
     const dot = index === 0 ? plan.start : plan.finish;
-    const gap = Math.hypot(flag.x - dot.x, flag.y - dot.y) - G.DOT_R;
-    assert.ok(gap <= 1 && gap >= -0.05, 'pole base touches the dot, gap=' + gap);
+    const edgeGap = Math.hypot(flag.x - dot.x, flag.y - dot.y) - G.DOT_R;
+    assert.ok(Math.abs(edgeGap - square * 0.5) < 0.6, 'half a square from the dot edge to the pole base, gap=' + edgeGap);
     const dir = index === 0 ? first : fin;
     const along = (flag.x - dot.x) * dir.x + (flag.y - dot.y) * dir.y;
-    assert.ok(Math.abs(along) < 0.6, 'flag sits beside the dot, along=' + along);
+    const expect = index === 0 ? -(G.DOT_R + square * 0.5) : (G.DOT_R + square * 0.5);
+    const cross = (flag.x - dot.x) * -dir.y + (flag.y - dot.y) * dir.x;
+    assert.ok(Math.abs(along - expect) < 0.6, 'flag is in line with the run, along=' + along);
+    assert.ok(Math.abs(cross) < 0.6, 'flag is not offset sideways');
   });
   points.forEach(function (cone) {
     const label = G.pickLabel(cone, 9, blockers, plan.lane);

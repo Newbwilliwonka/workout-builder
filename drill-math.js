@@ -776,19 +776,6 @@
     else if (t > 1) t = 1;
     return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
   }
-  // Pole base sits on the dot's edge. The cloth is drawn upward from that base.
-  function buttFlag(center, perp, kind) {
-    var sign = perp.x < -0.2 ? -1 : 1;
-    return {
-      x: center.x + perp.x * DOT_R,
-      y: center.y + perp.y * DOT_R,
-      px: perp.x,
-      py: perp.y,
-      pennant: sign,
-      side: sign,
-      kind: kind || 'start'
-    };
-  }
   function flagBox(flag) {
     var parts = flagPolys(flag);
     var minX = Infinity;
@@ -856,19 +843,6 @@
     }
     return rectFor(spots[3]);
   }
-  function pathClearance(foot, lane, cones) {
-    var best = Infinity;
-    var i;
-    for (i = 1; i < lane.length; i++) {
-      var d = distPointToSeg(foot, lane[i - 1], lane[i]);
-      if (d < best) best = d;
-    }
-    for (i = 0; i < cones.length; i++) {
-      var cd = Math.hypot(foot.x - cones[i].x, foot.y - cones[i].y);
-      if (cd < best) best = cd;
-    }
-    return best;
-  }
   // How far the cone triangle reaches from its anchor along a unit direction.
   function coneSupport(dir) {
     var verts = [
@@ -918,6 +892,7 @@
       pts.push(spot);
       if (legs.length) legs[legs.length - 1].push(spot);
     }
+    // Dot center is one grid square before cone 1, and one square past the last cone.
     var start = {
       x: list[0].x - dirs[0].x * square,
       y: list[0].y - dirs[0].y * square
@@ -989,27 +964,25 @@
       }
       lane = nextLane;
     }
-    var startSidePerp = startPerp(dirs[0], side);
-    var startFoot = buttFlag(start, startSidePerp, 'start');
-    var lastTurn = turns[list.length - 2];
-    var tiePerp = rightPerp(finDir);
-    if (lastTurn && lastTurn.kind === 'left') tiePerp = rightPerp(finDir);
-    else if (lastTurn && lastTurn.kind === 'right') tiePerp = leftPerp(finDir);
-    else if (lane && (lane.x || lane.y)) tiePerp = unitVec(lane.x, lane.y);
-    function sideRank(perp) {
-      var foot = buttFlag(finish, perp, 'finish');
-      var clear = pathClearance(foot, pts, list);
-      if (flagHitsCone(foot, lastCone)) clear -= 1000;
-      return { perp: perp, foot: foot, clear: clear };
+    // Pole base is half a grid square past the dot's edge, on the run line.
+    // Behind the start dot, and beyond the finish dot. Start side only
+    // chooses how the runner approaches cone 1.
+    function lineFlag(center, dir, sign, kind) {
+      var reach = DOT_R + square * 0.5;
+      var cloth = dir.x * sign < -0.2 ? -1 : 1;
+      return {
+        x: center.x + dir.x * reach * sign,
+        y: center.y + dir.y * reach * sign,
+        px: dir.x * sign,
+        py: dir.y * sign,
+        pennant: cloth,
+        side: cloth,
+        kind: kind
+      };
     }
-    var leftSide = sideRank(leftPerp(finDir));
-    var rightSide = sideRank(rightPerp(finDir));
-    var finishSide = leftSide.clear > rightSide.clear + 1 ? leftSide : rightSide;
-    if (Math.abs(leftSide.clear - rightSide.clear) <= 1) {
-      finishSide = Math.abs(tiePerp.x - leftSide.perp.x) + Math.abs(tiePerp.y - leftSide.perp.y) < 0.2 ? leftSide : rightSide;
-    }
-    var finishFoot = finishSide.foot;
-    var finishPerp = finishSide.perp;
+    var startFoot = lineFlag(start, dirs[0], -1, 'start');
+    var finishFoot = lineFlag(finish, finDir, 1, 'finish');
+    var finishPerp = finDir;
     var arrowFrom = { x: start.x + dirs[0].x * 8, y: start.y + dirs[0].y * 8 };
     return {
       lane: pts,

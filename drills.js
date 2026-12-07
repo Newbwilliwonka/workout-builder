@@ -936,7 +936,7 @@
     if (hit && flagD > coneD) {
       kind = 'cone';
       coneN = hit.n;
-    } else if (mark && flagD <= 22) {
+    } else if (mark && flagD <= 16) {
       kind = 'start';
     } else if (hit) {
       kind = 'cone';

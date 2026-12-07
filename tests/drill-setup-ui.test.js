@@ -303,18 +303,19 @@ async function tapYard(page, x, y) {
     });
     var square = snap.zoom >= 4 ? snap.zoom : snap.zoom * 5;
     var plan = order.length > 1 ? WBDrillMath.runnerPlan(order, snap.start, null, square) : null;
-    var gap = plan ? Math.hypot(plan.startFlag.x - plan.start.x, plan.startFlag.y - plan.start.y) - WBDrillMath.DOT_R : 99;
+    var edgeGap = plan ? Math.hypot(plan.startFlag.x - plan.start.x, plan.startFlag.y - plan.start.y) - WBDrillMath.DOT_R : 99;
     var fin = order.length ? order[order.length - 1] : null;
     return {
       bad: bad,
       segments: (snap.route || []).length,
-      gap: gap,
+      edgeGap: edgeGap,
+      half: square * 0.5,
       finishHit: !!(plan && fin && WBDrillMath.flagHitsCone(plan.finishFlag, fin))
     };
   });
   assert.ok(routeClear.segments > 0, 'shuttle route is drawn');
   assert.strictEqual(routeClear.bad, 0);
-  assert.ok(routeClear.gap <= 1 && routeClear.gap >= -0.05, 'start pole base gap ' + routeClear.gap);
+  assert.ok(Math.abs(routeClear.edgeGap - routeClear.half) < 1.5, 'start pole is half a square behind the dot edge ' + routeClear.edgeGap);
   assert.strictEqual(routeClear.finishHit, false);
 
   await page.tap('#drill-name');
@@ -618,13 +619,23 @@ async function tapYard(page, x, y) {
         if (!i) order.push(pts.filter(function (c) { return c.n === seg.from; })[0]);
         order.push(pts.filter(function (c) { return c.n === seg.to; })[0]);
       });
-      var plan = WBDrillMath.runnerPlan(order, start);
-      return { startX: plan.startFlag.x - order[0].x, finishX: plan.finishFlag.x - order[0].x };
+      var square = snap.zoom >= 4 ? snap.zoom : snap.zoom * 5;
+      var plan = WBDrillMath.runnerPlan(order, start, null, square);
+      var c1 = order[0];
+      var c2 = order[1];
+      var len = Math.hypot(c2.x - c1.x, c2.y - c1.y) || 1;
+      var ux = (c2.x - c1.x) / len;
+      var uy = (c2.y - c1.y) / len;
+      var along = (plan.startFlag.x - plan.start.x) * ux + (plan.startFlag.y - plan.start.y) * uy;
+      var cross = (plan.startFlag.x - plan.start.x) * -uy + (plan.startFlag.y - plan.start.y) * ux;
+      return { along: along, cross: cross, turn: plan.turns[1] && plan.turns[1].kind };
     }
     var now = WBDrills.snapshot().start;
     return { now: now, here: side(now) };
   });
-  assert.ok(finishSides.here.startX * finishSides.here.finishX < 0, JSON.stringify(finishSides));
+  assert.ok(finishSides.here.along < -4, JSON.stringify(finishSides));
+  assert.ok(Math.abs(finishSides.here.cross) < 1.5, JSON.stringify(finishSides));
+  assert.strictEqual(finishSides.here.turn, finishSides.now === 'left' ? 'right' : 'left');
   await page.tap('[data-turn="1"]');
   await page.waitForSelector('#drill-sheet');
   await page.screenshot({ path: path.join(OUT, 'setup-turn-sheet.png') });
