@@ -145,12 +145,16 @@
       var unitName = seg && (seg.distanceUnit === 'ft' || seg.distanceUnit === 'm' || seg.distanceUnit === 'yd')
         ? seg.distanceUnit
         : (unit === 'metric' ? 'm' : 'yd');
+      var move = seg && (seg.move === 'shuffle' || seg.move === 'backpedal') ? seg.move : 'sprint';
+      var turnChoice = seg && (seg.turn === 'left' || seg.turn === 'right' || seg.turn === 'back') ? seg.turn : 'auto';
       return {
         from: seg.from,
         to: seg.to,
         distanceText: seg && seg.distance != null ? String(seg.distance) : '',
         distanceUnit: unitName,
         event: seg && seg.event ? String(seg.event) : '',
+        move: move,
+        turnChoice: turnChoice,
         bad: false
       };
     });
@@ -1134,7 +1138,16 @@
   function shownDistance(raw, previous) {
     var text = String(raw == null ? '' : raw);
     var prev = String(previous == null ? '' : previous);
-    if (text === prev && !/^\d{0,3}$/.test(text)) return text;
+    if (text === prev && !/^\d{0,3}(\.\d+)?$/.test(text)) return text;
+    // A yard/foot or metric conversion can leave one decimal. Keep it.
+    // Stripping the point would glue 3.333 into 333.
+    if (text.indexOf('.') !== -1) {
+      var bits = text.split('.');
+      var whole = bits[0].replace(/\D/g, '').slice(0, 3).replace(/^0+(?=\d)/, '');
+      var frac = bits.slice(1).join('').replace(/\D/g, '').slice(0, 3);
+      if (!whole) whole = frac ? '0' : '';
+      return frac ? whole + '.' + frac : whole;
+    }
     var digits = text.replace(/\D/g, '').slice(0, 3);
     return digits.replace(/^0+(?=\d)/, '');
   }
@@ -1194,7 +1207,9 @@
         to: seg.to,
         distance: distance || 0,
         distanceUnit: draft.unit === 'metric' ? 'm' : (seg.distanceUnit === 'ft' ? 'ft' : 'yd'),
-        event: eventName
+        event: eventName,
+        move: seg.move === 'shuffle' || seg.move === 'backpedal' ? seg.move : 'sprint',
+        turn: seg.turnChoice === 'left' || seg.turnChoice === 'right' || seg.turnChoice === 'back' ? seg.turnChoice : 'auto'
       });
     });
     if (missing) return fail('Enter the distance.');

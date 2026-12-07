@@ -11,6 +11,10 @@ const previous = fs.readFileSync(path.join(root, 'supabase/migrations/2026120412
 assert.ok(sql.indexOf('create or replace function public.drills_guard()') !== -1);
 assert.ok(sql.indexOf("array['cones', 'segments', 'start']::text[]") !== -1);
 assert.ok(sql.indexOf("array['cones', 'segments']::text[]") !== -1);
+assert.ok(sql.indexOf("array['angle', 'distance', 'distanceUnit', 'event', 'from', 'side', 'to']::text[]") !== -1);
+assert.ok(sql.indexOf("array['angle', 'distance', 'distanceUnit', 'event', 'from', 'move', 'side', 'to', 'turn']::text[]") !== -1);
+assert.ok(sql.indexOf("Choose sprint, shuffle, or backpedal.") !== -1);
+assert.ok(previous.indexOf("'move'") === -1);
 assert.ok(sql.indexOf('jsonb_exists(new.data, \'start\')') !== -1);
 assert.ok(sql.indexOf('Put the start on the left or right.') !== -1);
 assert.ok(sql.indexOf('is distinct from \'left\'') !== -1);

@@ -133,7 +133,10 @@ begin
   for i in 1..seg_count loop
     item := (new.data->'segments')->(i - 1);
     if item is null or jsonb_typeof(item) is distinct from 'object'
-       or private.drill_keys(item) is distinct from array['angle', 'distance', 'distanceUnit', 'event', 'from', 'side', 'to']::text[] then
+       or (
+         private.drill_keys(item) is distinct from array['angle', 'distance', 'distanceUnit', 'event', 'from', 'side', 'to']::text[]
+         and private.drill_keys(item) is distinct from array['angle', 'distance', 'distanceUnit', 'event', 'from', 'move', 'side', 'to', 'turn']::text[]
+       ) then
       raise exception 'That drill could not be saved.';
     end if;
     from_n := private.drill_int(item->'from', 1, greatest(cone_count, 1));
@@ -185,6 +188,24 @@ begin
        or char_length(ev) > 80
        or position('@' in ev) > 0 then
       raise exception 'That event name could not be saved.';
+    end if;
+    -- Older laps omit these. A new save may include both.
+    if jsonb_exists(item, 'move') then
+      if jsonb_typeof(item->'move') is distinct from 'string'
+         or (item->>'move' is distinct from 'sprint'
+             and item->>'move' is distinct from 'shuffle'
+             and item->>'move' is distinct from 'backpedal') then
+        raise exception 'Choose sprint, shuffle, or backpedal.';
+      end if;
+    end if;
+    if jsonb_exists(item, 'turn') then
+      if jsonb_typeof(item->'turn') is distinct from 'string'
+         or (item->>'turn' is distinct from 'auto'
+             and item->>'turn' is distinct from 'left'
+             and item->>'turn' is distinct from 'right'
+             and item->>'turn' is distinct from 'back') then
+        raise exception 'Choose the turn.';
+      end if;
     end if;
   end loop;
 

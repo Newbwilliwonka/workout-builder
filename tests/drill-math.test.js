@@ -164,6 +164,19 @@ assert.strictEqual(ell.segments[0].side, null);
 assert.strictEqual(ell.segments[1].angle, 90);
 assert.strictEqual(ell.segments[1].side, 'left');
 assert.strictEqual(ell.segments[1].event, 'cut');
+const remembered = G.annotateSegments(ell.cones, [
+  { from: ell.segments[0].from, to: ell.segments[0].to, distance: ell.segments[0].distance, distanceUnit: 'yd', event: '', move: 'shuffle', turn: 'auto' },
+  { from: ell.segments[1].from, to: ell.segments[1].to, distance: ell.segments[1].distance, distanceUnit: 'yd', event: '', move: 'backpedal', turn: 'left' }
+], 'left');
+assert.strictEqual(remembered[0].move, 'shuffle');
+assert.strictEqual(remembered[0].turn, 'auto');
+assert.strictEqual(remembered[1].move, 'backpedal');
+assert.strictEqual(remembered[1].turn, 'left');
+const legacy = G.annotateSegments(ell.cones, [
+  { from: ell.segments[0].from, to: ell.segments[0].to, distance: ell.segments[0].distance, distanceUnit: 'yd', event: '' }
+], 'left');
+assert.strictEqual(legacy[0].move, undefined);
+assert.strictEqual(legacy[0].turn, undefined);
 const c1 = ell.cones[0];
 const c2 = ell.cones[1];
 const c3 = ell.cones[2];

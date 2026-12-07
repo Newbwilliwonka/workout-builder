@@ -633,6 +633,88 @@ async function tapYard(page, x, y) {
   await page.evaluate(function () { location.hash = '#/workouts'; });
   await page.waitForSelector('#feedback-open:not([hidden])');
   await page.evaluate(function () {
+    var names = document.querySelectorAll('#saved-drills .name');
+    var i;
+    for (i = 0; i < names.length; i++) {
+      if (names[i].textContent === 'Shuttle') { names[i].click(); return; }
+    }
+  });
+  await page.waitForFunction(function () {
+    var name = document.getElementById('drill-name');
+    return name && name.value === 'Shuttle' && document.querySelector('.drill-turn');
+  });
+  await page.click('[data-du="0"][data-v="ft"]');
+  await page.evaluate(function () {
+    var el = document.getElementById('drill-dist-0');
+    el.value = '10';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.click('[data-du="0"][data-v="yd"]');
+  assert.strictEqual(await page.$eval('#drill-dist-0', function (el) { return el.value; }), '3.333');
+  await page.focus('#drill-dist-0');
+  await page.keyboard.press('End');
+  await page.keyboard.press('Backspace');
+  assert.strictEqual(await page.$eval('#drill-dist-0', function (el) { return el.value; }), '3.33');
+  const turnIndex = await page.evaluate(function () {
+    var chips = document.querySelectorAll('.drill-turn');
+    var i;
+    for (i = 0; i < chips.length; i++) {
+      if (chips[i].textContent.indexOf('180') !== -1) return chips[i].getAttribute('data-turn');
+    }
+    return '';
+  });
+  assert.ok(turnIndex !== '', 'shuttle has a 180 turn');
+  await page.click('[data-turn="' + turnIndex + '"]');
+  await page.waitForSelector('#drill-sheet');
+  await page.click('[data-set-move="shuffle"]');
+  await page.click('[data-set-turn="back"]');
+  await page.click('#drill-turn-done');
+  await page.waitForFunction(function () { return !document.getElementById('drill-sheet'); });
+  await page.screenshot({ path: path.join(OUT, 'reload-before.png') });
+  await page.evaluate(function () { document.getElementById('drill-save').click(); });
+  await page.waitForFunction(function () {
+    return document.getElementById('drill-name') && document.getElementById('drill-name').value === 'Shuttle'
+      && !document.getElementById('drill-wait');
+  });
+  const stored = await page.evaluate(function () {
+    var rows = window.__drillSaves || [];
+    return rows[rows.length - 1];
+  });
+  const storedLap = stored.data.segments.filter(function (seg) { return seg.turn === 'back'; })[0];
+  assert.ok(storedLap, 'saved lap keeps the turn');
+  assert.strictEqual(storedLap.move, 'shuffle');
+  assert.strictEqual(storedLap.turn, 'back');
+  await page.evaluate(function () { location.hash = '#/workouts'; });
+  await page.waitForSelector('#saved-drills .name');
+  await page.evaluate(function () {
+    var names = document.querySelectorAll('#saved-drills .name');
+    var i;
+    for (i = 0; i < names.length; i++) {
+      if (names[i].textContent === 'Shuttle') { names[i].click(); return; }
+    }
+  });
+  await page.waitForFunction(function () {
+    return document.querySelector('.drill-move[aria-label="Shuffle"]')
+      && document.querySelector('.drill-turn')
+      && document.body.innerText.indexOf('180°') !== -1;
+  });
+  const reloaded = await page.evaluate(function () {
+    var move = document.querySelector('.drill-move[aria-label="Shuffle"]');
+    var chip = document.querySelector('.drill-turn');
+    var chips = document.querySelectorAll('.drill-turn');
+    var text = '';
+    var i;
+    for (i = 0; i < chips.length; i++) {
+      if (chips[i].textContent.indexOf('180') !== -1) text = chips[i].textContent.replace(/\s+/g, ' ').trim();
+    }
+    return { shuffle: !!move, chip: text };
+  });
+  assert.strictEqual(reloaded.shuffle, true);
+  assert.ok(reloaded.chip.indexOf('180') !== -1, reloaded.chip);
+  await page.screenshot({ path: path.join(OUT, 'reload-after.png') });
+  await page.evaluate(function () { location.hash = '#/workouts'; });
+  await page.waitForSelector('#feedback-open:not([hidden])');
+  await page.evaluate(function () {
     var full = document.getElementById('fullscreen-btn');
     full.hidden = false;
   });

@@ -1208,7 +1208,7 @@ button#feedback-open:active,button#feedback-open.is-on{color:#fff}
 body:has(#profile-sheet) button#feedback-open{z-index:80}
 body:has(#profile-sheet) .fb-sheet{z-index:90}
 button#feedback-open[hidden]{display:none !important}
-button#feedback-open svg{display:block;width:24px;height:24px}
+button#feedback-open svg{display:block;width:20px;height:20px}
 .fb-sheet{position:fixed;inset:0;z-index:45;background:rgba(17,24,39,.45);display:flex;align-items:flex-start;justify-content:center;padding-top:52px;overscroll-behavior-y:contain}
 .fb-card{background:#fff;color:var(--ink);width:min(640px,100%);max-height:min(88vh,680px);overflow:auto;border-radius:0 0 6px 6px;padding:12px 24px 16px;box-shadow:0 16px 40px rgba(0,0,0,.24);overscroll-behavior-y:contain}
 .fb-title-row{display:flex;align-items:center;justify-content:space-between;gap:8px}

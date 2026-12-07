@@ -240,7 +240,7 @@
       var seg = list[i];
       var turn = i === 0 ? { degrees: 0, side: null } : sides[i - 1];
       if (!turn || turn.degrees == null) return null;
-      out.push({
+      var saved = {
         from: seg.from,
         to: seg.to,
         distance: seg.distance,
@@ -248,7 +248,10 @@
         angle: turn.degrees,
         side: turn.side,
         event: seg.event || ''
-      });
+      };
+      if (seg.move === 'sprint' || seg.move === 'shuffle' || seg.move === 'backpedal') saved.move = seg.move;
+      if (seg.turn === 'auto' || seg.turn === 'left' || seg.turn === 'right' || seg.turn === 'back') saved.turn = seg.turn;
+      out.push(saved);
     }
     return out;
   }
