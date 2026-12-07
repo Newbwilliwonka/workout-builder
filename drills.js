@@ -403,7 +403,7 @@
     var edge = 8;
     var blocks = [
       { x0: w - 8 - 76 - 4, y0: 0, x1: w, y1: 8 + 44 + 4, east: true, north: true },
-      { x0: 0, y0: h - 8 - 44 - 4, x1: 8 + 44 + 4, y1: h, west: true, south: true },
+      { x0: 0, y0: h - 8 - 44 - 4, x1: 8 + (reducedMotion() ? 132 : 44) + 4, y1: h, west: true, south: true },
       { x0: w - 100, y0: h - 28, x1: w, y1: h, east: true, south: true }
     ];
     var bar = scaleBarBox(w, px);
@@ -431,11 +431,9 @@
       dirx = next.x - base.x;
       diry = next.y - base.y;
     }
-    // Screen y grows downward. A point below an eastbound leg is the
-    // athlete's side when the cone stays on the left.
-    var cross = dirx * (sy - base.y) - diry * (sx - base.x);
-    if (cross === 0) return draft.start;
-    return cross > 0 ? 'left' : 'right';
+    var picked = math().sideOfRun(dirx, diry, sx - base.x, sy - base.y);
+    if (!picked) return draft.start;
+    return picked;
   }
   function hitCone(sx, sy) {
     var best = null;
@@ -801,6 +799,8 @@
   }
   function stopPlay() {
     playing = false;
+    if (playWait) clearTimeout(playWait);
+    playWait = 0;
     if (playRaf) cancelAnimationFrame(playRaf);
     playRaf = 0;
     dotLap = -1;
@@ -874,10 +874,16 @@
   }
   function paintAngles() {
     var turns = currentTurns();
-    turns.forEach(function (turn, i) {
+    var i;
+    for (i = 0; i < turns.length; i++) {
       var el = document.getElementById('drill-angle-' + i);
-      if (el) el.textContent = angleText(i, turn);
-    });
+      if (!el) continue;
+      var text = angleText(i + 1, turns[i + 1]);
+      var label = el.querySelector('span');
+      if (label) label.textContent = text;
+      else el.textContent = text;
+      el.setAttribute('aria-label', 'Turn ' + text);
+    }
   }
 
   function toolIcon(kind) {
@@ -1170,7 +1176,7 @@
     if (Math.hypot(p.x - active.x, p.y - active.y) >= 8) active.moved = true;
     if (!active.moved) return;
     if (active.kind === 'cone') moveCone(active.coneN, p.x, p.y);
-    else if (active.kind === 'start') {
+    else if (active.kind === 'start' || active.kind === 'finish') {
       draft.start = sideFromPoint(p.x, p.y);
       draw();
       paintAngles();
@@ -1313,7 +1319,9 @@
       var c1 = draft.cones[0];
       if (c1 && draft.cones.length > 1) {
         draft.cones.forEach(function (cone) {
-          cone.x = Math.round((2 * c1.x - cone.x) * 1000000) / 1000000;
+          var spot = clampToField(2 * c1.x - cone.x, cone.y);
+          cone.x = spot.x;
+          cone.y = spot.y;
         });
       }
       draft.start = draft.start === 'left' ? 'right' : 'left';
@@ -1582,10 +1590,22 @@
       startFlag: startMark ? {
         x: startMark.x,
         y: startMark.y,
+        ax: startMark.ax,
+        ay: startMark.ay,
         pennant: startMark.pennant,
         side: startMark.side,
         square: startMark.square,
         kind: startMark.kind
+      } : null,
+      finishFlag: runPlan && runPlan.finishFlag ? {
+        x: runPlan.finishFlag.x,
+        y: runPlan.finishFlag.y,
+        ax: runPlan.finishFlag.ax,
+        ay: runPlan.finishFlag.ay,
+        pennant: runPlan.finishFlag.pennant,
+        side: runPlan.finishFlag.side,
+        square: runPlan.finishFlag.square,
+        kind: runPlan.finishFlag.kind
       } : null,
       anchors: (draft.cones || []).map(function (cone) {
         var at = cam ? yardToScreen(cone.x, cone.y) : { x: 0, y: 0 };

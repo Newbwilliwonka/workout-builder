@@ -882,6 +882,40 @@ async function tapYard(page, x, y) {
   await page.evaluate(function () { window.scrollTo(0, 0); });
   await page.screenshot({ path: path.join(OUT, 'shuttle-flags-finish-full-390.png'), fullPage: true });
   await page.evaluate(function () { WBDrills.showDot('start'); });
+  await page.evaluate(function () {
+    document.getElementById('drill-canvas').scrollIntoView({ block: 'center' });
+  });
+  const slip = await page.evaluate(function () {
+    var snap = WBDrills.snapshot();
+    var canvas = document.getElementById('drill-canvas').getBoundingClientRect();
+    var box = WBDrillMath.flagHitBox(snap.finishFlag);
+    var cone = snap.anchors.filter(function (a) { return a.n === 1; })[0];
+    var next = snap.anchors.filter(function (a) { return a.n === 2; })[0];
+    var dirx = next.x - cone.x;
+    var diry = next.y - cone.y;
+    var len = Math.hypot(dirx, diry) || 1;
+    dirx /= len;
+    diry /= len;
+    var ox = snap.start === 'right' ? diry : -diry;
+    var oy = snap.start === 'right' ? -dirx : dirx;
+    var dest = { x: cone.x + ox * 48, y: cone.y + oy * 48 };
+    return {
+      fromX: canvas.left + (box.left + box.right) / 2,
+      fromY: canvas.top + (box.top + box.bottom) / 2,
+      toX: canvas.left + dest.x,
+      toY: canvas.top + dest.y,
+      before: snap.start,
+      expect: WBDrillMath.sideOfRun(dirx, diry, dest.x - cone.x, dest.y - cone.y)
+    };
+  });
+  assert.notStrictEqual(slip.expect, slip.before, 'finish-flag drag aims at the other side');
+  await page.mouse.move(slip.fromX, slip.fromY);
+  await page.mouse.down();
+  await page.mouse.move(slip.toX, slip.toY, { steps: 6 });
+  await page.mouse.up();
+  assert.strictEqual(await page.evaluate(function () { return WBDrills.snapshot().start; }), slip.expect, 'dragging the finish flag sets the start side');
+  const chip = await page.$eval('#drill-angle-0', function (el) { return el.innerHTML; });
+  assert.ok(chip.indexOf('<svg') !== -1, 'turn chip keeps its icon');
   await page.evaluate(function () { location.hash = '#/workouts'; });
   await page.waitForSelector('#feedback-open:not([hidden])');
   await page.evaluate(function () {

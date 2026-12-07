@@ -389,6 +389,13 @@
   function startPerp(dir, side) {
     return side === 'left' ? leftPerp(dir) : rightPerp(dir);
   }
+  // Screen y grows downward. Positive cross is the runner's right, the same
+  // side startPerp uses for a 'right' start (below an eastbound leg).
+  function sideOfRun(dirx, diry, dx, dy) {
+    var cross = dirx * dy - diry * dx;
+    if (!cross) return '';
+    return cross > 0 ? 'right' : 'left';
+  }
   // A -> B -> C. Same cone coming back is a there-and-back. A different
   // cone is a weave. A straight line is neither.
   function routeCorner(a, b, c) {
@@ -1124,6 +1131,7 @@
     scale: scale,
     toPixels: toPixels,
     turnSides: turnSides,
+    sideOfRun: sideOfRun,
     startFromSegments: startFromSegments,
     editedName: editedName,
     annotateSegments: annotateSegments,
