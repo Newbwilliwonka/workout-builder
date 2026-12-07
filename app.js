@@ -1,9 +1,9 @@
-/* Coach Trainer App. Hash routes: #/ (signed-out landing; signed-in default is Account)  |  #/signin  |  #/join  |  #/forgot  |  #/reset  |  #/subscriptions  |  #/workouts  |  #/w/<id>  |  #/w/<id>/ex/<exId or new>  |  #/play/<id>  |  #/view/<id>  |  #/programs  |  #/tracking  |  #/tracking/client/<id>  |  #/tracking/dashboard  |  #/tracking/dashboard/client/<id>  |  #/tracking/dashboard/share/<id>  |  #/history  |  #/history/<key>  |  #/history/session/<id>  |  #/history/client/<id>/<key>  |  #/history/client/<id>/session/<id>  |  #/messages  |  #/messages/<id>  |  #/hub  |  #/hub/new  |  #/hub/<id>  |  #/hub/find  |  #/hub/requests  |  #/circuits  |  #/circuits/new  |  #/circuits/<id>  |  #/circuits/<id>/run  |  #/drills/<id>/setup  |  #/drills/<id>/view  |  #/drills/<id>/run  |  #/send  |  #/received  |  #/account  |  #/account/settings  |  #/account/client/<id>  |  #/admin
+/* Coach Trainer App. Hash routes: #/ (signed-out landing; signed-in default is Account)  |  #/signin  |  #/join  |  #/forgot  |  #/reset  |  #/subscriptions  |  #/workouts  |  #/w/<id>  |  #/w/<id>/ex/<exId or new>  |  #/play/<id>  |  #/view/<id>  |  #/programs  |  #/tracking  |  #/tracking/client/<id>  |  #/tracking/dashboard  |  #/tracking/dashboard/client/<id>  |  #/tracking/dashboard/share/<id>  |  #/history  |  #/history/<key>  |  #/history/session/<id>  |  #/history/client/<id>/<key>  |  #/history/client/<id>/session/<id>  |  #/messages  |  #/messages/<id>  |  #/hub  |  #/hub/new  |  #/hub/<id>  |  #/hub/find  |  #/hub/requests  |  #/circuits  |  #/circuits/new  |  #/circuits/<id>  |  #/circuits/<id>/run  |  #/drills/new  |  #/drills/<id>/setup  |  #/drills/<id>/view  |  #/drills/<id>/run  |  #/send  |  #/received  |  #/account  |  #/account/settings  |  #/account/client/<id>  |  #/admin
    A signed-out visit with no hash shows the public landing page. A signed-in visit with no hash, #, or #/ opens Account. */
 (function () {
   'use strict';
   var M = window.WB, app = document.getElementById('app'), titleEl = document.getElementById('title'), backBtn = document.getElementById('back');
-  var data = M.load(localStorage), selected = {}, draft = null, cardioSsNote = false;
+  var data = M.load(localStorage), selected = {}, draft = null;
 
   var signingOut = false;
   function persist() {
@@ -619,11 +619,19 @@
     var ent = window.WBMembership && WBMembership.entitlements(profile);
     return !!(ent && ent.active && ent.tier && ent.tier.id === 'master_trainer');
   }
+  function trainerPlanHtml() {
+    return '<div id="level-note" role="dialog" aria-label="Your plan">' +
+      '<h2 class="plan-note-title">Your plan: Trainer</h2>' +
+      '<p class="plan-note-copy">Upgrade to Master Trainer to unlock the tools marked Master Trainer below.</p>' +
+      '<div class="plan-note-actions"><button class="pri" type="button" id="level-upgrade">Upgrade</button>' +
+      '<button type="button" id="level-dismiss">Not now</button></div></div>';
+  }
   function levelNoteHtml(profile) {
     var tier = levelTier(profile);
+    if (tier && tier.id === 'trainer' && onWorkoutList()) return trainerPlanHtml();
     var name = tier ? tier.name : 'Your plan';
     var lines = tier && tier.available ? tier.available : [];
-    var h = '<div class="card" id="level-note" role="dialog" aria-label="Your plan">';
+    var h = '<div id="level-note" role="dialog" aria-label="Your plan">';
     h += '<div class="name">' + esc(name) + '</div>';
     h += '<p class="mute">Your plan can:</p>';
     lines.forEach(function (line) { h += '<p class="mute">' + esc(line) + '</p>'; });
@@ -636,6 +644,7 @@
     titleEl.textContent = 'Your plan';
     backBtn.hidden = false;
     app.innerHTML = levelNoteHtml(profile);
+    syncFieldPage();
     app.onclick = function (e) {
       if (e.target.closest('#level-upgrade')) return go('#/subscriptions');
       if (e.target.closest('#level-dismiss')) return goWorkouts();
@@ -2072,7 +2081,7 @@
         }
         if (page === 'drills') {
           if (!circuitsAllowed(profile)) return renderLevelNote(profile);
-          return openDrillPlaceholder();
+          return openDrillScreen();
         }
         if (page === 'send') {
           if (!levelCan(profile, 'send')) return renderLevelNote(profile);
@@ -2673,6 +2682,15 @@
     syncHeaderSignOut();
     if (!noteNavSection()) refreshNavBadges();
     if (window.WBFeedback) WBFeedback.sync({ signedIn: !!signedInNow });
+    syncFieldPage();
+  }
+  function syncFieldPage() {
+    var page = hashPage();
+    var playing = document.body.classList.contains('playing');
+    var bare = document.documentElement.classList.contains('wb-bare') || accessWaitOn;
+    var setup = !!document.querySelector('#drill-setup.ex-form');
+    var on = !playing && !bare && (page === 'workouts' || (page === 'drills' && setup));
+    document.body.classList.toggle('field-page', on);
   }
   function signedInCircuitId() {
     if (!window.WBAuth || !WBAuth.session) return Promise.resolve('');
@@ -2859,6 +2877,7 @@
     if (window.WBSharing) shareState = WBSharing.initialState();
     if (window.WBPlayer && WBPlayer.unmount) WBPlayer.unmount();
     if (window.WBCircuits && WBCircuits.stop) WBCircuits.stop();
+    if (window.WBDrills && WBDrills.stop) WBDrills.stop();
     if (window.WBCircuitSession && WBCircuitSession.stop) WBCircuitSession.stop();
     if (window.WBPreview && WBPreview.unmount) WBPreview.unmount();
     syncHeaderSignOut();
@@ -6878,7 +6897,14 @@
     } else if (page === 'tracking' || page === 'history') addFiles(files, TRACK_FILES);
     else if (page === 'programs' || page === 'preview') addFiles(files, PREVIEW_FILES);
     else if (page === 'circuits') addFiles(files, CIRCUIT_FILES);
-    else if (page === 'drills' || page === 'workouts' || page === 'w' || page === 'play' || page === 'view' || page === 'send' || page === 'received') {
+    else if (page === 'drills') {
+      var drillBits = hashBody().split('/');
+      if (drillBits[1] === 'new' || drillBits[2] === 'setup') {
+        addFiles(files, ['drill-math.js', 'drills.js']);
+        addFiles(styles, ['drills.css']);
+      }
+    }
+    else if (page === 'workouts' || page === 'w' || page === 'play' || page === 'view' || page === 'send' || page === 'received') {
       addFiles(files, WORKOUT_FILES);
       if (page === 'view') addFiles(files, PREVIEW_FILES);
     }
@@ -6927,8 +6953,10 @@
     window.WBSends && WBSends.stop();
     window.WBCircuitSession && WBCircuitSession.stop();
     window.WBCircuits && WBCircuits.stop();
+    window.WBDrills && WBDrills.stop();
     window.WBPreview && WBPreview.unmount();
     document.body.classList.remove('playing');
+    syncFieldPage();
     var need = pageNeeds();
     if (!assetsReady(need)) {
       var waitToken = token;
@@ -8146,6 +8174,87 @@
     var cones = row && row.data && row.data.cones;
     return Array.isArray(cones) ? cones.length : 0;
   }
+  function drillYards(row) {
+    var segs = row && row.data && row.data.segments;
+    if (!segs || !segs.length) return null;
+    var sum = 0;
+    var any = false;
+    segs.forEach(function (seg) {
+      var n = Number(seg && seg.distance);
+      if (!(n > 0)) return;
+      var unit = seg.distanceUnit === 'ft' || seg.distanceUnit === 'm' || seg.distanceUnit === 'yd'
+        ? seg.distanceUnit
+        : (row.unit === 'metric' ? 'm' : 'yd');
+      sum += unit === 'yd' ? n : (unit === 'ft' ? n / 3 : n / 0.9144);
+      any = true;
+    });
+    return any ? sum : null;
+  }
+  function drillMeta(row) {
+    var n = coneCount(row);
+    var text = n + ' cone' + (n === 1 ? '' : 's');
+    var yards = drillYards(row);
+    if (yards == null) return text;
+    var metric = row && row.unit === 'metric';
+    var shown = Math.round(metric ? yards * 0.9144 : yards);
+    return text + ', ' + shown + ' ' + (metric ? 'm' : 'yd');
+  }
+  function drillThumb(row) {
+    var cones = (row && row.data && row.data.cones) || [];
+    var segs = (row && row.data && row.data.segments) || [];
+    var w = 76;
+    var h = 48;
+    var pad = 8;
+    var spots = [];
+    cones.forEach(function (cone) {
+      if (!cone || typeof cone.x !== 'number' || typeof cone.y !== 'number') return;
+      spots.push(cone);
+    });
+    var bg = '<rect width="76" height="48" rx="4" fill="#1e2937"/>';
+    if (!spots.length) {
+      return '<svg class="drill-thumb" viewBox="0 0 76 48" width="76" height="48" aria-hidden="true">' + bg + '</svg>';
+    }
+    var minX = Infinity;
+    var maxX = -Infinity;
+    var minY = Infinity;
+    var maxY = -Infinity;
+    spots.forEach(function (cone) {
+      minX = Math.min(minX, cone.x);
+      maxX = Math.max(maxX, cone.x);
+      minY = Math.min(minY, cone.y);
+      maxY = Math.max(maxY, cone.y);
+    });
+    var sx = Math.max(maxX - minX, 1);
+    var sy = Math.max(maxY - minY, 1);
+    var scale = Math.min((w - pad * 2) / sx, (h - pad * 2) / sy);
+    function px(cone) {
+      return {
+        x: pad + (cone.x - minX) * scale,
+        y: h - pad - (cone.y - minY) * scale
+      };
+    }
+    var byN = {};
+    spots.forEach(function (cone) { byN[cone.n] = cone; });
+    var d = '';
+    if (segs.length && byN[segs[0].from]) {
+      var p0 = px(byN[segs[0].from]);
+      d = 'M' + p0.x.toFixed(1) + ' ' + (p0.y - 4).toFixed(1);
+      segs.forEach(function (seg) {
+        var cone = byN[seg.to];
+        if (!cone) return;
+        var p = px(cone);
+        d += 'L' + p.x.toFixed(1) + ' ' + (p.y - 4).toFixed(1);
+      });
+    }
+    var marks = '';
+    spots.forEach(function (cone) {
+      var p = px(cone);
+      marks += '<path fill="#ea580c" d="M' + p.x.toFixed(1) + ' ' + (p.y - 4).toFixed(1) + 'l3.2 5.2h-6.4z"/>';
+    });
+    return '<svg class="drill-thumb" viewBox="0 0 76 48" width="76" height="48" aria-hidden="true">' + bg +
+      (d ? '<path d="' + d + '" fill="none" stroke="#60a5fa" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>' : '') +
+      marks + '</svg>';
+  }
   function drillById(id) {
     var found = null;
     (drillRows || []).forEach(function (row) {
@@ -8270,19 +8379,27 @@
     var h = '';
     var nW = drillRows.length;
     var busy = drillLock ? ' disabled' : '';
+    var upIco = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M6 14l6-6 6 6"/></svg>';
+    var downIco = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M6 10l6 6 6-6"/></svg>';
     drillRows.forEach(function (row, wi) {
       if (!row) return;
       var n = coneCount(row);
       var id = esc(row.id);
-      h += '<div class="card">';
-      h += '<div class="name" data-a="drill-open" data-id="' + id + '" style="cursor:pointer">' + esc(row.name || 'Drill') + '</div>' +
-        '<div class="mute">' + n + ' cone' + (n === 1 ? '' : 's') + '</div><div class="actions">';
-      h += '<button class="sm" data-a="drill-up" data-id="' + id + '" aria-label="Move up"' + (busy || wi === 0 ? ' disabled' : '') + '>▲</button>' +
-        '<button class="sm" data-a="drill-down" data-id="' + id + '" aria-label="Move down"' + (busy || wi === nW - 1 ? ' disabled' : '') + '>▼</button>';
-      h += '<button class="pri sm" data-a="drill-open" data-id="' + id + '"' + busy + '>Edit</button>';
-      h += '<button class="sm" data-a="drill-view" data-id="' + id + '"' + (busy || !n ? ' disabled' : '') + '>View</button>' +
-        '<button class="sm" data-a="drill-run" data-id="' + id + '"' + (busy || !n ? ' disabled' : '') + '>Run</button>';
-      h += '<button class="sm danger" data-a="drill-del" data-id="' + id + '"' + busy + '>Delete</button>';
+      h += '<div class="saved-row drill-row">';
+      h += '<div class="saved-row-main drill-row-main">';
+      h += drillThumb(row);
+      h += '<div class="saved-row-copy drill-row-copy"><div class="name" data-a="drill-open" data-id="' + id + '">' + esc(row.name || 'Drill') + '</div>';
+      h += '<div class="saved-meta drill-meta">' + esc(drillMeta(row)) + '</div></div>';
+      h += '<div class="saved-move drill-move">';
+      h += '<button type="button" data-a="drill-up" data-id="' + id + '" aria-label="Move up"' + (busy || wi === 0 ? ' disabled' : '') + '>' + upIco + '</button>';
+      h += '<button type="button" data-a="drill-down" data-id="' + id + '" aria-label="Move down"' + (busy || wi === nW - 1 ? ' disabled' : '') + '>' + downIco + '</button>';
+      h += '</div></div>';
+      h += '<div class="saved-row-actions drill-row-actions">';
+      h += '<div class="seg sq saved-seg drill-seg" role="group" aria-label="' + esc(row.name || 'Drill') + '">';
+      h += '<button type="button" class="on" data-a="drill-open" data-id="' + id + '"' + busy + '>Edit</button>';
+      h += '<button type="button" data-a="drill-view" data-id="' + id + '"' + (busy || !n ? ' disabled' : '') + '>View</button>';
+      h += '<button type="button" data-a="drill-run" data-id="' + id + '"' + (busy || !n ? ' disabled' : '') + '>Run</button></div>';
+      h += '<button type="button" class="saved-del drill-del" data-a="drill-del" data-id="' + id + '"' + busy + '>Delete</button>';
       h += '</div></div>';
     });
     return h;
@@ -8301,7 +8418,58 @@
     if (!id) return;
     go('#/drills/' + encodeURIComponent(id) + '/' + mode);
   }
-  // Edit opens Setup with the drill id. View and Run use the same placeholder until Setup lands.
+  function rememberDrill(row) {
+    if (!row || !row.id) return;
+    var next = (drillRows || []).filter(function (item) { return item && String(item.id) !== String(row.id); });
+    next.push(row);
+    drillRows = sortDrillRows(next);
+  }
+  // Edit opens Setup. View and Run stay on the placeholder until those screens land.
+  function openDrillScreen() {
+    var parts = hashBody().split('/');
+    var id = '';
+    try { id = decodeURIComponent(parts[1] || ''); } catch (e) { id = parts[1] || ''; }
+    var creating = id === 'new';
+    var mode = creating ? 'setup' : (parts[2] || '');
+    if (!creating && (!id || (mode !== 'setup' && mode !== 'view' && mode !== 'run'))) return goWorkouts();
+    if (!creating && mode !== 'setup') return openDrillPlaceholder();
+    backBtn.hidden = false;
+    app.onclick = null;
+    app.oninput = null;
+    app.onchange = null;
+    if (!window.WBDrills) {
+      titleEl.textContent = creating ? 'New drill' : 'Drill';
+      app.innerHTML = '<p class="mute" id="drill-setup" data-drill-mode="setup">Drill setup is not available yet.</p>';
+      syncChrome();
+      return;
+    }
+    WBDrills.mount({
+      app: app,
+      titleEl: titleEl,
+      go: go,
+      toast: toast,
+      row: creating ? null : drillById(id),
+      id: creating ? '' : id,
+      saveDrill: function (payload) {
+        if (!window.WBAuth || !WBAuth.saveDrill) return Promise.reject(new Error('Saved drills are not available yet.'));
+        return WBAuth.saveDrill(payload);
+      },
+      onSaved: function (saved) {
+        rememberDrill(saved);
+        var next = '#/drills/' + encodeURIComponent(saved.id) + '/setup';
+        // The same hash does not fire hashchange, so an update would leave
+        // the saving overlay up and skip the redraw.
+        if (location.hash === next) return openDrillScreen();
+        go(next);
+      },
+      loadDrill: function (drillId) {
+        var known = drillById(drillId);
+        if (known) return Promise.resolve(known);
+        return readDrills().then(function () { return drillById(drillId) || null; });
+      }
+    });
+    syncChrome();
+  }
   function openDrillPlaceholder() {
     var parts = hashBody().split('/');
     var id = '';
@@ -8378,35 +8546,43 @@
       (trainerHome ? homeLink('speed-skills-open', 'speed-skills', runIco, 'Speed Skills', 'Master Trainer') : '') +
       '</div>' +
       '<div class="home-links" id="home-actions">' +
-      homeLink('new-workout', 'new', plusIco, 'New workout') +
+      '<div class="home-bundle">' + homeLink('new-workout', 'new', plusIco, 'New workout') + '</div>' +
+      '<div class="home-bundle-rest">' +
       homeLink('calendar-open', 'programs', calIco, 'Calendar') +
       (trainerHome ? homeLink('send-nav', 'send', sendIco, 'Send workouts') : '') +
-      '</div>';
+      '</div></div>';
     var statusLine = libraryStatusHtml();
     if (statusLine) h += statusLine;
     h += '<div class="sec" id="saved-workouts-label">Saved workouts</div>';
+    h += '<div id="saved-workouts">';
     if (!data.workouts.length) h += '<div class="empty">No workouts yet.<br>Tap “New workout” to build one.</div>';
+    var upIco = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M6 14l6-6 6 6"/></svg>';
+    var downIco = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M6 10l6 6 6-6"/></svg>';
+    var bellIco = '<svg class="saved-thumb" viewBox="0 0 76 48" width="76" height="48" aria-hidden="true"><rect width="76" height="48" rx="4" fill="#1e2937"/><g fill="none" stroke="#93c5fd" stroke-width="2.2" stroke-linecap="round"><path d="M24 24h28"/><path d="M24 18v12M28 16v16M48 18v12M52 16v16"/></g></svg>';
     data.workouts.forEach(function (w, wi) {
       if (!w) return;
       var n = M.withoutStopwatch(w).items.length, nW = data.workouts.length;
       var locked = copyLocked(w);
-      h += '<div class="card">';
-      h += '<div class="name" data-a="open" data-id="' + w.id + '" style="cursor:pointer">' + esc(w.name) + '</div>' +
-        '<div class="mute">' + n + ' exercise' + (n === 1 ? '' : 's') +
-        (w.sourceTrainerId ? (locked ? ' · You can run it' : ' · You can edit it') : '') + '</div><div class="actions">';
       var canEditCard = !locked && (!!(w && w.sourceTrainerId) || levelCan(cachedProfile, 'open'));
+      h += '<div class="saved-row">';
+      h += '<div class="saved-row-main">' + bellIco;
+      h += '<div class="saved-row-copy"><div class="name" data-a="open" data-id="' + w.id + '">' + esc(w.name) + '</div>';
+      h += '<div class="saved-meta">' + n + ' exercise' + (n === 1 ? '' : 's') +
+        (w.sourceTrainerId ? (locked ? ' · You can run it' : ' · You can edit it') : '') + '</div></div>';
       if (!locked) {
-        h += '<button class="sm" data-a="wup" data-id="' + w.id + '" aria-label="Move up"' + (wi === 0 ? ' disabled' : '') + '>▲</button>' +
-          '<button class="sm" data-a="wdown" data-id="' + w.id + '" aria-label="Move down"' + (wi === nW - 1 ? ' disabled' : '') + '>▼</button>';
+        h += '<div class="saved-move">';
+        h += '<button type="button" data-a="wup" data-id="' + w.id + '" aria-label="Move up"' + (wi === 0 ? ' disabled' : '') + '>' + upIco + '</button>';
+        h += '<button type="button" data-a="wdown" data-id="' + w.id + '" aria-label="Move down"' + (wi === nW - 1 ? ' disabled' : '') + '>' + downIco + '</button>';
+        h += '</div>';
       }
-      if (canEditCard) h += '<button class="pri sm" data-a="open" data-id="' + w.id + '">Edit</button>';
-      h += '<button class="sm" data-a="view" data-id="' + w.id + '"' + (n ? '' : ' disabled') + '>View</button>' +
-        '<button class="sm" data-a="run" data-id="' + w.id + '"' + (n ? '' : ' disabled') + '>Run</button>';
-      if (!locked) {
-        h += '<button class="sm danger" data-a="del" data-id="' + w.id + '">Delete</button>';
-      }
+      h += '</div><div class="saved-row-actions"><div class="seg sq saved-seg" role="group" aria-label="' + esc(w.name) + '">';
+      if (canEditCard) h += '<button type="button" class="on" data-a="open" data-id="' + w.id + '">Edit</button>';
+      h += '<button type="button" data-a="view" data-id="' + w.id + '"' + (n ? '' : ' disabled') + '>View</button>';
+      h += '<button type="button" data-a="run" data-id="' + w.id + '"' + (n ? '' : ' disabled') + '>Run</button></div>';
+      if (!locked) h += '<button type="button" class="saved-del" data-a="del" data-id="' + w.id + '">Delete</button>';
       h += '</div></div>';
     });
+    h += '</div>';
     if (drillsOn) {
       h += '<div class="sec" id="saved-drills-label">Saved drills</div>';
       h += drillListHtml();
@@ -8451,8 +8627,7 @@
           levelNoteOn = true;
           return renderList();
         }
-        toast('Speed Skills — Coming soon');
-        return;
+        return go('#/drills/new');
       }
       if (a === 'send') {
         if (!levelCan(cachedProfile, 'send')) { levelNoteOn = true; return renderList(); }
@@ -8512,8 +8687,8 @@
 
   // ---------- Workout detail ----------
   function exCard(w, it, i, n, inGroup) {
-    return '<div class="card"><div class="row">' +
-      '<input type="checkbox" class="sel" data-sel="' + it.id + '"' + (selected[it.id] ? ' checked' : '') + ' aria-label="Select for superset">' +
+    var pick = it.mode === 'cardio' ? '' : '<input type="checkbox" class="sel" data-sel="' + it.id + '"' + (selected[it.id] ? ' checked' : '') + ' aria-label="Select for superset">';
+    return '<div class="card"><div class="row">' + pick +
       '<div class="grow"><div class="name">' + esc(it.name) + '</div><div class="mute">' + esc(M.summarize(it)) + '</div>' +
       (it.notes ? '<div class="mute" style="font-style:italic">' + esc(it.notes) + '</div>' : '') + '</div></div>' +
       '<div class="actions">' +
@@ -8576,11 +8751,10 @@
       });
     }
     var view = M.withoutStopwatch(w);
-    Object.keys(selected).forEach(function (k) { if (!view.items.some(function (x) { return x.id === k; })) delete selected[k]; });
+    Object.keys(selected).forEach(function (k) { if (!view.items.some(function (x) { return x.id === k && x.mode !== 'cardio'; })) delete selected[k]; });
     var bl = M.blocks(view), h = copyNote(w), chain = '<svg class="chain-ico" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M17 7h-4v2h4a3 3 0 010 6h-4v2h4a5 5 0 000-10zm-6 8H7a3 3 0 010-6h4V7H7a5 5 0 000 10h4v-2zm-3-4h8v2H8v-2z"/></svg>';
     if (!view.items.length) h += '<div class="empty">No exercises yet.<br>Tap “+ Exercise” below.</div>';
     else h += '<p class="mute">Tick 2 or more exercises, then tap “Link superset”.</p>';
-    if (cardioSsNote) h += '<div class="warn" role="status">Cardio is not available in supersets right now</div>';
     bl.forEach(function (b, bi) {
       if (b.groupId) {
         h += '<div class="ss"><div class="ss-head"><span class="grow">' + chain + ' Superset · ' + b.items.length + ' exercises</span>' +
@@ -8617,11 +8791,10 @@
       else if (a === 'link') {
         var ids = Object.keys(selected);
         try {
-          M.linkSuperset(w, ids); selected = {}; cardioSsNote = false;
+          M.linkSuperset(w, ids); selected = {};
           toast('Superset linked — only the final rest period will function in each set');
         } catch (err) {
           if (!err || err.message !== 'Cardio is not available in supersets right now') throw err;
-          cardioSsNote = true;
         }
       }
       else if (a === 'delex') {
@@ -9268,8 +9441,9 @@
     var ssBlock = d.groupId ? M.blocks(M.withoutStopwatch(w)).filter(function (b) { return b.groupId === d.groupId; })[0] : null;
     var ssNonFinal = !!(ssBlock && ssBlock.items[ssBlock.items.length - 1].id !== d.id);
     titleEl.textContent = isNew ? 'New exercise' : 'Edit exercise'; backBtn.hidden = false;
+    var modeChoices = [['reps', 'Reps'], ['intervals', 'Intervals'], ['timer', 'Timer']];
+    if (!d.groupId) modeChoices.push(['cardio', 'Cardio']);
     var h = '<div class="ex-form">' +
-      (d.ssCardioNote ? '<div class="warn" role="status">Cardio is not available in supersets right now</div>' : '') +
       (ssBlock && d.mode !== 'cardio' ? '<div class="warn" role="status">Only the final rest period will function in each set of a superset</div>' : '') +
       seg('source', [['custom', 'Enter manually'], ['library', 'Exercise library']], d.source || 'custom', 'sq') +
       (d.source === 'library' ? libraryBar(d) : '') +
@@ -9277,7 +9451,7 @@
       (d.source === 'library' ? '' : ' role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="name-suggest"') + '>' +
       (d.source === 'library' ? '' : '<div id="name-suggest" class="name-suggest" role="listbox" aria-label="Saved exercise names" hidden></div>') +
       (d.source === 'library' && d.libraryId ? '<p class="mute">Library demo is attached.</p>' : '') +
-      '<label>Mode</label>' + seg('mode', [['reps', 'Reps'], ['intervals', 'Intervals'], ['timer', 'Timer'], ['cardio', 'Cardio']], d.mode, 'sq');
+      '<label>Mode</label>' + seg('mode', modeChoices, d.mode, 'sq');
     function col(label, control) {
       return '<div class="ex-col"><label>' + label + '</label>' + control + '</div>';
     }
@@ -9421,8 +9595,7 @@
         }
         if (k === 'repsType') { var cc = d.cfg[d.mode]; cc.repsType = d.mode !== 'reps' && cc.repsType === s.dataset.v ? null : s.dataset.v; }
         else if (k === 'paceUnit' || k === 'levelKind') d.cfg.cardio[k] = s.dataset.v;
-        else if (k === 'mode' && s.dataset.v === 'cardio' && d.groupId) d.ssCardioNote = true;
-        else { if (k === 'mode') d.ssCardioNote = false; d[k] = s.dataset.v; }
+        else d[k] = s.dataset.v;
         return renderEditor(w, exId);
       }
       var b = e.target.closest('[data-a]'); if (!b) return;

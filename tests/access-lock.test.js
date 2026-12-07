@@ -174,9 +174,9 @@ const chosen = { membership: 'none', intended_plan: 'enthusiast' };
   assert.strictEqual(await allowed.$eval('.name', e => e.textContent), 'Hidden workout');
   assert.strictEqual(await allowed.$('#programs-open'), null);
   assert.ok((await allowed.$eval('#nav-links', function (el) { return el.innerText; })).indexOf('Programs') === -1);
-  assert.deepStrictEqual(await allowed.$eval('#calendar-open', function (el) {
-    var label = el.querySelector('.home-tile-label');
-    var ids = Array.prototype.map.call(el.parentElement.querySelectorAll('button'), function (b) { return b.id; });
+  assert.deepStrictEqual(await allowed.$eval('#home-actions', function (el) {
+    var label = document.querySelector('#calendar-open .home-tile-label');
+    var ids = Array.prototype.map.call(el.querySelectorAll('button'), function (b) { return b.id; });
     return { text: label ? label.textContent : '', ids: ids };
   }), {
     text: 'Calendar',

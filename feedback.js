@@ -77,17 +77,16 @@
     var btn = button();
     if (!btn) return;
     if (sheet && currentHash() !== openHash) closeSheet();
-    var show = signedIn && !coversControls() && !sheet;
-    if (sheet && (!signedIn || coversControls())) closeSheet();
-    show = signedIn && !coversControls() && !sheet;
-    btn.hidden = !show;
+    if (sheet && !signedIn) closeSheet();
+    btn.hidden = !signedIn;
+    btn.classList.toggle('is-on', !!sheet);
   }
   function grabHtml() {
     if (root.WBSheetDrag && root.WBSheetDrag.grabHtml) return root.WBSheetDrag.grabHtml();
     return '<div class="pv-grab" data-sheet-grab="1" role="button" aria-label="Close"></div>';
   }
   function formHtml(page) {
-    return '<h2 id="fb-title">Send feedback</h2>' +
+    return '<div class="fb-title-row"><h2 id="fb-title">Send feedback</h2><button type="button" id="fb-close" aria-label="Close">×</button></div>' +
       '<p class="fb-page">Page · <span id="fb-page">' + esc(page) + '</span></p>' +
       '<label id="fb-type-label">TYPE</label>' +
       '<div class="seg" role="radiogroup" aria-labelledby="fb-type-label">' +
@@ -124,7 +123,7 @@
     sync();
   }
   function openSheet() {
-    if (!signedIn || coversControls() || typeof document === 'undefined') return;
+    if (!signedIn || typeof document === 'undefined') return;
     if (!root.WBSheetDrag && root.WBEnsureScripts && !openSheet.tried) {
       openSheet.tried = true;
       Promise.resolve(root.WBEnsureScripts(['sheet-drag.js'])).then(function () { openSheet(); }, function () { openSheet(); });
@@ -425,7 +424,13 @@
       var open = e.target.closest && e.target.closest('#feedback-open');
       if (open) {
         e.preventDefault();
-        openSheet();
+        if (sheet) closeSheet();
+        else openSheet();
+        return;
+      }
+      if (e.target && e.target.id === 'fb-close') {
+        e.preventDefault();
+        closeSheet();
         return;
       }
       if (sheet) onSheetClick(e);
