@@ -43,8 +43,8 @@ data.workouts.push(rx);
     const cs = getComputedStyle(hint);
     return { bg: cs.backgroundColor, color: cs.color };
   });
-  assert.strictEqual(workHint.bg, 'rgb(243, 244, 246)');
-  assert.strictEqual(workHint.color, 'rgb(17, 24, 39)');
+  assert.strictEqual(workHint.bg, 'rgb(17, 24, 39)');
+  assert.strictEqual(workHint.color, 'rgb(255, 255, 255)');
 
   const pair = M.newWorkout('Pair');
   pair.items = [
@@ -59,23 +59,36 @@ data.workouts.push(rx);
   await p.reload();
   await p.waitForSelector('.pl-chip.ss');
   const tags = await p.evaluate(() => {
+    const screen = document.querySelector('.pl-screen').getBoundingClientRect();
     function box(el) {
       const cs = getComputedStyle(el);
       const r = el.getBoundingClientRect();
-      return { h: r.height, top: r.top - document.querySelector('.pl-screen').getBoundingClientRect().top, bg: cs.backgroundColor, color: cs.color };
+      return {
+        h: r.height,
+        top: r.top - screen.top,
+        left: r.left - screen.left,
+        rightGap: screen.right - r.right,
+        bg: cs.backgroundColor,
+        color: cs.color
+      };
     }
     return {
       ss: box(document.querySelector('.pl-chip.ss')),
-      pv: box(document.getElementById('pv-not-tracked'))
+      pv: box(document.getElementById('pv-not-tracked')),
+      hint: box(document.querySelector('.pl-hint'))
     };
   });
   assert.ok(tags.ss.h >= 18 && tags.ss.h <= 22, JSON.stringify(tags.ss));
   assert.ok(tags.pv.h >= 18 && tags.pv.h <= 22, JSON.stringify(tags.pv));
   assert.ok(tags.ss.top + tags.ss.h <= 34, JSON.stringify(tags.ss));
+  assert.ok(tags.ss.left >= 4 && tags.ss.left <= 8, JSON.stringify(tags.ss));
+  assert.ok(tags.pv.rightGap >= 4 && tags.pv.rightGap <= 8, JSON.stringify(tags.pv));
+  assert.ok(tags.pv.rightGap < tags.ss.rightGap, JSON.stringify(tags));
+  assert.ok(Math.abs(tags.hint.rightGap - 12) <= 1, JSON.stringify(tags.hint));
   assert.strictEqual(tags.ss.bg, 'rgb(220, 38, 38)');
   assert.strictEqual(tags.ss.color, 'rgb(255, 255, 255)');
-  assert.strictEqual(tags.pv.bg, 'rgb(243, 244, 246)');
-  assert.strictEqual(tags.pv.color, 'rgb(17, 24, 39)');
+  assert.strictEqual(tags.pv.bg, 'rgb(17, 24, 39)');
+  assert.strictEqual(tags.pv.color, 'rgb(255, 255, 255)');
   await p.click('[data-p=primary]');
   await wait(40);
   await p.click('[data-p=primary]');
@@ -84,11 +97,16 @@ data.workouts.push(rx);
     const pv = getComputedStyle(document.getElementById('pv-not-tracked'));
     const hint = getComputedStyle(document.querySelector('.pl-hint'));
     const rest = getComputedStyle(document.querySelector('.pl-chip:not(.ss)'));
-    return { pv: pv.backgroundColor, hint: hint.backgroundColor, rest: rest.color };
+    const screen = getComputedStyle(document.querySelector('.pl-screen'));
+    return { pv: pv.backgroundColor, pvInk: pv.color, hint: hint.backgroundColor, hintInk: hint.color, rest: rest.color, restBg: rest.backgroundColor, screen: screen.backgroundColor };
   });
+  assert.strictEqual(restTags.screen, 'rgb(255, 255, 255)');
   assert.strictEqual(restTags.pv, 'rgb(17, 24, 39)');
+  assert.strictEqual(restTags.pvInk, 'rgb(255, 255, 255)');
   assert.strictEqual(restTags.hint, 'rgb(17, 24, 39)');
-  assert.strictEqual(restTags.rest, 'rgb(18, 109, 73)');
+  assert.strictEqual(restTags.hintInk, 'rgb(255, 255, 255)');
+  assert.strictEqual(restTags.restBg, 'rgb(17, 24, 39)');
+  assert.strictEqual(restTags.rest, 'rgb(255, 255, 255)');
   assert.deepStrictEqual(errs, []);
   console.log('RX OK');
   await b.close();

@@ -344,7 +344,18 @@
   // A hidden stopwatch stays in the workout and is not a superset partner.
   function linkSuperset(w, ids) {
     if (!ids || ids.length < 2) throw new Error('Select at least 2 exercises to make a superset.');
-    var gid = uid('grp'), groupsHit = {};
+    var groupsHit = {};
+    (w.items || []).forEach(function (it) {
+      if (hiddenStopwatch(it)) return;
+      if (ids.indexOf(it.id) >= 0 && it.groupId) groupsHit[it.groupId] = 1;
+    });
+    var cardioInLink = (w.items || []).some(function (it) {
+      if (hiddenStopwatch(it) || it.mode !== 'cardio') return false;
+      return ids.indexOf(it.id) >= 0 || (it.groupId && groupsHit[it.groupId]);
+    });
+    if (cardioInLink) throw new Error('Cardio is not available in supersets right now');
+    var gid = uid('grp');
+    groupsHit = {};
     w.items.forEach(function (it) {
       if (hiddenStopwatch(it)) return;
       if (ids.indexOf(it.id) >= 0 && it.groupId) groupsHit[it.groupId] = 1;

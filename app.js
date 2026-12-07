@@ -8687,8 +8687,8 @@
 
   // ---------- Workout detail ----------
   function exCard(w, it, i, n, inGroup) {
-    return '<div class="card"><div class="row">' +
-      '<input type="checkbox" class="sel" data-sel="' + it.id + '"' + (selected[it.id] ? ' checked' : '') + ' aria-label="Select for superset">' +
+    var pick = it.mode === 'cardio' ? '' : '<input type="checkbox" class="sel" data-sel="' + it.id + '"' + (selected[it.id] ? ' checked' : '') + ' aria-label="Select for superset">';
+    return '<div class="card"><div class="row">' + pick +
       '<div class="grow"><div class="name">' + esc(it.name) + '</div><div class="mute">' + esc(M.summarize(it)) + '</div>' +
       (it.notes ? '<div class="mute" style="font-style:italic">' + esc(it.notes) + '</div>' : '') + '</div></div>' +
       '<div class="actions">' +
@@ -8751,7 +8751,7 @@
       });
     }
     var view = M.withoutStopwatch(w);
-    Object.keys(selected).forEach(function (k) { if (!view.items.some(function (x) { return x.id === k; })) delete selected[k]; });
+    Object.keys(selected).forEach(function (k) { if (!view.items.some(function (x) { return x.id === k && x.mode !== 'cardio'; })) delete selected[k]; });
     var bl = M.blocks(view), h = copyNote(w), chain = '<svg class="chain-ico" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M17 7h-4v2h4a3 3 0 010 6h-4v2h4a5 5 0 000-10zm-6 8H7a3 3 0 010-6h4V7H7a5 5 0 000 10h4v-2zm-3-4h8v2H8v-2z"/></svg>';
     if (!view.items.length) h += '<div class="empty">No exercises yet.<br>Tap “+ Exercise” below.</div>';
     else h += '<p class="mute">Tick 2 or more exercises, then tap “Link superset”.</p>';
@@ -8790,7 +8790,12 @@
       else if (a === 'unlink1') M.unlinkExercise(w, id);
       else if (a === 'link') {
         var ids = Object.keys(selected);
-        M.linkSuperset(w, ids); selected = {}; toast('Superset linked — only the final rest period will function in each set');
+        try {
+          M.linkSuperset(w, ids); selected = {};
+          toast('Superset linked — only the final rest period will function in each set');
+        } catch (err) {
+          if (!err || err.message !== 'Cardio is not available in supersets right now') throw err;
+        }
       }
       else if (a === 'delex') {
         var ex = w.items.filter(function (x) { return x.id === id; })[0]; if (!confirm('Delete “' + ex.name + '”?')) return;
@@ -9436,14 +9441,17 @@
     var ssBlock = d.groupId ? M.blocks(M.withoutStopwatch(w)).filter(function (b) { return b.groupId === d.groupId; })[0] : null;
     var ssNonFinal = !!(ssBlock && ssBlock.items[ssBlock.items.length - 1].id !== d.id);
     titleEl.textContent = isNew ? 'New exercise' : 'Edit exercise'; backBtn.hidden = false;
-    var h = '<div class="ex-form">' + (ssBlock && d.mode !== 'cardio' ? '<div class="warn" role="status">Only the final rest period will function in each set of a superset</div>' : '') +
+    var modeChoices = [['reps', 'Reps'], ['intervals', 'Intervals'], ['timer', 'Timer']];
+    if (!d.groupId) modeChoices.push(['cardio', 'Cardio']);
+    var h = '<div class="ex-form">' +
+      (ssBlock && d.mode !== 'cardio' ? '<div class="warn" role="status">Only the final rest period will function in each set of a superset</div>' : '') +
       seg('source', [['custom', 'Enter manually'], ['library', 'Exercise library']], d.source || 'custom', 'sq') +
       (d.source === 'library' ? libraryBar(d) : '') +
       '<label>Exercise name</label><input data-b="name" value="' + esc(d.name) + '" placeholder="e.g. Goblet squat" autocomplete="off"' +
       (d.source === 'library' ? '' : ' role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="name-suggest"') + '>' +
       (d.source === 'library' ? '' : '<div id="name-suggest" class="name-suggest" role="listbox" aria-label="Saved exercise names" hidden></div>') +
       (d.source === 'library' && d.libraryId ? '<p class="mute">Library demo is attached.</p>' : '') +
-      '<label>Mode</label>' + seg('mode', [['reps', 'Reps'], ['intervals', 'Intervals'], ['timer', 'Timer'], ['cardio', 'Cardio']], d.mode, 'sq');
+      '<label>Mode</label>' + seg('mode', modeChoices, d.mode, 'sq');
     function col(label, control) {
       return '<div class="ex-col"><label>' + label + '</label>' + control + '</div>';
     }
