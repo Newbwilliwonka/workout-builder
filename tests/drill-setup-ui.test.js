@@ -602,6 +602,7 @@ async function tapYard(page, x, y) {
   await page.evaluate(function () { document.getElementById('drill-name').value = 'T-drill'; });
   const rightChip = await page.$eval('#drill-angle-0', function (el) { return el.textContent.replace(/\s+/g, ' ').trim(); });
   assert.ok(rightChip.indexOf('90') !== -1, rightChip);
+  await page.tap('#drill-fit');
   await page.evaluate(function () {
     WBDrills.showDot('finish');
     window.scrollTo(0, 0);
