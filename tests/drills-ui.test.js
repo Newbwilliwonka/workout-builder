@@ -251,7 +251,7 @@ function cardInfo(page) {
   assert.strictEqual(info.drillButtons[0][0].disabled, true);
   assert.strictEqual(info.drillButtons[1][1].disabled, true);
   assert.strictEqual(info.drillButtons[0][2].background, 'rgb(37, 99, 235)');
-  assert.strictEqual(info.drillButtons[0][5].color, 'rgb(185, 28, 28)');
+  assert.strictEqual(info.drillButtons[0][5].color, 'rgb(17, 24, 39)');
   assert.ok(info.overflow <= 1, 'drill actions overflow');
   assert.ok(info.rowOverflow <= 1, 'drill row overflows');
   assert.strictEqual(info.menu, false);

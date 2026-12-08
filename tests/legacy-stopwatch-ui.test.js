@@ -181,7 +181,7 @@ function profile(membership) {
     assert.ok(row.actions.indexOf('new-workout') === 0, id);
     assert.strictEqual(row.tiles.indexOf('send-nav'), -1, id);
     assert.ok(row.neu.height >= 44, id + ' tap ' + row.neu.height);
-    assert.strictEqual(row.neu.color, 'rgb(37, 99, 235)', id);
+    assert.strictEqual(row.neu.color, 'rgb(17, 24, 39)', id);
     assert.strictEqual(row.neu.select, 'none', id);
     assert.ok(row.neu.width < row.parent - 40, id + ' new workout is not full width ' + row.neu.width);
     assert.ok(row.neu.text.indexOf('New workout') >= 0, id);
