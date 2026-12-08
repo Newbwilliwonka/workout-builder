@@ -123,8 +123,8 @@ async function layout(page) {
   assert.strictEqual(freeBox.drills, '');
   assert.ok(freeBox.neu.width < freeBox.actions.width - 40, 'New workout stays a link, not full width');
   assert.ok(freeBox.neu.height >= 44);
-  assert.strictEqual(freeBox.neu.color, 'rgb(37, 99, 235)');
-  assert.strictEqual(freeBox.neu.background, 'rgba(0, 0, 0, 0)');
+  assert.strictEqual(freeBox.neu.color, 'rgb(17, 24, 39)');
+  assert.strictEqual(freeBox.neu.background, 'rgb(219, 234, 254)');
   assert.ok(freeBox.workoutsTop < freeBox.cardTop);
   assert.strictEqual(freeBox.titleSelect, 'none');
   assert.strictEqual(freeBox.navSelect, 'none');
@@ -145,7 +145,7 @@ async function layout(page) {
   assert.strictEqual(fan.workouts, 'Saved workouts');
   assert.ok(fan.neu.width < fan.actions.width - 40);
   assert.ok(fan.neu.height >= 44);
-  assert.strictEqual(fan.neu.background, 'rgba(0, 0, 0, 0)');
+  assert.strictEqual(fan.neu.background, 'rgb(219, 234, 254)');
   await enthusiast.screenshot({ path: path.join(OUT, 'workouts-enthusiast-412.png') });
   await enthusiast.close();
 
@@ -164,12 +164,12 @@ async function layout(page) {
   assert.strictEqual(coach.sendMark, plane);
   assert.ok(coach.send.left >= coach.neu.right - 1, 'Send workout sits to the right of New workout');
   assert.ok(Math.abs(coach.send.top - coach.neu.top) < 2);
-  assert.strictEqual(coach.neu.background, 'rgba(0, 0, 0, 0)');
-  assert.strictEqual(coach.neu.color, 'rgb(37, 99, 235)');
-  assert.strictEqual(coach.send.background, 'rgba(0, 0, 0, 0)');
-  assert.strictEqual(coach.send.color, 'rgb(37, 99, 235)');
+  assert.strictEqual(coach.neu.background, 'rgb(219, 234, 254)');
+  assert.strictEqual(coach.neu.color, 'rgb(17, 24, 39)');
+  assert.strictEqual(coach.send.background, 'rgb(219, 234, 254)');
+  assert.strictEqual(coach.send.color, 'rgb(17, 24, 39)');
   assert.ok(coach.neu.height >= 44 && coach.send.height >= 44);
-  assert.strictEqual(coach.speed.color, 'rgb(37, 99, 235)');
+  assert.strictEqual(coach.speed.color, 'rgb(17, 24, 39)');
   assert.ok(Number(coach.speed.weight) >= 700);
   assert.strictEqual(coach.drills, '');
   assert.strictEqual(coach.workouts, 'Saved workouts');
@@ -246,10 +246,10 @@ async function layout(page) {
   await master.screenshot({ path: path.join(OUT, 'workouts-master-412.png') });
   await master.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'dark' }]);
   const dark = await layout(master);
-  assert.strictEqual(dark.speed.color, 'rgb(37, 99, 235)');
-  assert.strictEqual(dark.send.background, 'rgba(0, 0, 0, 0)');
-  assert.strictEqual(dark.neu.background, 'rgba(0, 0, 0, 0)');
-  assert.strictEqual(dark.send.color, 'rgb(37, 99, 235)');
+  assert.strictEqual(dark.speed.color, 'rgb(17, 24, 39)');
+  assert.strictEqual(dark.send.background, 'rgb(219, 234, 254)');
+  assert.strictEqual(dark.neu.background, 'rgb(219, 234, 254)');
+  assert.strictEqual(dark.send.color, 'rgb(17, 24, 39)');
   assert.strictEqual(dark.titleSelect, 'none');
   await master.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }]);
   await master.click('#speed-skills-open');

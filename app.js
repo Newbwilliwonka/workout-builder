@@ -8558,14 +8558,13 @@
     if (!data.workouts.length) h += '<div class="empty">No workouts yet.<br>Tap “New workout” to build one.</div>';
     var upIco = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M6 14l6-6 6 6"/></svg>';
     var downIco = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M6 10l6 6 6-6"/></svg>';
-    var bellIco = '<svg class="saved-thumb" viewBox="0 0 76 48" width="76" height="48" aria-hidden="true"><rect width="76" height="48" rx="4" fill="#1e2937"/><g fill="none" stroke="#93c5fd" stroke-width="2.2" stroke-linecap="round"><path d="M24 24h28"/><path d="M24 18v12M28 16v16M48 18v12M52 16v16"/></g></svg>';
     data.workouts.forEach(function (w, wi) {
       if (!w) return;
       var n = M.withoutStopwatch(w).items.length, nW = data.workouts.length;
       var locked = copyLocked(w);
       var canEditCard = !locked && (!!(w && w.sourceTrainerId) || levelCan(cachedProfile, 'open'));
       h += '<div class="saved-row">';
-      h += '<div class="saved-row-main">' + bellIco;
+      h += '<div class="saved-row-main">';
       h += '<div class="saved-row-copy"><div class="name" data-a="open" data-id="' + w.id + '">' + esc(w.name) + '</div>';
       h += '<div class="saved-meta">' + n + ' exercise' + (n === 1 ? '' : 's') +
         (w.sourceTrainerId ? (locked ? ' · You can run it' : ' · You can edit it') : '') + '</div></div>';
