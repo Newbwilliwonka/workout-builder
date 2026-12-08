@@ -643,6 +643,7 @@
     levelNoteOn = false;
     titleEl.textContent = 'Your plan';
     backBtn.hidden = false;
+    document.body.classList.add('wp-plan');
     app.innerHTML = levelNoteHtml(profile);
     syncFieldPage();
     app.onclick = function (e) {
@@ -1427,6 +1428,7 @@
     };
     app.oninput = null;
     app.onchange = null;
+    syncFieldPage();
   }
   var pendingSignNotice = null, authBusy = false, planBusy = false, checkoutGen = 0;
   var checkoutWatchGen = 0;
@@ -2686,11 +2688,17 @@
   }
   function syncFieldPage() {
     var page = hashPage();
+    var parts = hashBody().split('/');
     var playing = document.body.classList.contains('playing');
     var bare = document.documentElement.classList.contains('wb-bare') || accessWaitOn;
     var setup = !!document.querySelector('#drill-setup.ex-form');
-    var on = !playing && !bare && (page === 'workouts' || (page === 'drills' && setup));
+    var builder = !playing && !bare && parts[0] === 'w' && parts[2] !== 'ex' && !!document.querySelector('main#app .dock');
+    var exercise = !playing && !bare && parts[0] === 'w' && parts[2] === 'ex' && !!document.querySelector('main#app .ex-form');
+    var plan = !playing && !bare && document.body.classList.contains('wp-plan');
+    var on = !playing && !bare && (page === 'workouts' || (page === 'drills' && setup) || builder || exercise || plan);
     document.body.classList.toggle('field-page', on);
+    document.body.classList.toggle('wp-builder', builder);
+    document.body.classList.toggle('wp-exercise', exercise);
   }
   function signedInCircuitId() {
     if (!window.WBAuth || !WBAuth.session) return Promise.resolve('');
@@ -6955,7 +6963,7 @@
     window.WBCircuits && WBCircuits.stop();
     window.WBDrills && WBDrills.stop();
     window.WBPreview && WBPreview.unmount();
-    document.body.classList.remove('playing');
+    document.body.classList.remove('playing', 'wp-plan');
     syncFieldPage();
     var need = pageNeeds();
     if (!assetsReady(need)) {
@@ -8534,11 +8542,14 @@
     var sendIco = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M3 11.5 21 3l-7.2 18-2.3-7.2z"/></svg>';
     var plusIco = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7z"/></svg>';
     var calIco = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" d="M8 3.5v4M16 3.5v4M4 10h16"/></svg>';
-    function homeLink(id, action, ico, label, caption) {
+    function homeLink(id, action, ico, label, caption, extra) {
       var text = '<span class="home-tile-label">' + label + '</span>';
       if (caption) text = '<span class="home-tile-copy">' + text + '<span class="home-tile-tier">' + caption + '</span></span>';
-      return '<button type="button" class="home-link' + (caption ? ' has-tier' : '') + '" id="' + id + '" data-a="' + action + '">' + ico + text + '</button>';
+      return '<button type="button" class="home-link' + (caption ? ' has-tier' : '') + '" id="' + id + '" data-a="' + action + '"' + (extra || '') + '>' + ico + text + '</button>';
     }
+    var noteTier = levelTier(cachedProfile);
+    var clientBack = !!(levelNoteOn && noteTier && noteTier.id === 'free_client');
+    var backIco = '<svg class="wp18c-back" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M15 5l-7 7 7 7"/></svg>';
     var h = (levelNoteOn ? levelNoteHtml(cachedProfile) : '') +
       (note ? '<div class="' + (note.isError ? 'errs' : 'card') + '">' + esc(note.text) + '</div>' : '') +
       '<div class="home-tiles" id="home-tiles">' +
@@ -8546,7 +8557,7 @@
       (trainerHome ? homeLink('speed-skills-open', 'speed-skills', runIco, 'Speed Skills', 'Master Trainer') : '') +
       '</div>' +
       '<div class="home-links" id="home-actions">' +
-      '<div class="home-bundle">' + homeLink('new-workout', 'new', plusIco, 'New workout') + '</div>' +
+      '<div class="home-bundle">' + homeLink('new-workout', 'new', clientBack ? backIco : plusIco, clientBack ? 'Back' : 'New workout', null, clientBack ? ' data-wp18b-back="1" aria-label="Back"' : '') + '</div>' +
       '<div class="home-bundle-rest">' +
       homeLink('calendar-open', 'programs', calIco, 'Calendar') +
       (trainerHome ? homeLink('send-nav', 'send', sendIco, 'Send workouts') : '') +
@@ -8634,6 +8645,8 @@
       }
       if (a === 'received') return go('#/received');
       if (a === 'new') {
+        var backTier = levelTier(cachedProfile);
+        if (levelNoteOn && backTier && backTier.id === 'free_client') { levelNoteOn = false; return renderList(); }
         if (!levelCan(cachedProfile, 'open') || atWorkoutCap(cachedProfile)) { levelNoteOn = true; return renderList(); }
         var name = prompt('Workout name', 'New workout'); if (name === null) return;
         var nw = M.newWorkout(name.trim() || 'New workout'); data.workouts.unshift(nw); persist(); go('#/w/' + nw.id);
@@ -8756,7 +8769,7 @@
     else h += '<p class="mute">Tick 2 or more exercises, then tap “Link superset”.</p>';
     bl.forEach(function (b, bi) {
       if (b.groupId) {
-        h += '<div class="ss"><div class="ss-head"><span class="grow">' + chain + ' Superset · ' + b.items.length + ' exercises</span>' +
+        h += '<div class="ss"><div class="wp-ss-rail" aria-hidden="true"></div><div class="ss-head"><span class="grow">' + chain + ' Superset</span>' +
           '<button class="sm" data-a="gup" data-g="' + b.groupId + '"' + (bi === 0 ? ' disabled' : '') + ' aria-label="Move superset up">▲</button>' +
           '<button class="sm" data-a="gdown" data-g="' + b.groupId + '"' + (bi === bl.length - 1 ? ' disabled' : '') + ' aria-label="Move superset down">▼</button>' +
           '<button class="sm" data-a="unlink" data-g="' + b.groupId + '">Unlink all</button></div>';
@@ -8773,6 +8786,7 @@
       '<button data-a="link"' + (nSel < 2 ? ' disabled' : '') + ' style="background:var(--ss);color:#fff">Link superset' + (nSel ? ' (' + nSel + ')' : '') + '</button>' +
       '<button data-a="play" class="pri" style="background:#059669"' + (view.items.length ? '' : ' disabled') + '>▶ Start</button></div></div>';
     app.innerHTML = h;
+    syncFieldPage();
     app.onchange = function (e) { var id = e.target.dataset.sel; if (!id) return; if (e.target.checked) selected[id] = 1; else delete selected[id]; renderWorkout(w); };
     app.onclick = function (e) {
       var b = e.target.closest('[data-a]'); if (!b || b.disabled) return;
@@ -9186,9 +9200,10 @@
     if (!d.clearImage && d.pendingUrl) pic = '<img class="ex-gif" alt="" src="' + esc(d.pendingUrl) + '">';
     else if (!d.clearImage && d.imageKey) pic = '<span class="media-note" data-local-img="' + esc(d.imageKey) + '">No image on this device</span>';
     var hasPhoto = !d.clearImage && (d.pendingUrl || d.imageKey);
-    return '<div class="media has-pic">' + pic +
-      '<label class="file-btn">' + (hasPhoto ? 'Replace image' : 'Add an image') + '<input id="ex-photo" type="file" accept="image/*"></label>' +
-      (hasPhoto ? '<button type="button" data-a="clearphoto">Remove image</button>' : '') +
+    var fileLabel = '<label class="file-btn">' + (hasPhoto ? 'Replace image' : 'Add an image') + '<input id="ex-photo" type="file" accept="image/*"></label>';
+    var removeBtn = hasPhoto ? '<button type="button" data-a="clearphoto">Remove image</button>' : '';
+    var photoControls = hasPhoto ? '<div class="wp18b-pair">' + fileLabel + removeBtn + '</div>' : fileLabel;
+    return '<div class="media has-pic">' + pic + photoControls +
       '<span class="mute">Stays on this device only. Clearing site data removes it.</span></div>';
   }
   // Notes follow the exercise being edited. A library pick always replaces them
@@ -9515,6 +9530,7 @@
       editorMediaHtml(d) + '<div id="errs"></div>' +
       '<div class="actions" style="margin-top:16px"><button class="pri grow" data-a="save">Save exercise</button><button data-a="cancel">Cancel</button></div></div>';
     app.innerHTML = copyNote(w) + h;
+    syncFieldPage();
     bindLibThumbs(app);
     if (window.WBMedia) WBMedia.bind(app);
     if (d.source === 'library') ensureLibFilters();

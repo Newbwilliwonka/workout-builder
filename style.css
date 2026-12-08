@@ -1477,31 +1477,41 @@ body.field-page .seg.sq.saved-seg{border-radius:4px}
 body.field-page .seg.sq.saved-seg > button{border-radius:0}
 body.field-page .seg.sq.saved-seg > button:first-child{border-radius:3px 0 0 3px}
 body.field-page .seg.sq.saved-seg > button:last-child{border-radius:0 3px 3px 0}
-body.field-page .seg.sq.saved-seg > button + button + button{
-  border-left-color:#6b7280;box-shadow:inset 1px 0 0 #e5e7eb
+body.field-page .seg.sq.saved-seg > button + button{
+  border-left-color:#4b5563;box-shadow:inset 1px 0 0 #d1d5db
 }
 body.field-page .seg.sq.saved-seg > button.on{
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -3px 0 rgba(0,0,0,.28),0 2px 4px rgba(17,24,39,.35),inset -1px 0 0 #6b7280,inset -2px 0 0 #fff
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -3px 0 rgba(0,0,0,.28),0 2px 4px rgba(17,24,39,.35),inset -1px 0 0 #4b5563,inset -2px 0 0 #d1d5db
 }
 
+body.field-page #level-note .name,
 body.field-page #level-note .plan-note-title{
-  margin:0 0 6px;font-size:20px;font-weight:800;letter-spacing:0;text-transform:none;color:#111827
+  margin:0 0 8px;font-size:20px;line-height:1.25;font-weight:800;letter-spacing:0;text-transform:none;color:#111827
 }
+body.field-page #level-note p.mute{margin:0 0 8px;color:#1f2937}
 body.field-page #level-note .plan-note-copy{margin:0;font-size:15px;line-height:1.45;color:#1f2937}
-body.field-page .plan-note-actions{
-  display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px;margin-bottom:24px
+body.field-page #level-note .actions,
+body.field-page #level-note .plan-note-actions{
+  display:flex;justify-content:space-evenly;align-items:center;gap:0;margin:16px 0 12px
 }
-body.field-page .plan-note-actions button{
-  flex:none;height:48px;min-height:48px;padding:0;border-radius:4px;border:1px solid #6b7280;
-  background:#fff;color:#111827;font-size:16px;font-weight:700;
-  box-shadow:0 1px 0 rgba(255,255,255,.65) inset,0 1px 2px rgba(17,24,39,.16),0 3px 6px rgba(17,24,39,.10)
+body.field-page #level-note .actions button,
+body.field-page #level-note .plan-note-actions button{
+  flex:none;height:44px;min-height:44px;padding:0;margin:0;border:0;border-radius:4px;
+  font-size:16px;font-weight:700
 }
-body.field-page #level-upgrade{width:126px}
-body.field-page #level-dismiss{width:110px}
-body.field-page .plan-note-actions button.pri{
-  background:#2563eb;color:#fff;border-color:#1d4ed8;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -3px 0 rgba(0,0,0,.28),0 2px 4px rgba(17,24,39,.35)
+body.field-page #level-upgrade{
+  width:126px;background:#2563eb;color:#fff;
+  box-shadow:0 1px 0 rgba(255,255,255,.35) inset,0 -3px 0 rgba(0,0,0,.28) inset,0 2px 4px rgba(17,24,39,.35)
 }
+body.field-page #level-dismiss{
+  width:110px;background:#dbeafe;color:#111827;
+  box-shadow:0 0 0 1px #6b7280 inset,0 1px 0 rgba(255,255,255,.65) inset,0 1px 2px rgba(17,24,39,.16),0 3px 6px rgba(17,24,39,.10)
+}
+body.field-page #level-note::after{content:"";display:block;height:1px;background:#6b7280;margin:0 0 12px}
+body.field-page:has(#level-note) #home-tiles:not(:empty){margin-bottom:24px}
+body.field-page:has(#level-note) #home-tiles:not(:empty) + #home-actions::before{top:-12.5px}
+#new-workout[data-wp18b-back]{min-width:121.9px;justify-content:center;gap:6px}
+#new-workout[data-wp18b-back] svg{width:18px;height:18px}
 
 .saved-row{padding:16px 0 18px;border-top:1px solid rgba(17,24,39,.28)}
 .saved-row-main{display:flex;align-items:flex-start;gap:10px}
@@ -1520,6 +1530,115 @@ body.field-page .plan-note-actions button.pri{
 .saved-seg,.drill-seg{width:238px;min-width:238px;flex:none;height:44px}
 .saved-del,.drill-del{
   width:92px;min-width:92px;flex:none;height:44px;min-height:44px;padding:0;border:0;border-radius:4px;
-  background:#fee2e2;color:#111827;font-size:14px;font-weight:700;
-  box-shadow:0 0 0 1px #fca5a5 inset,0 1px 0 rgba(255,255,255,.65) inset,0 1px 2px rgba(17,24,39,.16),0 3px 6px rgba(17,24,39,.10)
+  background:#e5e7eb;color:#111827;font-size:14px;font-weight:700;
+  box-shadow:0 0 0 1px #6b7280 inset,0 1px 0 rgba(255,255,255,.65) inset,0 1px 2px rgba(17,24,39,.16),0 3px 6px rgba(17,24,39,.10)
+}
+
+/* New Workout, New Exercise, and the upgrade notice. Appearance from the approved wp18 / wp18b / wp18c mockups. */
+:root{
+  --w18-ring:0 0 0 1px #6b7280 inset;
+  --w18-3d:0 1px 0 rgba(255,255,255,.65) inset,0 1px 2px rgba(17,24,39,.16),0 3px 6px rgba(17,24,39,.10);
+  --w18-pri:0 1px 0 rgba(255,255,255,.35) inset,0 -3px 0 rgba(0,0,0,.28) inset,0 2px 4px rgba(17,24,39,.35);
+  --w18-gray:0 0 0 1px #6b7280 inset,0 1px 0 rgba(255,255,255,.65) inset,0 1px 2px rgba(17,24,39,.16),0 3px 6px rgba(17,24,39,.10)
+}
+body.field-page.wp-builder main#app{padding:12px 12px 120px}
+body.field-page.wp-exercise main#app{padding:12px 12px 32px}
+body.wp-builder{--ss:#dc2626}
+body.wp-builder .mute,body.wp-exercise .mute{color:#374151}
+
+body.wp-builder .card{
+  background:transparent!important;border-radius:var(--r)!important;border-color:transparent!important;
+  box-shadow:inset 0 0 0 1px rgba(17,24,39,.16)!important
+}
+body.wp-builder .card.flat{box-shadow:inset 0 0 0 1px rgba(17,24,39,.16)!important}
+body.wp-builder .ss{position:relative;background:transparent!important;border:0!important;border-radius:0!important;padding:0!important;box-shadow:none!important}
+body.wp-builder .ss-head{color:#991b1b!important}
+body.wp-builder .chain-ico,body.wp-builder .ss-chain{color:#dc2626}
+body.wp-builder .wp-ss-rail{position:absolute;left:-6px;top:0;bottom:0;width:6px;background:#dc2626;pointer-events:none;border-radius:0}
+body.wp-builder .sel{accent-color:#2563eb;border-radius:4px!important}
+body.wp-builder .sel:checked{border-color:#2563eb;background-color:#2563eb}
+
+body.wp-builder .card>.actions .sm[data-a=up],
+body.wp-builder .ss-head .sm[data-a=gup]{
+  background:#fff!important;color:#111827!important;border:0!important;border-radius:4px 0 0 4px!important;
+  box-shadow:var(--w18-ring),var(--w18-3d)!important;margin-right:-7px;width:36px;min-width:36px;padding:0;flex:none;position:relative;z-index:1
+}
+body.wp-builder .card>.actions .sm[data-a=down],
+body.wp-builder .ss-head .sm[data-a=gdown]{
+  background:#fff!important;color:#111827!important;border:0!important;border-radius:0 4px 4px 0!important;
+  box-shadow:var(--w18-ring),inset 2px 0 0 #e5e7eb,var(--w18-3d)!important;width:36px;min-width:36px;padding:0;flex:none;position:relative;z-index:2
+}
+body.wp-builder .card>.actions .sm[data-a=edit]{
+  background:#2563eb!important;color:#fff!important;border:0!important;border-radius:4px!important;box-shadow:var(--w18-pri)!important
+}
+body.wp-builder .card>.actions .sm.danger{
+  background:#e5e7eb!important;color:#111827!important;border:0!important;border-radius:4px!important;box-shadow:var(--w18-gray)!important
+}
+body.wp-builder .ss-head .sm[data-a=unlink]{
+  background:#dbeafe!important;color:#111827!important;border:0!important;border-radius:4px!important;box-shadow:var(--w18-ring),var(--w18-3d)!important
+}
+body.wp-builder .dock .inner{gap:12px}
+body.wp-builder .dock button{border-radius:4px!important;border:0!important}
+body.wp-builder .dock button[data-a=add],
+body.wp-builder .dock button[data-a=link]{
+  background:#dbeafe!important;color:#111827!important;box-shadow:var(--w18-ring),var(--w18-3d)!important
+}
+body.wp-builder .dock button[data-a=play]{
+  background:#0b5c3e!important;color:#fff!important;box-shadow:var(--w18-pri)!important
+}
+
+body.wp-exercise .ex-form label{text-transform:none;letter-spacing:0;color:#1f2937}
+body.wp-exercise .ex-form input:not([type=checkbox]):not([type=file]),
+body.wp-exercise .ex-form select,
+body.wp-exercise .ex-form textarea,
+body.wp-exercise #lib-sheet select{border-radius:4px;border-color:#6b7280}
+body.field-page.wp-exercise .ex-form .seg.sq{height:36px;border:1px solid #6b7280;border-radius:4px;background:#fff}
+body.wp-exercise .ex-form .seg.sq button{height:34px;border-radius:0;font-weight:700}
+body.wp-exercise .ex-form .seg.sq button:first-child{border-radius:3px 0 0 3px}
+body.wp-exercise .ex-form .seg.sq button:last-child{border-radius:0 3px 3px 0}
+body.wp-exercise .ex-form .seg.sq>button+button{border-left:1px solid #6b7280;box-shadow:inset 1px 0 0 #e5e7eb}
+body.wp-exercise .ex-form .seg.sq>button.on+button{border-left-color:#e5e7eb}
+body.wp-exercise .ex-form .seg.sq>button.on{background:#2563eb;color:#fff;box-shadow:var(--w18-pri)}
+body.wp-exercise .ex-form .seg.sq>button.on:not(:last-child){box-shadow:var(--w18-pri),-1px 0 0 #6b7280 inset,-2px 0 0 #fff inset}
+body.wp-exercise .ex-form .seg.sq>button+button.on{border-left-color:#6b7280;box-shadow:var(--w18-pri),1px 0 0 #fff inset}
+body.wp-exercise .ex-form .seg.sq>button+button.on:not(:last-child){box-shadow:var(--w18-pri),1px 0 0 #fff inset,-1px 0 0 #6b7280 inset,-2px 0 0 #fff inset}
+body.wp-exercise .ex-form>.actions{gap:12px;position:relative;margin-top:28px!important}
+body.wp-exercise .ex-form>.actions::before{content:"";position:absolute;left:0;right:0;top:-14px;height:1px;background:#6b7280}
+body.wp-exercise .ex-form .actions [data-a=save]{
+  background:#2563eb!important;color:#fff!important;border:0!important;border-radius:4px!important;box-shadow:var(--w18-pri)!important
+}
+body.wp-exercise .ex-form .actions [data-a=cancel]{
+  background:#dbeafe!important;color:#111827!important;border:0!important;border-radius:4px!important;box-shadow:var(--w18-ring),var(--w18-3d)!important
+}
+body.wp-exercise .media{background:transparent;box-shadow:none;border-radius:0;padding:0;margin-top:30px;color:#6b7280}
+body.wp-exercise .media .mute{color:#6b7280}
+body.wp-exercise .media:not(:has(img)){padding-bottom:15px}
+body.wp-exercise .ex-form .media>.file-btn{
+  width:111px;height:31px;min-height:31px;padding:0!important;font-size:13px;font-weight:700
+}
+body.wp-exercise .ex-form .file-btn,
+body.wp-exercise .ex-form [data-a=libmore],
+body.wp-exercise .ex-form .lib-filter-btn{
+  background:#dbeafe!important;color:#111827!important;border:0!important;border-radius:4px!important;
+  box-shadow:var(--w18-ring),var(--w18-3d)!important;padding:0 12px!important
+}
+body.wp-exercise .ex-form .lib-filter-btn svg{color:#1e40af}
+body.wp-exercise .ex-form #lib-q{border-radius:4px}
+body.wp-exercise .lib-hit{background:transparent;border:0;border-radius:0;box-shadow:0 1px 0 rgba(17,24,39,.16);margin-top:0}
+body.wp-exercise .lib-hit.on{background:#dbeafe;border:0}
+body.wp-exercise .lib-thumb{border-radius:4px;border-color:#6b7280}
+body.wp-exercise #lib-sheet .pv-sheet-card>button:last-child{
+  background:#2563eb!important;color:#fff!important;border:0!important;border-radius:4px!important;box-shadow:var(--w18-pri)!important
+}
+body.wp-exercise #lib-sheet select{border-radius:4px}
+.wp18b-pair{display:flex;align-items:center;justify-content:center;margin-top:10px}
+body.wp-exercise .wp18b-pair .file-btn,
+body.wp-exercise .wp18b-pair [data-a=clearphoto]{
+  height:40px;min-height:40px;margin:0!important;align-self:center;padding:0 14px!important;font-size:14px;font-weight:700
+}
+body.wp-exercise .wp18b-pair .file-btn{border-radius:4px 0 0 4px!important}
+body.wp-exercise .wp18b-pair [data-a=clearphoto]{
+  background:#e5e7eb!important;color:#111827!important;border:0!important;border-radius:0 4px 4px 0!important;
+  border-left:1px solid #4b5563!important;
+  box-shadow:inset 1px 0 0 #d1d5db,var(--w18-gray)!important
 }
