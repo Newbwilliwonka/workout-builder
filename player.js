@@ -165,15 +165,16 @@
       log(mi);
     });
   }
+  // Interval and Timer countdown work. Ready and standoff are not work.
   function inIntervalWork() {
     if (!S || S.idx == null || S.phase !== 'work') return false;
     var ex = exOf(S.idx);
-    return !!(ex && ex.mode === 'intervals');
+    return !!(ex && (ex.mode === 'intervals' || ex.mode === 'timer'));
   }
   function pausedIntervalWork() { return inIntervalWork() && !S.running; }
   function elapsedWorkSec() { return Math.max(0, Math.round(elapsed() / 1000)); }
-  // Interval only. Seconds already performed are kept when leaving mid-work. Ready, standoff, and 0s stay unlogged.
-  // Planned reps are not touched. Preview runs (track === false) still record nothing. Timer is unchanged.
+  // Interval and Timer. Seconds already performed are kept when leaving mid-work. Ready, standoff, and 0s stay unlogged.
+  // Planned reps are not touched. Preview runs (track === false) still record nothing.
   function logPartialInterval() {
     if (!inIntervalWork() || S.track === false) return;
     var r = S.results[S.idx];
@@ -183,8 +184,17 @@
     r.workSec = sec;
     log(S.idx);
   }
+  // Carousel leave before any seconds: same as a 0-second skip, so a later round save does not keep the plan.
+  function noteEmptyLeave() {
+    var ex = exOf(S.idx);
+    if (!ex || (ex.mode !== 'intervals' && ex.mode !== 'timer')) return;
+    if (S.phase === 'work' && elapsedWorkSec() > 0) return;
+    if (S.phase !== 'ready' && S.phase !== 'standoff' && S.phase !== 'work') return;
+    var r = S.results[S.idx];
+    if (r && !r.logged) r.skippedEmpty = true;
+  }
   function enterStep(i) {
-    if (S.idx != null && i !== S.idx) { logPartialInterval(); sealCardio(true); }
+    if (S.idx != null && i !== S.idx) { noteEmptyLeave(); logPartialInterval(); sealCardio(true); }
     logResting(); S.prompt = false;
     S.idx = i; S.running = false; S.acc = 0; S.rep = 1; if (S.run) { stopTones(); S.run = null; }
     var ex = exOf(i);
@@ -196,9 +206,10 @@
   function startTimer(phase) {
     S.phase = phase; S.acc = 0; S.t0 = now(); S.running = true;
     if (phase === 'rest') S.restCue = null;
+    if (phase === 'work' && S.results[S.idx]) delete S.results[S.idx].skippedEmpty; // any path into work can be logged
     lockScreen();
   }
-  function log(i) { if (S.track === false) return; var r = res(i); if (r.logged) return; r.logged = true; r.at = Date.now(); }
+  function log(i) { if (S.track === false) return; var r = res(i); if (r.logged || r.skippedEmpty) return; r.logged = true; r.at = Date.now(); }
   function startRest() {
     if (effectiveRest(S.idx) > 0) { log(S.idx); startTimer('rest'); render(); } // logged when rest starts
     else {
@@ -256,38 +267,18 @@
       }
       S.acc = tot; S.running = false; r.durationMs = tot; log(S.idx); beep(); S.phase = 'complete'; return render();
     }
-    if (ex.mode === 'timer' && S.phase === 'work') return endTimerWorkEarly();
-    togglePause(); // intervals, and timer standoff/rest: pause/resume
+    togglePause(); // intervals, timers, and standoff: pause/resume. Rest is handled above.
   }
-  // Timer work tap: the planned hold is a goal. Log the elapsed seconds, drop leftover work, start rest now.
-  function endTimerWorkEarly() {
-    var ex = exOf(S.idx), r = res(S.idx);
-    r.workSec = Math.max(0, Math.round(elapsed() / 1000));
-    if (S.run && S.run.r > 0) {
-      log(S.idx);
-      startTimer('rest'); // elapsed 0 — leftover work does not shorten or delay rest
-      scheduleTones();
-      return render();
-    }
-    var tx = S.idx + 1;
-    if (S.run && tx < S.queue.length && S.queue[tx].exerciseId === ex.id) {
-      log(S.idx); S.idx = tx; res(tx); startTimer('work'); scheduleTones(); return render();
-    }
-    stopTones();
-    if (S.run) { S.nodes = []; S.run = null; }
-    logOnLeave(); // no rest, including a non-final superset: log the short hold and move on
-    S.flashDone = true; // hold finished and moved on; running is false because the next step has not started
-    advance();
-  }
-  // Paused Interval work: keep the seconds already done and move on as if that set ended.
+  // Paused Interval or Timer work: keep the seconds already done and move on as if that set ended.
   // Rest stays on the run; the next interval of this exercise does too. Leaving the run stops the tones.
   function skipPausedWork() {
     var ex = exOf(S.idx);
     var sec = elapsedWorkSec();
     if (sec > 0 && S.track !== false) res(S.idx).workSec = sec;
-    if (!(sec > 0)) { // nothing performed: do not log the planned time on the way out
+    if (!(sec > 0)) { // nothing performed: do not log the planned time on the way out, or later with the round
       stopTones();
       if (S.run) { S.nodes = []; S.run = null; }
+      if (S.results[S.idx]) S.results[S.idx].skippedEmpty = true;
       advance();
       return;
     }
@@ -563,7 +554,6 @@
     if (S.phase === 'rest') return 'Skip rest';
     if (S.phase === 'complete') return S.idx < S.queue.length - 1 ? 'Next exercise' : 'Finish workout';
     if (ex.mode === 'reps') return c.repsType === 'static' && S.phase === 'ready' ? 'Start hold' : 'Rest';
-    if (ex.mode === 'timer' && S.phase === 'work') return effectiveRest(S.idx) > 0 ? 'Rest' : 'Next';
     if (S.phase === 'ready') return 'Start';
     if (ex.mode === 'stopwatch') return !S.running ? 'Resume' : c.lapsEnabled ? 'Lap ' + (res(S.idx).laps.length + 1) + ' / ' + c.lapCount : 'Finish';
     return S.running ? 'Pause' : 'Resume';
@@ -887,7 +877,6 @@
       return 'Tap to finish';
     if (ex.mode === 'reps' && S.queue[S.idx].groupId && !isFinalInRound(S.idx) && (S.phase === 'work' || S.phase === 'ready') && !S.running)
       return 'Tap for next'; // no rest on non-final SS member
-    if (ex.mode === 'timer' && S.phase === 'work') return effectiveRest(S.idx) > 0 ? 'Tap to rest' : 'Tap for next';
     return S.running ? '' : 'Tap to ' + l.charAt(0).toLowerCase() + l.slice(1);
   }
   function flash(icon) {
