@@ -30,8 +30,13 @@ data.workouts.push(rx);
   await p.reload();
   await p.waitForSelector('.pl-screen');
   await wait(80);
-  const row = () => p.$eval('.pl-nextrow', e => [...e.children].map(n => n.textContent.trim()).join(' '));
-  assert.strictEqual(await row(), 'Next Wall sit 0:45 hold');
+  const row = () => p.$eval('.pl-upnext .pl-round-row', e => [...e.children].map(n => n.textContent.trim()).join(' '));
+  const settled = async () => {
+    await p.waitForFunction(() => !document.querySelector('.pl-upnext-track.is-sliding'), { timeout: 2000 });
+    await wait(40);
+    return row();
+  };
+  assert.strictEqual(await row(), '1/1 Wall sit Next 0:45 hold');
   const laid = await p.evaluate(() => {
     const track = getComputedStyle(document.querySelector('.pl-track'));
     const label = getComputedStyle(document.querySelector('.pl-f > span'));
@@ -59,17 +64,15 @@ data.workouts.push(rx);
   assert.strictEqual(laid.radius, '4px');
   assert.strictEqual(laid.label, '700 13px rgb(17, 24, 39)');
   assert.ok(laid.narrow, JSON.stringify(laid));
-  assert.ok(laid.count.indexOf('1 of 1') !== -1 && laid.count.indexOf('Log') === -1, laid.count);
+  assert.ok(laid.count.indexOf('Set 1/1') !== -1 && laid.count.indexOf('Log') === -1, laid.count);
   assert.strictEqual(laid.next, '800 13px rgb(17, 24, 39) rgba(0, 0, 0, 0)');
   assert.strictEqual(laid.title, 'center');
   assert.ok(laid.endW < 180 && laid.endW > 80, JSON.stringify(laid));
   assert.ok(laid.endBelow >= 20 && laid.endBelow <= 32, JSON.stringify(laid));
   await p.click('[data-sel="1"]');
-  await wait(80);
-  assert.strictEqual(await row(), 'Next Loaded hold 0:45 · Hold × 25 lb');
+  assert.strictEqual(await settled(), '1/1 Loaded hold Next 0:45 · Hold × 25 lb');
   await p.click('[data-sel="2"]');
-  await wait(80);
-  assert.strictEqual(await row(), 'Next Bike 20:00');
+  assert.strictEqual(await settled(), '1/1 Bike Next 20:00');
   const workHint = await p.evaluate(() => {
     const hint = document.querySelector('.pl-hint');
     const cs = getComputedStyle(hint);

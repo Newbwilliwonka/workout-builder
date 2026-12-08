@@ -123,7 +123,7 @@ data.workouts.push(w);
   assert.strictEqual(await p.$eval('.pl-media img', e => e.getAttribute('src')), 'https://cdn.example.test/exercises/360/miss.gif');
   assert.strictEqual(await p.$eval('.pl-ci.cur .pl-tile-name', e => e.textContent), 'Broken demo');
   assert.strictEqual(await p.$('.pl-ci.cur img'), null);
-  assert.strictEqual(await p.$('.pl-upnext'), null);
+  assert.ok(await p.$('.pl-agenda .pl-upnext'));
 
   await click('[data-sel="2"]');
   await p.waitForFunction(() => {
@@ -141,7 +141,7 @@ data.workouts.push(w);
   assert.ok(!warm.includes('data-local-img'), warm);
 
   await click('[data-sel="3"]');
-  assert.strictEqual(await p.$('.pl-upnext'), null); // end of the superset round
+  assert.ok(await p.$('.pl-agenda .pl-upnext')); // end of the superset round still lists what follows
   assert.ok((await p.$eval('.pl-media', e => e.textContent)).includes('Exercise media coming soon'));
   assert.strictEqual(await p.$eval('.pl-ci.cur .pl-tile-name', e => e.textContent), 'Plain press');
   assert.strictEqual(await p.$eval('.pl-info .pl-name', e => e.textContent), 'Plain press');
@@ -150,7 +150,9 @@ data.workouts.push(w);
   t = await tiles();
   assert.deepStrictEqual(t.map(x => x.up), ['', '', '', '', '', '']);
   await click('[data-sel="5"]');
-  assert.strictEqual(await p.$('.pl-upnext'), null); // last interval does not mark the missing successor
+  await p.waitForFunction(() => !document.querySelector('.pl-upnext-track.is-sliding'), { timeout: 2000 });
+  await wait(40);
+  assert.strictEqual(await p.$('.pl-upnext'), null); // last exercise has no Next list
   const scrolled = await p.evaluate(() => {
     const car = document.querySelector('.pl-car');
     const cu = car.querySelector('.cur');

@@ -194,8 +194,10 @@
     if (r && !r.logged) r.skippedEmpty = true;
   }
   function enterStep(i) {
+    var prev = S.idx;
     if (S.idx != null && i !== S.idx) { noteEmptyLeave(); logPartialInterval(); sealCardio(true); }
     logResting(); S.prompt = false;
+    armSlide(prev, i);
     S.idx = i; S.running = false; S.acc = 0; S.rep = 1; if (S.run) { stopTones(); S.run = null; }
     var ex = exOf(i);
     // Cardio waits here too. Timer and intervals already open on ready and
@@ -290,7 +292,8 @@
     }
     var tx = S.idx + 1;
     if (S.run && tx < S.queue.length && S.queue[tx].exerciseId === ex.id) {
-      log(S.idx); S.idx = tx; res(tx); startTimer('work'); scheduleTones(); return render();
+      var skipFrom = S.idx;
+      log(S.idx); armSlide(skipFrom, tx); S.idx = tx; res(tx); startTimer('work'); scheduleTones(); return render();
     }
     stopTones();
     if (S.run) { S.nodes = []; S.run = null; }
@@ -304,7 +307,8 @@
     if (ex.mode === 'intervals' && S.run) {
       var nx = S.idx + 1;
       if (nx < S.queue.length && S.queue[nx].exerciseId === ex.id) { // auto-continue same exercise
-        log(S.idx); S.idx = nx; res(nx); startTimer('work'); S.t0 = now() - over; return render();
+        var fromIv = S.idx;
+        log(S.idx); armSlide(fromIv, nx); S.idx = nx; res(nx); startTimer('work'); S.t0 = now() - over; return render();
       }
       if (navigator.vibrate) try { navigator.vibrate([300, 100, 300]); } catch (e) {}
       S.nodes = []; S.run = null; S.beeps = (S.beeps || 0) + 1;
@@ -315,7 +319,7 @@
       if (!S.noBeep) S.beeps = (S.beeps || 0) + 1;
       if (S.phase === 'work' && S.run.r > 0) { log(S.idx); startTimer('rest'); S.t0 = now() - over; return render(); }
       var tx = S.idx + 1;
-      if (tx < S.queue.length && S.queue[tx].exerciseId === ex.id) { log(S.idx); S.idx = tx; res(tx); startTimer('work'); S.t0 = now() - over; return render(); }
+      if (tx < S.queue.length && S.queue[tx].exerciseId === ex.id) { var fromTm = S.idx; log(S.idx); armSlide(fromTm, tx); S.idx = tx; res(tx); startTimer('work'); S.t0 = now() - over; return render(); }
       S.nodes = []; S.run = null;
       logOnLeave();
       return advance();
@@ -636,56 +640,126 @@
     else if (weightBit) bits.push(weightBit);
     return bits.join(' \u00b7 ');
   }
-  function upNextRow(mi) {
-    var e2 = exOf(mi);
-    return '<div class="pl-nextrow"><span class="pl-next is-blue">Next</span><span class="pl-round-name">' + esc(e2.name) + '</span><span class="pl-rx">' + esc(rxText(e2)) + '</span></div>';
+  // One step forward slides the vertical Next list. Any other jump settles immediately.
+  function armSlide(prev, next) {
+    if (S.upnextTimer) { clearTimeout(S.upnextTimer); S.upnextTimer = null; }
+    if (prev != null && next === prev + 1) S.upnextSlide = { n: (S.upnextGen = (S.upnextGen || 0) + 1) };
+    else S.upnextSlide = null;
   }
-  function roundRow(mi, isNext, blue) {
-    var e2 = exOf(mi), s2 = S.queue[mi];
-    var tag = isNext ? '<span class="pl-next' + (blue ? ' is-blue' : '') + '">Next</span>' : '';
-    return '<div class="pl-round-row"><span class="pl-of">' + s2.set + ' of ' + s2.of + '</span><span class="pl-round-name">' + esc(e2.name) + '</span>' + tag + '<span class="pl-rx">' + esc(rxText(e2)) + '</span></div>';
+  function weightPhrase(ex) {
+    var w = ex.weight || {};
+    if (w.unit === 'bodyweight') return 'Bodyweight';
+    if (w.value != null) return w.value + ' ' + w.unit;
+    return '';
   }
-  function restLineText(i) {
-    var st = S.queue[i];
-    if (st.groupId) {
-      var mems = roundMembers(i), finalMi = mems[mems.length - 1];
-      var sec = cfg(finalMi).restSec > 0 ? cfg(finalMi).restSec : 0;
-      if (!(sec > 0)) return '';
-      var line = 'Rest ' + M.fmtTime(sec) + ' after ' + exOf(finalMi).name;
-      var nxt = 0;
-      for (var j = finalMi + 1; j < S.queue.length; j++) {
-        if (S.queue[j].groupId === st.groupId && S.queue[j].set > S.queue[finalMi].set) { nxt = S.queue[j].set; break; }
-      }
-      if (nxt) line += ', then round ' + nxt;
-      return line + '.';
+  function repsPhrase(ex) {
+    var c = ex.modeConfig || {};
+    if (ex.mode === 'stopwatch') return c.lapsEnabled ? c.lapCount + (c.lapCount === 1 ? ' lap' : ' laps') : '';
+    if (ex.mode === 'reps' && c.repsType === 'static') return 'Static hold';
+    if (c.repsType === 'number') return Number(c.count) === 1 ? '1 rep' : c.count + ' reps';
+    if (c.repsType === 'range') return c.min + '\u2013' + c.max + ' reps';
+    if (c.repsType) return M.repsText(c);
+    return '';
+  }
+  // Old info line under the title. Rest is green, and only when this step actually rests.
+  function metaHtml(i) {
+    var ex = exOf(i), c = ex.modeConfig || {};
+    if (ex.mode === 'cardio') return '<div class="pl-meta">' + esc(M.fmtTime(c.timeSec || 0) + ' cardio') + '</div>';
+    if (ex.mode === 'stopwatch') return '';
+    var parts = [];
+    var w = weightPhrase(ex);
+    if (w) parts.push(esc(w));
+    var reps = repsPhrase(ex);
+    if (reps) parts.push(esc(reps));
+    if (ex.mode === 'intervals') {
+      if (c.workSec) parts.push(esc(M.fmtTime(c.workSec)));
+    } else if (ex.mode === 'timer') {
+      if (c.workSec != null) parts.push(esc(M.fmtTime(c.workSec) + ' work'));
     }
-    var own = effectiveRest(i);
-    if (!(own > 0)) return '';
-    return 'Rest ' + M.fmtTime(own) + ' after this set.';
+    var showRest = ex.mode !== 'intervals' && isFinalInRound(i) && c.restSec > 0;
+    if (!parts.length && !showRest) return '';
+    var html = parts.join(' \u00b7 ');
+    if (showRest) {
+      var rest = '<span class="pl-meta-rest">' + esc(M.fmtTime(c.restSec) + ' rest') + '</span>';
+      html = html ? html + ' \u00b7 ' + rest : rest;
+    }
+    return '<div class="pl-meta">' + html + '</div>';
   }
+  function lastSetHtml() {
+    return '<div class="pl-last"><span class="pl-last-tag">Last set</span> Finish workout after this set</div>';
+  }
+  function upnextRow(mi, showNext) {
+    var e2 = exOf(mi), s2 = S.queue[mi], inSs = !!s2.groupId;
+    var tag = showNext ? '<span class="pl-next' + (inSs ? '' : ' is-blue') + '">Next</span>' : '';
+    return '<div class="pl-round-row' + (inSs ? ' in-ss' : '') + '"><span class="pl-of">' + s2.set + '/' + s2.of + '</span><span class="pl-round-name">' + esc(e2.name) + '</span>' + tag + '<span class="pl-rx">' + esc(rxText(e2)) + '</span></div>';
+  }
+  // Next 3 queue items. While sliding, the outgoing row stays on top with the Next tag.
   function agendaHtml(i) {
-    var st = S.queue[i], last = i >= S.queue.length - 1;
-    var fin = '<div class="pl-last"><span class="pl-last-tag">Last set</span> Finish workout after this set</div>';
-    if (st.groupId) {
-      var mems = roundMembers(i), nextMi = null;
-      mems.forEach(function (mi) { if (nextMi == null && mi > i) nextMi = mi; });
-      var rows = mems.map(function (mi) { return roundRow(mi, mi === nextMi, false); }).join('');
-      var rest = restLineText(i);
-      var tail = last ? fin : (rest ? '<p class="pl-restline">' + esc(rest) + '</p>' : '');
-      return '<div class="pl-agenda"><div class="pl-round">' + rows + '</div>' + tail + '</div>';
+    var last = i >= S.queue.length - 1;
+    var sliding = !!S.upnextSlide;
+    var cardio = exOf(i).mode === 'cardio';
+    if (last && !sliding) return cardio ? '' : '<div class="pl-agenda">' + lastSetHtml() + '</div>';
+    var from = sliding ? i : i + 1;
+    var end = Math.min(S.queue.length, from + (sliding ? 4 : 3));
+    if (from >= end) return last && !cardio ? '<div class="pl-agenda">' + lastSetHtml() + '</div>' : '';
+    var rows = '';
+    for (var k = from; k < end; k++) rows += upnextRow(k, k === from);
+    return '<div class="pl-agenda"><div class="pl-upnext"><div class="pl-upnext-track' + (sliding ? ' is-sliding' : '') + '">' + rows + '</div></div></div>';
+  }
+  function armUpnext() {
+    if (!S) return;
+    if (S.upnextTimer) { clearTimeout(S.upnextTimer); S.upnextTimer = null; }
+    if (!S.upnextSlide) return;
+    var track = S.root.querySelector('.pl-upnext-track.is-sliding');
+    if (!track) { S.upnextSlide = null; return; }
+    var token = S.upnextSlide;
+    track.style.transition = 'none';
+    track.style.transform = 'translateY(0)';
+    void track.offsetWidth;
+    track.style.transition = 'transform .5s ease';
+    track.style.transform = 'translateY(-44px)';
+    function finish(ev) {
+      if (!S || S.upnextSlide !== token) return;
+      if (ev && ev.target) {
+        var live = S.root && S.root.querySelector('.pl-upnext-track.is-sliding');
+        if (ev.target !== live) return;
+        if (ev.propertyName && ev.propertyName !== 'transform') return;
+      }
+      S.upnextSlide = null;
+      if (S.upnextTimer) { clearTimeout(S.upnextTimer); S.upnextTimer = null; }
+      var box = S.root.querySelector('.pl-upnext-track');
+      if (!box) return;
+      var outgoing = box.querySelector('.pl-round-row');
+      if (outgoing) outgoing.remove();
+      box.style.transition = 'none';
+      box.style.transform = 'none';
+      box.classList.remove('is-sliding');
+      var rows = box.querySelectorAll('.pl-round-row');
+      if (!rows.length) {
+        var frame = box.parentNode;
+        var agenda = frame && frame.parentNode;
+        if (frame) frame.remove();
+        if (agenda && S.idx >= S.queue.length - 1 && exOf(S.idx).mode !== 'cardio' && !agenda.querySelector('.pl-last')) agenda.insertAdjacentHTML('beforeend', lastSetHtml());
+        if (agenda && !agenda.children.length && agenda.parentNode) agenda.remove();
+        return;
+      }
+      Array.prototype.forEach.call(box.querySelectorAll('.pl-next'), function (n) { n.remove(); });
+      var row = rows[0];
+      var tag = document.createElement('span');
+      tag.className = 'pl-next' + (row.classList.contains('in-ss') ? '' : ' is-blue');
+      tag.textContent = 'Next';
+      var rx = row.querySelector('.pl-rx');
+      if (rx) row.insertBefore(tag, rx); else row.appendChild(tag);
     }
-    if (last) return '<div class="pl-agenda">' + fin + '</div>';
-    var line = restLineText(i);
-    var nxt = i + 1 < S.queue.length ? upNextRow(i + 1) : '';
-    if (!line && !nxt) return '';
-    return '<div class="pl-agenda">' + (line ? '<p class="pl-restline">' + esc(line) + '</p>' : '') + nxt + '</div>';
+    track.addEventListener('transitionend', finish);
+    S.upnextTimer = setTimeout(function () { finish(); }, 520);
   }
   function previewTag() {
     if (S.track !== false) return '';
     return '<span class="tag" id="pv-not-tracked"><svg class="pl-eye" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2" d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/></svg>Preview, not tracked</span>';
   }
   function cardioStep(field, label, value, delta, deci) {
-    return '<div class="cd-field"><span>' + esc(label) + '</span><div class="pl-step">' +
+    return '<div class="pl-f"><span>' + esc(label) + '</span><div class="pl-step">' +
       '<button type="button" data-cd="' + field + '" data-d="-' + delta + '" aria-label="Decrease ' + esc(label) + '">−</button>' +
       '<input class="' + (deci ? 'cd-deci' : 'cd-int') + '" data-cd-in="' + field + '" inputmode="' + (deci ? 'decimal' : 'numeric') + '" aria-label="' + esc(label) + '" value="' + esc(value) + '" autocomplete="off" autocorrect="off" spellcheck="false">' +
       '<button type="button" data-cd="' + field + '" data-d="' + delta + '" aria-label="Increase ' + esc(label) + '">+</button></div></div>';
@@ -735,12 +809,14 @@
     h += '<div class="pl-ro" id="ro">' + readout() + '</div>';
     h += '<button type="button" class="cd-tap' + (ready ? ' is-ready' : '') + '" data-p="primary" id="cd-tap">' + tap + '</button>';
     h += '<div class="pl-bar"><i id="pg"></i></div></div>';
-    h += '<div class="cd-head"><b>' + esc(ex.name) + '</b><span id="cd-seg">Segment ' + n + ' · ' + liveTime + '</span></div>';
-    h += '<div class="cd-controls">';
+    h += '<div class="cd-id"><div class="cd-head"><b>' + esc(ex.name) + '</b><span id="cd-seg">Segment ' + n + ' · ' + liveTime + '</span></div>';
+    h += metaHtml(S.idx) + '</div>';
+    var cdStatus = r.logged ? '<span class="pl-ok">✓ Logged</span>' : (S.track === false ? '<span class="pl-untracked">Not tracked</span>' : '<span class="mute">Tracking</span>');
+    h += '<div class="cd-controls pl-track"><div class="pl-th"><span><b>' + esc(ex.name) + '</b> · Segment ' + n + '</span>' + cdStatus + '</div><div class="pl-fields">';
     if (r.paceOn) h += cardioStep('pace', 'Pace (' + (r.paceUnit === 'kph' ? 'kph' : 'mph') + ')', C.formatPace(r.pace), 0.5, true);
-    if (r.levelOn) h += cardioStep('level', C.kindLabel(r.levelKind), C.formatLevel(r.level), 1, true);
     if (r.rpeOn) h += cardioStep('rpe', 'RPE (1–10)', C.formatRpe(r.rpe), 1, false);
-    h += '</div><p class="cd-hint">Tap − or + to change a setting, or tap a number to type it. Each change starts a new timed segment.</p>';
+    if (r.levelOn) h += cardioStep('level', C.kindLabel(r.levelKind), C.formatLevel(r.level), 1, true);
+    h += '</div></div><p class="cd-hint">Tap − or + to change a setting, or tap a number to type it. Each change starts a new timed segment.</p>';
     h += '<div class="cd-sofar"><div class="cd-kicker">Segments so far</div><div id="cd-list">';
     (r.segments || []).forEach(function (seg, i) {
       h += '<div class="cd-row"><span class="cd-n">' + (i + 1) + '</span><span class="cd-time">' + M.fmtTime(Math.floor((seg.ms || 0) / 1000)) + '</span><span class="cd-detail">' + esc(C.detail(seg)) + '</span></div>';
@@ -750,9 +826,12 @@
       level: r.levelOn ? r.level : null, levelKind: r.levelKind,
       rpe: r.rpeOn ? r.rpe : null
     })) + '</span></div>';
-    h += '</div></div><button class="pl-endw" data-p="end">End workout</button></div>';
+    h += '</div></div>';
+    h += agendaHtml(S.idx);
+    h += '<button class="pl-endw" data-p="end">End workout</button></div>';
     if (S.prompt) h += '<div class="pl-modal"><div class="card"><h3>Workout complete</h3><p class="mute">' + (S.track === false ? 'This preview is not tracked. Nothing will be saved.' : 'End the workout now, or keep editing your logged sets.') + '</p><button class="pri" data-p="endnow">End workout</button><button data-p="keep">Keep editing</button></div></div>';
     S.root.innerHTML = h;
+    armUpnext();
     tick(true);
   }
   function render() {
@@ -778,7 +857,7 @@
     for (var j = 0; j < S.queue.length; j++) {
       var q = S.queue[j], e2 = exOf(j), lg = S.results[j] && S.results[j].logged;
       var linked = j > 0 && q.groupId && S.queue[j - 1].groupId === q.groupId && S.queue[j - 1].set === q.set;
-      if (linked) carHtml += '<div class="pl-chain" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14"><path fill="currentColor" d="M17 7h-4v2h4a3 3 0 010 6h-4v2h4a5 5 0 000-10zm-6 8H7a3 3 0 010-6h4V7H7a5 5 0 000 10h4v-2zm-3-4h8v2H8v-2z"/></svg></div>';
+      if (linked) carHtml += '<div class="pl-chain" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" d="M9 17H7A5 5 0 0 1 7 7h2"/><path fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" d="M15 7h2a5 5 0 1 1 0 10h-2"/><path fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" d="M8 12h8"/></svg></div>';
       var sub = e2.mode === 'stopwatch' ? 'Attempt ' + q.set + '/' + q.of : (e2.mode === 'intervals' ? 'Interval ' + q.set + '/' + q.of : 'Set ' + q.set + '/' + q.of);
       var upcoming = j === i + 1;
       carHtml += '<button class="pl-ci' + (j === i ? ' cur' : '') + (lg ? ' done' : '') + '" data-sel="' + j + '" aria-label="' + esc(e2.name) + '"' + (j === i ? ' aria-current="true"' : '') + '>' +
@@ -793,14 +872,15 @@
       (showRO ? '<div class="pl-ro" id="ro">' + readout() + '</div>' : '');
     if (!sw && pausedIntervalWork()) h += pausedWorkControls();
     h += '<div class="pl-bar"><i id="pg"></i></div></div>'; // end screen
-    if (!sw) h += '<div class="pl-info"><div class="pl-name">' + esc(ex.name) + '</div></div>';
+    if (!sw) h += '<div class="pl-info"><div class="pl-name">' + esc(ex.name) + '</div>' + metaHtml(i) + '</div>';
     h += '</div></div>'; // end pl-main + stage
     if (sw) h += '<button class="pl-go" data-p="primary">' + esc(primaryLabel(ex)) + '</button>';
     // tracking bar — during a shared superset rest, stack every round member's fields
-    function trackBlock(mi, multi) {
+    function trackBlock(mi) {
       var exT = exOf(mi), stT = S.queue[mi], rT = res(mi), out = '';
-      // The big title already names this exercise. Stacked partners still need their own name.
-      var who = (multi && exT.id !== ex.id) ? '<b>' + esc(exT.name) + '</b> · ' : '';
+      var phrase = exT.mode === 'stopwatch' ? 'Attempt' : (exT.mode === 'intervals' ? 'Interval ' + stT.set + '/' + stT.of : 'Set ' + stT.set + '/' + stT.of);
+      var status = rT.logged ? '<span class="pl-ok">✓ Logged</span>' : (S.track === false ? '<span class="pl-untracked">Not tracked</span>' : '<span class="mute">Tracking</span>');
+      out += '<div class="pl-th"><span><b>' + esc(exT.name) + '</b> · ' + phrase + '</span>' + status + '</div>';
       out += '<div class="pl-fields">';
       if (rT.reps !== undefined) out += stepper('reps', 'Reps', rT.reps, 1, mi);
       if (rT.holdSec !== undefined) out += stepper('holdSec', 'Hold (s)', rT.holdSec, 5, mi);
@@ -809,14 +889,14 @@
       if (exT.mode === 'stopwatch') out += stopwatchWeight(rT, mi);
       else if (rT.unit !== 'bodyweight') out += stepper('weight', 'Weight (' + rT.unit + ')', rT.weight, rT.unit === 'kg' ? 2.5 : 5, mi);
       else out += '<div class="pl-f"><span>Weight</span><div class="pl-bw">Bodyweight</div></div>';
-      out += '</div><div class="pl-th"><span>' + who + stT.set + ' of ' + stT.of + '</span>' + (rT.logged ? '<span class="pl-ok">✓ Logged</span>' : (S.track === false ? '<span class="pl-untracked">Not tracked</span>' : '<span class="mute">Tracking</span>')) + '</div>';
+      out += '</div>';
       if (rT.laps && rT.laps.length) out += '<div class="pl-laps">' + rT.laps.map(function (l, k) { return '<span><b>Lap ' + (k + 1) + '</b> ' + M.formatStopwatch(l.lapMs) + ' <i>' + M.formatStopwatch(l.totalMs) + '</i></span>'; }).join('') + '</div>';
       out += eventRowsHtml(exT, rT, mi);
       return out;
     }
     h += '<div class="pl-track">';
-    if (S.phase === 'rest' && st.groupId && mems.length > 1) mems.forEach(function (mi) { h += '<div class="pl-track-g">' + trackBlock(mi, true) + '</div>'; });
-    else h += trackBlock(i, false);
+    if (S.phase === 'rest' && st.groupId && mems.length > 1) mems.forEach(function (mi) { h += '<div class="pl-track-g">' + trackBlock(mi) + '</div>'; });
+    else h += trackBlock(i);
     h += '</div>';
     h += agendaHtml(i);
     // Workout list: name and notes only. Tapping a row does not change the exercise.
@@ -835,6 +915,7 @@
     bindStillErrors(S.root);
     var car = S.root.querySelector('.pl-car'), cu = car.querySelector('.cur');
     if (cu) car.scrollLeft += cu.getBoundingClientRect().left - car.getBoundingClientRect().left - 12; // keep current in view
+    armUpnext();
     tick(true);
   }
   function eventSummaryHtml(r) {
@@ -1037,7 +1118,7 @@
     step: function () { if (S) tick(true); },
     redraw: function () { if (S) render(); },
     selectStep: function (i) { if (S && i >= 0 && i < S.queue.length) select(i); },
-    unmount: function () { if (!S) return; stopTones(); cancelAnimationFrame(S.raf); S.running = false; document.removeEventListener('visibilitychange', onVis); WBClock.unlockScreen(); S = null; },
+    unmount: function () { if (!S) return; stopTones(); cancelAnimationFrame(S.raf); if (S.upnextTimer) clearTimeout(S.upnextTimer); S.running = false; document.removeEventListener('visibilitychange', onVis); WBClock.unlockScreen(); S = null; },
     requestEnd: function () {
       if (!S) return; if (S.done) return S.onExit();
       if (S.track === false) {
