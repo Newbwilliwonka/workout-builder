@@ -37,6 +37,30 @@ data.workouts.push(rx);
     return row();
   };
   assert.strictEqual(await row(), '1/1 Wall sit Next 0:45 hold');
+  const replay = await p.evaluate(() => {
+    WBPlayer.selectStep(1);
+    const during = {
+      sliding: !!document.querySelector('.pl-upnext-track.is-sliding'),
+      first: document.querySelector('.pl-upnext .pl-round-name').textContent
+    };
+    WBPlayer.redraw();
+    const rows = [...document.querySelectorAll('.pl-upnext .pl-round-row')];
+    return {
+      during: during,
+      sliding: !!document.querySelector('.pl-upnext-track.is-sliding'),
+      first: rows[0].querySelector('.pl-round-name').textContent,
+      tagged: rows[0].querySelector('.pl-next').textContent,
+      names: rows.map(function (r) { return r.querySelector('.pl-round-name').textContent; }),
+      count: rows.length
+    };
+  });
+  assert.strictEqual(replay.during.sliding, true, 'the advance still slides once');
+  assert.strictEqual(replay.during.first, 'Wall sit');
+  assert.strictEqual(replay.sliding, false, 'a redraw during the slide does not replay it');
+  assert.strictEqual(replay.first, 'Loaded hold');
+  assert.strictEqual(replay.tagged, 'Next');
+  assert.ok(replay.names.indexOf('Wall sit') === -1, replay.names.join(','));
+  assert.ok(replay.count <= 3, replay.count);
   const laid = await p.evaluate(() => {
     const track = getComputedStyle(document.querySelector('.pl-track'));
     const label = getComputedStyle(document.querySelector('.pl-f > span'));

@@ -641,8 +641,11 @@
     return bits.join(' \u00b7 ');
   }
   // One step forward slides the vertical Next list. Any other jump settles immediately.
+  // upnextSlide is only for the render that first paints the outgoing row.
+  // upnextToken keeps the in-flight settle from touching a later render.
   function armSlide(prev, next) {
     if (S.upnextTimer) { clearTimeout(S.upnextTimer); S.upnextTimer = null; }
+    S.upnextToken = null;
     if (prev != null && next === prev + 1) S.upnextSlide = { n: (S.upnextGen = (S.upnextGen || 0) + 1) };
     else S.upnextSlide = null;
   }
@@ -707,25 +710,28 @@
     return '<div class="pl-agenda"><div class="pl-upnext"><div class="pl-upnext-track' + (sliding ? ' is-sliding' : '') + '">' + rows + '</div></div></div>';
   }
   function armUpnext() {
-    if (!S) return;
-    if (S.upnextTimer) { clearTimeout(S.upnextTimer); S.upnextTimer = null; }
-    if (!S.upnextSlide) return;
+    if (!S || !S.upnextSlide) return;
     var track = S.root.querySelector('.pl-upnext-track.is-sliding');
     if (!track) { S.upnextSlide = null; return; }
     var token = S.upnextSlide;
+    S.upnextToken = token;
+    S.upnextSlide = null; // one paint per advance; a redraw must not replay this row
+    if (S.upnextTimer) { clearTimeout(S.upnextTimer); S.upnextTimer = null; }
     track.style.transition = 'none';
     track.style.transform = 'translateY(0)';
     void track.offsetWidth;
     track.style.transition = 'transform .5s ease';
     track.style.transform = 'translateY(-44px)';
     function finish(ev) {
-      if (!S || S.upnextSlide !== token) return;
-      if (ev && ev.target) {
-        var live = S.root && S.root.querySelector('.pl-upnext-track.is-sliding');
-        if (ev.target !== live) return;
-        if (ev.propertyName && ev.propertyName !== 'transform') return;
+      if (!S || S.upnextToken !== token) return;
+      if (ev && ev.target && ev.target !== track) return;
+      if (ev && ev.propertyName && ev.propertyName !== 'transform') return;
+      if (!track.isConnected) {
+        S.upnextToken = null;
+        if (S.upnextTimer) { clearTimeout(S.upnextTimer); S.upnextTimer = null; }
+        return;
       }
-      S.upnextSlide = null;
+      S.upnextToken = null;
       if (S.upnextTimer) { clearTimeout(S.upnextTimer); S.upnextTimer = null; }
       var box = S.root.querySelector('.pl-upnext-track');
       if (!box) return;
