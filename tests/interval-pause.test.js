@@ -620,6 +620,44 @@ function workout(name, items) {
   const afterTimer = await p.evaluate(k => JSON.parse(localStorage.getItem(k)).sessions.length, M.STORAGE_KEY);
   assert.strictEqual(afterTimer, beforeTimer);
 
+  // A 0-second skip is not saved later when the superset round ends or rests.
+  async function skipEmptyRound(mode) {
+    const round = workout('Empty ' + mode, [
+      mk({ name: 'Sprint', sets: 1, weight: { unit: 'bodyweight', value: null }, mode: mode, modeConfig: mode === 'timer' ? { workSec: 20, restSec: 10, repsType: null } : { workSec: 20, repsType: null } }),
+      mk({ name: 'Push-up', sets: 1, weight: { unit: 'bodyweight', value: null }, mode: 'reps', modeConfig: { repsType: 'number', count: 8, restSec: 15 } })
+    ]);
+    M.linkSuperset(round, [round.items[0].id, round.items[1].id]);
+    await boot(round);
+    await click('[data-p=primary]');
+    const opened = await freezeIntoWork(0);
+    assert.strictEqual(opened.phase, 'work');
+    await click('[data-p=primary]');
+    await click('.pl-skip');
+    s = await snap();
+    assert.strictEqual(s.name, 'Push-up');
+    assert.strictEqual(s.results[0].logged, false);
+    assert.strictEqual(s.results[0].workSec, 20);
+    await click('.pl-endw');
+    s = await snap();
+    assert.ok(!s.done.some(r => r.name === 'Sprint'), mode + ' mid-round ' + JSON.stringify(s.done));
+    await boot(round);
+    await click('[data-p=primary]');
+    await freezeIntoWork(0);
+    await click('[data-p=primary]');
+    await click('.pl-skip');
+    await click('[data-p=primary]');
+    s = await snap();
+    assert.strictEqual(s.phase, 'rest');
+    assert.strictEqual(s.results[0].logged, false);
+    assert.strictEqual(s.results[1].logged, true);
+    await click('.pl-endw');
+    s = await snap();
+    assert.deepStrictEqual(s.done.map(r => r.name), ['Push-up']);
+    assert.strictEqual(s.results[0].workSec, 20);
+  }
+  await skipEmptyRound('timer');
+  await skipEmptyRound('intervals');
+
   // Superset rounds still log the way they did. Navigating does not log a reps set early.
   const ss = workout('Superset', [
     mk({ name: 'Curl', sets: 2, weight: { unit: 'lb', value: 30 }, mode: 'reps', modeConfig: { repsType: 'number', count: 10, restSec: 45 } }),

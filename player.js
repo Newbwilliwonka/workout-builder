@@ -199,7 +199,7 @@
     if (phase === 'rest') S.restCue = null;
     lockScreen();
   }
-  function log(i) { if (S.track === false) return; var r = res(i); if (r.logged) return; r.logged = true; r.at = Date.now(); }
+  function log(i) { if (S.track === false) return; var r = res(i); if (r.logged || r.skippedEmpty) return; r.logged = true; r.at = Date.now(); }
   function startRest() {
     if (effectiveRest(S.idx) > 0) { log(S.idx); startTimer('rest'); render(); } // logged when rest starts
     else {
@@ -265,9 +265,10 @@
     var ex = exOf(S.idx);
     var sec = elapsedWorkSec();
     if (sec > 0 && S.track !== false) res(S.idx).workSec = sec;
-    if (!(sec > 0)) { // nothing performed: do not log the planned time on the way out
+    if (!(sec > 0)) { // nothing performed: do not log the planned time on the way out, or later with the round
       stopTones();
       if (S.run) { S.nodes = []; S.run = null; }
+      if (S.results[S.idx]) S.results[S.idx].skippedEmpty = true;
       advance();
       return;
     }
@@ -289,7 +290,10 @@
   function phaseEnd(over) {
     var ex = exOf(S.idx), c = ex.modeConfig, r = res(S.idx);
     if (ex.mode === 'cardio') { sealCardio(true); beep(); return advance(); }
-    if (S.phase === 'standoff') { startTimer('work'); S.t0 = now() - over; return render(); }
+    if (S.phase === 'standoff') {
+      if (S.results[S.idx]) delete S.results[S.idx].skippedEmpty; // a real attempt can be logged
+      startTimer('work'); S.t0 = now() - over; return render();
+    }
     if (ex.mode === 'intervals' && S.run) {
       var nx = S.idx + 1;
       if (nx < S.queue.length && S.queue[nx].exerciseId === ex.id) { // auto-continue same exercise
