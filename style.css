@@ -1443,6 +1443,7 @@ body.field-page #home-actions{
 body.field-page #home-actions::before{
   content:"";position:absolute;left:24px;right:24px;top:-6.5px;height:1px;background:#6b7280
 }
+body.field-page #home-tiles:empty + #home-actions::before{content:none}
 body.field-page #home-tiles .home-link,
 body.field-page #home-actions .home-link{
   height:44px;min-height:44px;background:#dbeafe;color:#111827;border:0;border-radius:4px;
