@@ -809,19 +809,19 @@
     h += '<div class="pl-ro" id="ro">' + readout() + '</div>';
     h += '<button type="button" class="cd-tap' + (ready ? ' is-ready' : '') + '" data-p="primary" id="cd-tap">' + tap + '</button>';
     h += '<div class="pl-bar"><i id="pg"></i></div></div>';
-    h += '<div class="cd-id"><div class="cd-head"><b>' + esc(ex.name) + '</b><span id="cd-seg">Segment ' + n + ' · ' + liveTime + '</span></div>';
-    h += metaHtml(S.idx) + '</div>';
+    h += '<div class="cd-head"><b>' + esc(ex.name) + '</b><span id="cd-seg">Segment ' + n + ' · ' + liveTime + '</span></div>';
     var cdStatus = r.logged ? '<span class="pl-ok">✓ Logged</span>' : (S.track === false ? '<span class="pl-untracked">Not tracked</span>' : '<span class="mute">Tracking</span>');
-    h += '<div class="cd-controls pl-track"><div class="pl-th"><span><b>' + esc(ex.name) + '</b> · Segment ' + n + '</span>' + cdStatus + '</div><div class="pl-fields">';
+    h += '<div class="cd-controls pl-track"><div class="pl-th">' + cdStatus + '</div><div class="pl-fields">';
     if (r.paceOn) h += cardioStep('pace', 'Pace (' + (r.paceUnit === 'kph' ? 'kph' : 'mph') + ')', C.formatPace(r.pace), 0.5, true);
     if (r.rpeOn) h += cardioStep('rpe', 'RPE (1–10)', C.formatRpe(r.rpe), 1, false);
     if (r.levelOn) h += cardioStep('level', C.kindLabel(r.levelKind), C.formatLevel(r.level), 1, true);
-    h += '</div></div><p class="cd-hint">Tap − or + to change a setting, or tap a number to type it. Each change starts a new timed segment.</p>';
+    h += '<div class="cd-note">Live changes in the tracker<br>are listed as segments.</div>';
+    h += '</div></div>';
     h += '<div class="cd-sofar"><div class="cd-kicker">Segments so far</div><div id="cd-list">';
     (r.segments || []).forEach(function (seg, i) {
       h += '<div class="cd-row"><span class="cd-n">' + (i + 1) + '</span><span class="cd-time">' + M.fmtTime(Math.floor((seg.ms || 0) / 1000)) + '</span><span class="cd-detail">' + esc(C.detail(seg)) + '</span></div>';
     });
-    h += '<div class="cd-row is-now"><span class="cd-n">' + n + '</span><span class="cd-time"><b id="cd-now">' + liveTime + '</b> · now</span><span class="cd-detail">' + esc(C.detail({
+    h += '<div class="cd-row is-now"><span class="cd-n">' + n + '</span><span class="cd-time"><b id="cd-now">' + liveTime + '</b> · <b class="cd-now-word">now</b></span><span class="cd-detail">' + esc(C.detail({
       pace: r.paceOn ? r.pace : null, paceUnit: r.paceUnit,
       level: r.levelOn ? r.level : null, levelKind: r.levelKind,
       rpe: r.rpeOn ? r.rpe : null
