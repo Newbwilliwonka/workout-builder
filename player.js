@@ -184,8 +184,17 @@
     r.workSec = sec;
     log(S.idx);
   }
+  // Carousel leave before any seconds: same as a 0-second skip, so a later round save does not keep the plan.
+  function noteEmptyLeave() {
+    var ex = exOf(S.idx);
+    if (!ex || (ex.mode !== 'intervals' && ex.mode !== 'timer')) return;
+    if (S.phase === 'work' && elapsedWorkSec() > 0) return;
+    if (S.phase !== 'ready' && S.phase !== 'standoff' && S.phase !== 'work') return;
+    var r = S.results[S.idx];
+    if (r && !r.logged) r.skippedEmpty = true;
+  }
   function enterStep(i) {
-    if (S.idx != null && i !== S.idx) { logPartialInterval(); sealCardio(true); }
+    if (S.idx != null && i !== S.idx) { noteEmptyLeave(); logPartialInterval(); sealCardio(true); }
     logResting(); S.prompt = false;
     S.idx = i; S.running = false; S.acc = 0; S.rep = 1; if (S.run) { stopTones(); S.run = null; }
     var ex = exOf(i);
@@ -197,6 +206,7 @@
   function startTimer(phase) {
     S.phase = phase; S.acc = 0; S.t0 = now(); S.running = true;
     if (phase === 'rest') S.restCue = null;
+    if (phase === 'work' && S.results[S.idx]) delete S.results[S.idx].skippedEmpty; // any path into work can be logged
     lockScreen();
   }
   function log(i) { if (S.track === false) return; var r = res(i); if (r.logged || r.skippedEmpty) return; r.logged = true; r.at = Date.now(); }
@@ -290,10 +300,7 @@
   function phaseEnd(over) {
     var ex = exOf(S.idx), c = ex.modeConfig, r = res(S.idx);
     if (ex.mode === 'cardio') { sealCardio(true); beep(); return advance(); }
-    if (S.phase === 'standoff') {
-      if (S.results[S.idx]) delete S.results[S.idx].skippedEmpty; // a real attempt can be logged
-      startTimer('work'); S.t0 = now() - over; return render();
-    }
+    if (S.phase === 'standoff') { startTimer('work'); S.t0 = now() - over; return render(); }
     if (ex.mode === 'intervals' && S.run) {
       var nx = S.idx + 1;
       if (nx < S.queue.length && S.queue[nx].exerciseId === ex.id) { // auto-continue same exercise

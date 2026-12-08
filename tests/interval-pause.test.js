@@ -658,6 +658,103 @@ function workout(name, items) {
   await skipEmptyRound('timer');
   await skipEmptyRound('intervals');
 
+  // Work that starts from Skip or from the previous set still logs after an empty skip.
+  const again = workout('Again', [
+    mk({ name: 'Sprint', sets: 2, weight: { unit: 'bodyweight', value: null }, mode: 'timer', modeConfig: { workSec: 20, restSec: 0, repsType: null } })
+  ]);
+  async function markSecondEmpty() {
+    await boot(again);
+    await click('[data-p=primary]');
+    await freezeIntoWork(0);
+    await p.evaluate(() => {
+      const offset = window.__wbFreeze.offset;
+      window.__wbFreeze.now = window.__wbPlayer.t0 + 20000 - offset;
+      WBPlayer.step();
+    });
+    await click('[data-p=primary]');
+    await click('.pl-skip');
+    s = await snap();
+    assert.strictEqual(s.idx, 1);
+    assert.strictEqual(s.results[1].logged, false);
+    assert.strictEqual(s.results[1].skippedEmpty, true);
+  }
+  await markSecondEmpty();
+  await click('[data-p=keep]');
+  await click('[data-sel="0"]');
+  await click('[data-p=primary]');
+  await freezeIntoWork(5000);
+  await click('[data-p=primary]');
+  await click('.pl-skip');
+  s = await snap();
+  assert.strictEqual(s.idx, 1);
+  assert.strictEqual(s.phase, 'work');
+  assert.strictEqual(s.results[0].logged, true);
+  assert.strictEqual(s.results[0].workSec, 5);
+  assert.strictEqual(s.results[1].skippedEmpty, undefined);
+  await p.evaluate(() => {
+    const offset = window.__wbFreeze.offset;
+    window.__wbFreeze.now = window.__wbPlayer.t0 + 7000 - offset;
+    WBPlayer.step();
+  });
+  await click('.pl-endw');
+  s = await snap();
+  assert.strictEqual(s.done.map(r => r.set + ':' + r.workSec).join(','), '1:5,2:7');
+  await markSecondEmpty();
+  await click('[data-p=keep]');
+  await click('[data-sel="0"]');
+  await click('[data-p=primary]');
+  await freezeIntoWork(0);
+  await p.evaluate(() => {
+    const offset = window.__wbFreeze.offset;
+    window.__wbFreeze.now = window.__wbPlayer.t0 + 20000 - offset;
+    WBPlayer.step();
+  });
+  s = await snap();
+  assert.strictEqual(s.idx, 1);
+  assert.strictEqual(s.phase, 'work');
+  assert.strictEqual(s.results[0].workSec, 20);
+  assert.strictEqual(s.results[1].skippedEmpty, undefined);
+  await p.evaluate(() => {
+    const offset = window.__wbFreeze.offset;
+    window.__wbFreeze.now = window.__wbPlayer.t0 + 4000 - offset;
+    WBPlayer.step();
+  });
+  await click('.pl-endw');
+  s = await snap();
+  assert.strictEqual(s.done.map(r => r.set + ':' + r.workSec).join(','), '1:20,2:4');
+
+  // Carousel away before the first start logs nothing. Returning and doing the work logs it.
+  async function leaveReady(mode) {
+    const w = workout('Ready ' + mode, [
+      mk({ name: 'Sprint', sets: 1, weight: { unit: 'bodyweight', value: null }, mode: mode, modeConfig: mode === 'timer' ? { workSec: 20, restSec: 10, repsType: null } : { workSec: 20, repsType: null } }),
+      mk({ name: 'Push-up', sets: 1, weight: { unit: 'bodyweight', value: null }, mode: 'reps', modeConfig: { repsType: 'number', count: 8, restSec: 15 } })
+    ]);
+    M.linkSuperset(w, [w.items[0].id, w.items[1].id]);
+    await boot(w);
+    assert.strictEqual((await snap()).phase, 'ready');
+    await click('[data-sel="1"]');
+    s = await snap();
+    assert.strictEqual(s.results[0].logged, false);
+    assert.strictEqual(s.results[0].workSec, 20);
+    await click('[data-p=primary]');
+    await click('.pl-endw');
+    s = await snap();
+    assert.ok(!(s.done || []).some(r => r.name === 'Sprint'), mode + ' ready leave ' + JSON.stringify(s.done));
+    await boot(w);
+    await click('[data-sel="1"]');
+    await click('[data-sel="0"]');
+    await click('[data-p=primary]');
+    await freezeIntoWork(6000);
+    await click('.pl-endw');
+    s = await snap();
+    const sprint = (s.done || []).filter(r => r.name === 'Sprint')[0];
+    assert.ok(sprint, mode + ' return ' + JSON.stringify(s.done));
+    assert.strictEqual(sprint.workSec, 6);
+    assert.strictEqual(sprint.logged, true);
+  }
+  await leaveReady('timer');
+  await leaveReady('intervals');
+
   // Superset rounds still log the way they did. Navigating does not log a reps set early.
   const ss = workout('Superset', [
     mk({ name: 'Curl', sets: 2, weight: { unit: 'lb', value: 30 }, mode: 'reps', modeConfig: { repsType: 'number', count: 10, restSec: 45 } }),
