@@ -14,8 +14,9 @@ assert.ok(auth.indexOf("c.from('access_accounts')") === -1);
 const rpc = fs.readFileSync(path.join(root, 'supabase/migrations/20261208203145_admin_rpc_verification_queue_access_accounts.sql'), 'utf8');
 ['admin_verification_queue', 'admin_access_accounts'].forEach(function (name) {
   assert.ok(rpc.indexOf('create or replace function public.' + name + '()') !== -1, name);
-  assert.ok(rpc.indexOf('revoke all on function public.' + name + '() from public, anon, service_role;') !== -1, name);
+  assert.ok(rpc.indexOf('revoke all on function public.' + name + '() from public, anon;') !== -1, name);
   assert.ok(rpc.indexOf('grant execute on function public.' + name + '() to authenticated;') !== -1, name);
+  assert.ok(rpc.indexOf('service_role') === -1, 'no unconditional service_role revoke');
 });
 assert.strictEqual((rpc.match(/^security definer$/gm) || []).length, 2);
 assert.strictEqual((rpc.match(/set search_path = ''/g) || []).length, 2);

@@ -1,4 +1,4 @@
-// Timer tap-to-rest, superset frame highlight, stopwatch events, timer tone sync.
+// Timer pause, superset frame highlight, stopwatch events, timer tone sync.
 // node tests/adjustments.test.js [url]
 const assert = require('assert'); const M = require('../model.js'); const pp = require('puppeteer-core');
 const URL = process.argv[2] || 'http://127.0.0.1:8787/';
@@ -52,7 +52,7 @@ function workout(name, items) {
     await wait(80);
   }
 
-  // ---------- 1. Timer tap to rest ----------
+  // ---------- 1. Timer work tap pauses. It does not open rest. ----------
   const timed = workout('Tap rest', [
     mk({ name: 'Handstand', sets: 1, weight: { unit: 'bodyweight', value: null }, mode: 'timer', modeConfig: { workSec: 45, restSec: 15, repsType: null } })
   ]);
@@ -64,7 +64,7 @@ function workout(name, items) {
     window.__wbFreeze = { now: orig(), orig: orig };
     performance.now = () => window.__wbFreeze.now;
     const S0 = window.__wbPlayer;
-    // Finish the 5s standoff and land 25s into the 45s hold. Leave the clock frozen for the screenshot.
+    // Finish the 5s standoff and land 25s into the 45s hold.
     window.__wbFreeze.now = S0.t0 + 5000 - offset;
     WBPlayer.step();
     window.__wbFreeze.now = window.__wbPlayer.t0 + 25000 - offset;
@@ -75,40 +75,31 @@ function workout(name, items) {
       ro: document.getElementById('ro').textContent
     };
   });
-  assert.strictEqual(posed.hint, 'Tap to rest');
-  assert.strictEqual(posed.aria, 'Rest');
+  assert.strictEqual(posed.hint, '');
+  assert.strictEqual(posed.aria, 'Pause');
   assert.strictEqual(posed.ro, '0:20'); // 45 − 25, still the work countdown
-  await (await p.$('.pl-screen')).screenshot({ path: SHOT + '/timer-tap-to-rest.png' });
   const early = await p.evaluate(() => {
     document.querySelector('[data-p=primary]').click();
     const S = window.__wbPlayer;
-    const go = (S.toneLog || []).filter(t => t.kind === 'go').pop();
-    const offset = window.__wbClockOffset || 0;
-    window.__wbFreeze.now = S.t0 + 1000 - offset;
-    WBPlayer.step();
-    document.querySelector('[data-st=workSec][data-d="5"]').click();
     const out = {
       phase: S.phase,
       ro: document.getElementById('ro').textContent,
       work: S.results[0].workSec,
       logged: S.results[0].logged,
       running: S.running,
-      go: go && go.kind
+      hint: document.querySelector('.pl-hint').textContent,
+      labels: [...document.querySelectorAll('.pl-paused button')].map(e => e.getAttribute('aria-label'))
     };
     performance.now = window.__wbFreeze.orig;
     return out;
   });
-  assert.strictEqual(early.phase, 'rest');
-  assert.strictEqual(early.ro, '0:14'); // full 15s rest, then one second, leftover work not applied
-  assert.strictEqual(early.work, 30); // logged 25, then the tracking stepper still edits it
-  assert.strictEqual(early.logged, true);
-  assert.strictEqual(early.running, true);
-  assert.strictEqual(early.go, 'go');
-  const edited = early;
-  assert.strictEqual(edited.ro, '0:14');
-  assert.strictEqual(edited.phase, 'rest');
-  assert.strictEqual(edited.work, 30);
-  assert.strictEqual(edited.logged, true);
+  assert.strictEqual(early.phase, 'work');
+  assert.strictEqual(early.ro, '0:20');
+  assert.strictEqual(early.work, 45); // planned time stays until Skip or the hold finishes
+  assert.strictEqual(early.logged, false);
+  assert.strictEqual(early.running, false);
+  assert.strictEqual(early.hint, '');
+  assert.deepStrictEqual(early.labels, ['Resume', 'Skip']);
 
   // Full work still logs the planned time, even if the clock overshoots the boundary.
   const natural = workout('Full hold', [
@@ -135,7 +126,7 @@ function workout(name, items) {
   assert.strictEqual(full.logged, true);
   assert.strictEqual(full.ro, '0:15');
 
-  // First exercise of a superset: tap still ends the hold, logs the short time, and does not rest.
+  // First exercise of a superset: a tap pauses. Skip logs the short time and does not rest.
   const ssTimer = workout('SS timer', [
     mk({ name: 'Handstand', sets: 1, weight: { unit: 'bodyweight', value: null }, mode: 'timer', modeConfig: { workSec: 45, restSec: 15, repsType: null } }),
     mk({ name: 'Push-up', sets: 1, weight: { unit: 'bodyweight', value: null }, mode: 'reps', modeConfig: { repsType: 'number', count: 8, restSec: 20 } })
@@ -156,8 +147,17 @@ function workout(name, items) {
     const hint = document.querySelector('.pl-hint').textContent;
     document.querySelector('[data-p=primary]').click();
     const S = window.__wbPlayer;
-    const out = {
+    const paused = {
       hint,
+      phase: S.phase,
+      name: document.querySelector('.pl-info .pl-name').textContent,
+      running: S.running,
+      logged0: S.results[0].logged,
+      flash: (document.querySelector('.pl-flash') || {}).textContent || ''
+    };
+    document.querySelector('.pl-skip').click();
+    const out = {
+      paused,
       phase: S.phase,
       name: document.querySelector('.pl-info .pl-name').textContent,
       work: S.results[0].workSec,
@@ -169,16 +169,21 @@ function workout(name, items) {
     performance.now = orig;
     return out;
   });
-  assert.strictEqual(ssEarly.hint, 'Tap for next');
+  assert.strictEqual(ssEarly.paused.hint, '');
+  assert.strictEqual(ssEarly.paused.phase, 'work');
+  assert.strictEqual(ssEarly.paused.name, 'Handstand');
+  assert.strictEqual(ssEarly.paused.running, false);
+  assert.strictEqual(ssEarly.paused.logged0, false);
+  assert.strictEqual(ssEarly.paused.flash, '❚❚');
   assert.strictEqual(ssEarly.phase, 'work');
   assert.strictEqual(ssEarly.name, 'Push-up');
   assert.strictEqual(ssEarly.work, 10);
   assert.strictEqual(ssEarly.logged0, true);
   assert.strictEqual(ssEarly.logged1, false);
   assert.strictEqual(ssEarly.rest, false);
-  assert.strictEqual(ssEarly.flash, '✓'); // finished hold advanced; not a pause
+  assert.strictEqual(ssEarly.flash, '✓');
 
-  // Rest of 0, not a superset: Tap for next still finishes the hold and flashes the completion mark.
+  // Rest of 0, not a superset: a tap pauses. Skip finishes the hold and moves on.
   const noRest = workout('No rest', [
     mk({ name: 'Plank', sets: 1, weight: { unit: 'bodyweight', value: null }, mode: 'timer', modeConfig: { workSec: 30, restSec: 0, repsType: null } }),
     mk({ name: 'Squat', sets: 1, weight: { unit: 'lb', value: 45 }, mode: 'reps', modeConfig: { repsType: 'number', count: 5, restSec: 20 } })
@@ -207,8 +212,14 @@ function workout(name, items) {
     const hint = document.querySelector('.pl-hint').textContent;
     document.querySelector('[data-p=primary]').click();
     const S = window.__wbPlayer;
+    const paused = {
+      hint, phase: S.phase, running: S.running,
+      name: document.querySelector('.pl-info .pl-name').textContent,
+      flash: (document.querySelector('.pl-flash') || {}).textContent || ''
+    };
+    document.querySelector('.pl-skip').click();
     const out = {
-      hint,
+      paused,
       name: document.querySelector('.pl-info .pl-name').textContent,
       phase: S.phase,
       work: S.results[0].workSec,
@@ -218,7 +229,11 @@ function workout(name, items) {
     performance.now = orig;
     return out;
   });
-  assert.strictEqual(hopped.hint, 'Tap for next');
+  assert.strictEqual(hopped.paused.hint, '');
+  assert.strictEqual(hopped.paused.phase, 'work');
+  assert.strictEqual(hopped.paused.running, false);
+  assert.strictEqual(hopped.paused.name, 'Plank');
+  assert.strictEqual(hopped.paused.flash, '❚❚');
   assert.strictEqual(hopped.name, 'Squat');
   assert.strictEqual(hopped.phase, 'work');
   assert.strictEqual(hopped.work, 8);

@@ -71,7 +71,7 @@ begin
 end;
 $fn$;
 
-revoke all on function public.admin_verification_queue() from public, anon, service_role;
+revoke all on function public.admin_verification_queue() from public, anon;
 grant execute on function public.admin_verification_queue() to authenticated;
-revoke all on function public.admin_access_accounts() from public, anon, service_role;
+revoke all on function public.admin_access_accounts() from public, anon;
 grant execute on function public.admin_access_accounts() to authenticated;
