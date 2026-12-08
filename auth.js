@@ -924,7 +924,7 @@
     },
     verificationQueue: function () {
       return db().then(function (c) {
-        return c.from('verification_queue').select('id,user_id,display_name,email,cert_body,cert_number,expires_on,created_at').order('created_at', { ascending: true });
+        return c.rpc('admin_verification_queue').order('created_at', { ascending: true });
       }).then(function (res) {
         if (res.error) throw verificationError(res.error);
         return res.data || [];
@@ -932,7 +932,7 @@
     },
     accessAccounts: function () {
       return db().then(function (c) {
-        return c.from('access_accounts').select('id,display_name,email,approved,created_at').order('created_at', { ascending: false });
+        return c.rpc('admin_access_accounts').order('created_at', { ascending: false });
       }).then(function (res) {
         if (res.error) throw accessError(res.error);
         return res.data || [];
@@ -2277,7 +2277,7 @@
   }
   function accessError(err) {
     var msg = String((err && (err.message || err.details || err.hint || err.code)) || '');
-    if (/schema cache|could not find|does not exist|PGRST205|PGRST202|42P01|access_accounts|access_set/i.test(msg)) {
+    if (/schema cache|could not find|does not exist|PGRST205|PGRST202|42P01|access_accounts|admin_access_accounts|access_set/i.test(msg)) {
       return new Error('Access approval is not available yet. Apply the access SQL in the Supabase SQL editor.');
     }
     if (/only the admin/i.test(msg)) return new Error('Only the admin can change access.');
@@ -2374,7 +2374,7 @@
   function verificationError(err) {
     var msg = (err && (err.message || err.details || err.hint || err.code)) || '';
     msg = String(msg);
-    if (/schema cache|could not find|does not exist|PGRST205|PGRST202|42P01|verification_requests|verification_queue/i.test(msg)) {
+    if (/schema cache|could not find|does not exist|PGRST205|PGRST202|42P01|verification_requests|verification_queue|admin_verification_queue/i.test(msg)) {
       return new Error('Verification is not available yet. Apply the verification SQL in the Supabase SQL editor.');
     }
     if (/already pending|verification_requests_one_pending|duplicate key/i.test(msg)) {
