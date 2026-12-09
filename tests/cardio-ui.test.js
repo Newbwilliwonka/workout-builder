@@ -223,12 +223,14 @@ function fits(box) {
   }
   ['pace', 'level', 'rpe'].forEach(function (name) {
     var row = stepSizes[name];
-    near(row.box.w, name === 'rpe' ? 38.6 : 68.6, name + ' box width');
-    near(row.box.h, 36, name + ' box height');
-    near(row.minus.w, 44, name + ' minus width');
+    near(row.box.w, 56, name + ' box width');
+    near(row.box.h, 52, name + ' box height');
+    near(row.minus.w, 48, name + ' minus width');
     near(row.minus.h, 40, name + ' minus height');
-    near(row.plus.w, 44, name + ' plus width');
+    near(row.plus.w, 48, name + ' plus width');
     near(row.plus.h, 40, name + ' plus height');
+    near(row.step.w, 166, name + ' stepper width');
+    near(row.step.h, 54, name + ' stepper height');
     assert.ok(row.plus.x > row.box.x + row.box.w - 1, name + ' plus sits to the right of the box');
     assert.ok(row.box.x > row.minus.x + row.minus.w - 1, name + ' box sits to the right of minus');
     assert.ok(row.step.w < row.host.w - 40, name + ' stepper spans its row: ' + JSON.stringify(row));

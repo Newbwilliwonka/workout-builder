@@ -115,13 +115,13 @@ data.workouts.push(solo, pair, triple, quad);
   const soloGap = await gap();
   assert.strictEqual(soloGap.names.length, 0);
   assert.strictEqual(soloGap.flexGap, '12px');
-  assert.ok(Math.abs(soloGap.aboveList - 12) < 1, JSON.stringify(soloGap));
+  assert.ok(Math.abs(soloGap.aboveList - 56) < 1, JSON.stringify(soloGap));
   assert.ok(soloGap.blockToTitle > 0, JSON.stringify(soloGap));
 
   await open(pair.id); await play();
   await toRest(['A Curl', 'B Press']);
   assert.strictEqual((await state()).ro, '0:10'); // final member's rest only
-  assert.deepStrictEqual(await p.$$eval('.pl-track-g .pl-th b', a => a.map(e => e.textContent)), ['A Curl']);
+  assert.deepStrictEqual(await p.$$eval('.pl-track-g .pl-th b', a => a.map(e => e.textContent)), ['A Curl', 'B Press']);
   assert.strictEqual(await p.$$eval('.pl-ok', a => a.length), 2);
   assert.strictEqual(await p.$$eval('.pl-car .pl-chain', a => a.length), 2); // one link per round
   const pairGap = await gap();
@@ -162,7 +162,7 @@ data.workouts.push(solo, pair, triple, quad);
   assert.strictEqual(s.info, 'C Row'); // title stays on the set being rested
   assert.strictEqual(await p.$eval('.pl-ci.cur', e => e.getAttribute('aria-label')), 'C Row');
   assert.deepStrictEqual(await p.$$eval('.pl-chip', a => a.map(e => e.textContent)), ['Rest', 'Superset']);
-  assert.deepStrictEqual(await p.$$eval('.pl-track-g .pl-th b', a => a.map(e => e.textContent)), ['A Curl', 'B Press']);
+  assert.deepStrictEqual(await p.$$eval('.pl-track-g .pl-th b', a => a.map(e => e.textContent)), ['A Curl', 'B Press', 'C Row']);
   assert.strictEqual(await p.$$eval('.pl-track-g', a => a.length), 3);
   assert.strictEqual(await p.$$eval('.pl-ok', a => a.length), 3);
   assert.deepStrictEqual(await p.$eval('.pl-car', el => [...el.children].map(n => n.classList.contains('pl-chain') ? '·' : n.getAttribute('aria-label'))),
@@ -172,7 +172,7 @@ data.workouts.push(solo, pair, triple, quad);
   s = await state();
   assert.deepStrictEqual(s.reps.slice(0, 3), [10, 8, 7]); // edit stays on C Row
   const tripleGap = await gap();
-  assert.deepStrictEqual(tripleGap.names, ['A Curl', 'B Press', '']);
+  assert.deepStrictEqual(tripleGap.names, ['A Curl', 'B Press', 'C Row']);
   assert.strictEqual(tripleGap.aboveList, soloGap.aboveList);
   assert.ok(tripleGap.blockToTitle > 0, JSON.stringify({ soloGap, tripleGap }));
   assert.ok(!tripleGap.blockOverlap && !tripleGap.titleAboveLast, JSON.stringify(tripleGap));
@@ -184,7 +184,7 @@ data.workouts.push(solo, pair, triple, quad);
   await click('[data-p=primary]'); await click('[data-p=primary]');
   s = await state();
   assert.strictEqual(s.phase, 'rest'); assert.strictEqual(s.ro, '0:20'); assert.strictEqual(s.current, 'B Press');
-  assert.deepStrictEqual(await p.$$eval('.pl-track-g .pl-th b', a => a.map(e => e.textContent)), ['A Curl']); // C Row dropped out; B Press is the title
+  assert.deepStrictEqual(await p.$$eval('.pl-track-g .pl-th b', a => a.map(e => e.textContent)), ['A Curl', 'B Press']); // C Row dropped out; both remaining names stay on the box
 
   // ---- builder merge of two pairs into one group of 4, then the player ----
   await open(quad.id);
@@ -206,7 +206,7 @@ data.workouts.push(solo, pair, triple, quad);
   assert.strictEqual(s.ro, '0:15');
   assert.strictEqual(s.info, 'D Fly');
   assert.strictEqual(await p.$$eval('.pl-info', a => a.length), 1);
-  assert.deepStrictEqual(await p.$$eval('.pl-track-g .pl-th b', a => a.map(e => e.textContent)), ['A Curl', 'B Press', 'C Row']);
+  assert.deepStrictEqual(await p.$$eval('.pl-track-g .pl-th b', a => a.map(e => e.textContent)), ['A Curl', 'B Press', 'C Row', 'D Fly']);
   assert.strictEqual(await p.$$eval('.pl-ok', a => a.length), 4);
   assert.deepStrictEqual(await p.$eval('.pl-car', el => [...el.children].map(n => n.classList.contains('pl-chain') ? '·' : n.getAttribute('aria-label') + ' ' + n.querySelector('span').textContent)),
     ['A Curl Set 1/2', '·', 'B Press Set 1/2', '·', 'C Row Set 1/1', '·', 'D Fly Set 1/2', 'A Curl Set 2/2', '·', 'B Press Set 2/2', '·', 'D Fly Set 2/2']);
@@ -216,7 +216,7 @@ data.workouts.push(solo, pair, triple, quad);
   assert.strictEqual(s.reps[0], 11);
   assert.deepStrictEqual(s.reps.slice(1, 4), [8, 6, 4]);
   const quadGap = await gap();
-  assert.deepStrictEqual(quadGap.names, ['A Curl', 'B Press', 'C Row', '']);
+  assert.deepStrictEqual(quadGap.names, ['A Curl', 'B Press', 'C Row', 'D Fly']);
   assert.strictEqual(quadGap.aboveList, soloGap.aboveList);
   assert.ok(quadGap.blockToTitle > 0, JSON.stringify({ soloGap, quadGap }));
   assert.ok(!quadGap.blockOverlap && !quadGap.titleAboveLast, JSON.stringify(quadGap));
@@ -234,7 +234,7 @@ data.workouts.push(solo, pair, triple, quad);
   await click('[data-p=primary]');
   s = await state();
   assert.strictEqual(s.phase, 'rest'); assert.strictEqual(s.ro, '0:15');
-  assert.deepStrictEqual(await p.$$eval('.pl-track-g .pl-th b', a => a.map(e => e.textContent)), ['A Curl', 'B Press']);
+  assert.deepStrictEqual(await p.$$eval('.pl-track-g .pl-th b', a => a.map(e => e.textContent)), ['A Curl', 'B Press', 'D Fly']);
   assert.deepStrictEqual(errs, []);
   console.log('SUPERSET SIZE OK');
   await b.close();
